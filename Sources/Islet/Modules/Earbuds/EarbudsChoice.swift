@@ -28,6 +28,17 @@ struct PairedEarbuds: Identifiable, Equatable, Sendable {
 enum EarbudsChoice {
     static let key = "earbudsLearned"
 
+    private static let resetKey = "earbudsReset1.7.6"
+
+    /// 1.7.6 starts everyone afresh (owner, 2026-11-28): the first time it runs it clears every AirPods setting, so the
+    /// feature is on with no AirPods added, and each pair is added by opening and closing its case. That's the on/off
+    /// switch (all that 1.7.5 kept) and any list from a test build. Only once, or it would forget the pairs added since.
+    static func resetOnce(_ d: UserDefaults = .standard) {
+        guard !d.bool(forKey: resetKey) else { return }
+        for old in [Feature.earbudsKey, key, "earbudsAllowed"] { d.removeObject(forKey: old) }
+        d.set(true, forKey: resetKey)
+    }
+
     /// Address to name (the name when it was added, for a pair that isn't paired any more).
     static func stored(_ d: UserDefaults = .standard) -> [String: String] {
         d.dictionary(forKey: key) as? [String: String] ?? [:]

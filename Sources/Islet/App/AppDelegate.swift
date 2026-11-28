@@ -39,6 +39,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // The AirPods card diagnostics 1.6's test builds wrote: nothing writes it any more.
         try? FileManager.default.removeItem(at: FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent("Library/Logs/Islet-airpods-card.log"))
+        EarbudsChoice.resetOnce() // before anything reads the AirPods settings
         notch.menuBarAnchor = { [weak self] in self?.statusItemAnchor() }
         notch.start()
         // Search from the notch (DESIGN.md "Search").

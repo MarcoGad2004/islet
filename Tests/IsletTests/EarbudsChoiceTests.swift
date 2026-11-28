@@ -49,6 +49,29 @@ final class EarbudsChoiceTests: XCTestCase {
         XCTAssertEqual(EarbudsChoice.stored(d), [mine.id: mine.name])
     }
 
+    /// 1.7.6 clears every AirPods setting the first time it runs, and never again.
+    func testSettingsAreClearedOnce() throws {
+        let suite = "EarbudsResetTests"
+        let d = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { d.removePersistentDomain(forName: suite) }
+        d.removePersistentDomain(forName: suite)
+        d.set(false, forKey: Feature.earbudsKey)
+        d.set([mine.id], forKey: "earbudsAllowed")
+        d.set(false, forKey: Feature.shazamKey)
+        EarbudsChoice.add(friend, to: d)
+        EarbudsChoice.resetOnce(d)
+        XCTAssertNil(d.object(forKey: Feature.earbudsKey))
+        XCTAssertNil(d.object(forKey: "earbudsAllowed"))
+        XCTAssertEqual(EarbudsChoice.stored(d), [:])
+        XCTAssertEqual(d.object(forKey: Feature.shazamKey) as? Bool, false) // nothing else is touched
+        // What's set up from then on stays.
+        EarbudsChoice.add(mine, to: d)
+        d.set(false, forKey: Feature.earbudsKey)
+        EarbudsChoice.resetOnce(d)
+        XCTAssertEqual(EarbudsChoice.stored(d), [mine.id: mine.name])
+        XCTAssertEqual(d.object(forKey: Feature.earbudsKey) as? Bool, false)
+    }
+
     // MARK: Adding by opening and closing the case
 
     private let a = UUID(), b = UUID()

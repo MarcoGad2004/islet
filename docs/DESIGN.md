@@ -1216,6 +1216,9 @@ A page between Battery and Face Unlock, in the usual grouped form:
 - Only for AirPods that were added (1.7.6, owner's request, 2026-11-28: other people's cases nearby set it off). Under
   "AirPods case" in the Features list: each pair added, with Remove (two with the same name also show the end of their
   address), then "Add AirPods…". The list starts empty (the row says "No AirPods added") and nothing is added by itself.
+- The first time 1.7.6 runs, it clears every AirPods setting once (owner, 2026-11-28), so everyone adds their AirPods the
+  same way: the feature is on, even where it had been turned off, with an empty list. Nothing is scanned until a pair is
+  being added. Later launches and updates keep the settings.
 - Adding a pair (owner, 2026-11-28): after "Add AirPods…" the app listens for up to 60 s, with Cancel. Open the case next
   to the Mac ("Found Marco's AirPods Pro"), then close it, and it's added. It has to be seen open next to the Mac before
   it closes. This shows which pair is meant and that macOS recognises it; one it doesn't recognise (not paired with
