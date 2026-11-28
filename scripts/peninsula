@@ -28,11 +28,16 @@
 #   - each DMG in dist/ is opened and checked on its own (version, build, the commit it was built from, signatures);
 #     one that is notarized is reused, one that only needs notarizing is notarized, and only a missing or stale one is
 #     packed again (from the other DMG's app when that one is good, otherwise from a fresh build)
-#   - DMGs that need notarizing are sent to Apple together and waited on together
+#   - DMGs that need notarizing are uploaded to Apple one at a time (each gets the whole connection), and Apple
+#     checks one that is sent while the next uploads
 # Then a draft GitHub release gets the DMGs (skipped for one whose checksum already matches the draft's) and the
 # CHANGELOG section as notes; "Version <v>" is committed, tagged and pushed; and only then is the draft published.
 # If it stops part way, fix the cause and run it again: every finished step is skipped, and nothing is public until
 # the last step. At the end it can install the released build on this Mac.
+# Ctrl-P (or p) while it runs pauses it at the next safe point (before the next step or upload, never halfway through
+# one) and Ctrl-R (or r) resumes; once pushing starts there is no pause, as publishing follows within seconds.
+# Uploads show what that upload itself has sent (nettop counts the process's own bytes), then "finishing" while the
+# server takes the file in.
 #
 # Notarizing uses the Keychain profile "islet-notary", saved once with
 #   xcrun notarytool store-credentials islet-notary --apple-id <Apple ID> --team-id X9Q5Y948RX
@@ -128,17 +133,65 @@ erase_live() {
 }
 draw() {
   local i
-  wrap_lines "$LIVE$NBSP${DIM}$(clock "$STEP_T")${OFF}${BOLD}" $(($(term_cols) - 17))
+  wrap_lines "$LIVE$PAUSE_TAG$NBSP${DIM}$(clock "$STEP_T")${OFF}${BOLD}" $(($(term_cols) - 17))
   erase_live
   printf "%s▸ %-13s %s%s" "$BOLD" "$STEP" "${WRAPPED[0]}" "$OFF"
   for ((i = 1; i < ${#WRAPPED[@]}; i++)); do printf "\n%s%16s%s%s" "$BOLD" "" "${WRAPPED[$i]}" "$OFF"; done
   DRAWN=${#WRAPPED[@]}
 }
 step() {
+  pause_point
   STEP="$1"; LIVE="${2:-}"; STEP_T=$SECONDS; LOG=""
   if $TTY; then draw; else printf "▸ %-13s %s\n" "$STEP" "$LIVE"; fi
 }
-live() { LIVE="$1"; if $TTY; then draw; fi; }
+live() { LIVE="$1"; check_keys; if $TTY; then draw; fi; }
+
+# Pausing a release: Ctrl-P (or p) asks for a pause, which happens at the next safe point: before the next step or
+# the next upload, never in the middle of one (an upload stopped halfway starts again from zero). Ctrl-R (or r)
+# resumes, or cancels a pause that hasn't happened yet. No pause once pushing begins: publishing follows in seconds.
+KEYS=false; SAVED_STTY=""; PAUSE_REQ=false; PAUSABLE=true; PAUSE_TAG=""
+keys_on() { # the terminal hands over keys as they're pressed, without echoing them; Ctrl-C still stops
+  $TTY || return 0
+  SAVED_STTY=$(stty -g < /dev/tty 2> /dev/null) || return 0
+  stty -icanon -echo min 0 time 0 < /dev/tty 2> /dev/null && KEYS=true || true
+}
+keys_off() { if $KEYS; then stty "$SAVED_STTY" < /dev/tty 2> /dev/null || true; KEYS=false; fi; }
+read_key() { KEY=$(dd bs=1 count=1 < /dev/tty 2> /dev/null | LC_ALL=C od -An -tx1 | tr -d ' \n'); [ -n "$KEY" ]; }
+check_keys() {
+  $KEYS || return 0
+  local n=0
+  while [ "$n" -lt 8 ] && read_key; do
+    n=$((n + 1))
+    case "$KEY" in
+      10|70|50)   # Ctrl-P, p, P
+        if ! $PAUSABLE; then
+          PAUSE_TAG=" · too late to pause: publishing"
+        elif ! $PAUSE_REQ; then
+          PAUSE_REQ=true; PAUSE_TAG=" · ‖ pausing once this step is done (Ctrl-R cancels)"
+        fi ;;
+      12|72|52)   # Ctrl-R, r, R
+        if $PAUSE_REQ; then PAUSE_REQ=false; PAUSE_TAG=""; fi ;;
+    esac
+  done
+  return 0
+}
+pause_point() {
+  check_keys
+  $PAUSE_REQ && $PAUSABLE || return 0
+  PAUSE_REQ=false; PAUSE_TAG=""
+  local t0=$SECONDS what="Ctrl-R resumes."
+  $RELEASING && ! $PUBLIC && what="$what Ctrl-C stops: nothing is public yet, and peninsula release picks up from here."
+  clear_line
+  print_wrapped "$(printf "%s‖%s %-13s " "$YELLOW" "$OFF" "Paused")" 16 "at a safe point. $what"
+  notify "Dynamic Peninsula: paused" "Press Ctrl-R in the terminal to carry on."
+  while :; do
+    sleep 1
+    while read_key; do case "$KEY" in 12|72|52) break 2 ;; esac; done
+  done
+  [ -n "$STEP_T" ] && STEP_T=$((STEP_T + SECONDS - t0))   # the step's clock leaves out the pause
+  print_wrapped "$(printf "%s▸%s %-13s " "$GREEN" "$OFF" "Resumed")" 16 "after $(clock "$t0")"
+  if [ -n "$STEP" ] && $TTY; then draw; fi
+}
 clear_line() { if $TTY; then erase_live; fi; }
 # A finished step: "✓ Built  1.7.5 (363)  (1:12)".
 ok() {
@@ -204,7 +257,7 @@ run_live() {
   local text="$1"; LOG="$2"; shift 2
   "$@" > "$LOG" 2>&1 &
   local pid=$!; BG+=("$pid")
-  [ "$UP_TOTAL" -gt 0 ] && meter_start 10
+  [ "$UP_TOTAL" -gt 0 ] && meter_start p "$pid"
   while kill -0 "$pid" 2> /dev/null; do
     if [ "$UP_TOTAL" -gt 0 ]; then meter_tick; live "$text: $(progress_text "$M_DONE" "$UP_TOTAL")"
     else live "$text"; fi
@@ -249,17 +302,35 @@ net_bytes() { # <7 = received, 10 = sent>
   [ -n "$NET_IF" ] && b=$(netstat -ibn -I "$NET_IF" 2> /dev/null | awk -v c="$1" 'NR == 2 {print $c}')
   echo "${b:-0}"
 }
-# A speed meter on the network interface: meter_start <7|10>, then meter_tick sets M_DONE (bytes since the start)
-# and M_RATE (bytes per second, smoothed).
-meter_start() { M_COL=$1; M_B0=$(net_bytes "$1"); M_LB=$M_B0; M_LT=$SECONDS; M_DONE=0; M_RATE=0; }
+# Bytes sent so far by a process and the processes it started (nettop counts each process's own sockets, so other
+# traffic on the Mac isn't counted, and a new try, being a new process, starts again from 0): proc_sent <pid>
+proc_sent() {
+  local all=" $1 " queue="$1" p kids
+  while [ -n "$queue" ]; do
+    kids=""
+    for p in $queue; do kids="$kids $(pgrep -P "$p" 2> /dev/null | xargs || true)"; done
+    queue=$(echo $kids); [ -n "$queue" ] && all="$all$queue "
+  done
+  nettop -P -L 1 -n -x -J bytes_out 2> /dev/null \
+    | awk -F, -v p="$all" 'NR > 1 { n = $1; sub(/.*\./, "", n); if (index(p, " " n " ")) s += $2 } END { print s + 0 }' || echo 0
+}
+# A speed meter: meter_start <7|10> on the network interface (7 = received, 10 = sent), or meter_start p <pid> for
+# what one upload has sent; then meter_tick sets M_DONE (bytes since the start) and M_RATE (bytes per second, smoothed).
+meter_read() { if [ "$M_COL" = p ]; then proc_sent "$M_PID"; else net_bytes "$M_COL"; fi; }
+meter_start() {
+  M_COL=$1; M_PID=${2:-}
+  if [ "$1" = p ]; then M_B0=0; else M_B0=$(net_bytes "$1"); fi
+  M_LB=$(meter_read); M_LT=$SECONDS; M_DONE=0; M_RATE=0
+}
 meter_tick() {
-  local b t=$SECONDS r; b=$(net_bytes "$M_COL")
+  local b t=$SECONDS r; b=$(meter_read)
   M_DONE=$((b - M_B0))
+  if [ "$b" -lt "$M_LB" ]; then M_LB=$b; M_LT=$t; return 0; fi   # a new try began from 0
   if [ $((t - M_LT)) -ge 2 ]; then
     r=$(((b - M_LB) / (t - M_LT)))
     if [ "$M_RATE" -gt 0 ]; then M_RATE=$(((M_RATE * 2 + r) / 3)); else M_RATE=$r; fi
     M_LB=$b; M_LT=$t
-    [ "$M_COL" = 10 ] && [ "$M_RATE" -gt 20000 ] && UP_SPEED=$M_RATE
+    [ "$M_COL" != 7 ] && [ "$M_RATE" -gt 20000 ] && UP_SPEED=$M_RATE
   fi
   return 0
 }
@@ -268,11 +339,13 @@ rate() { awk -v b="$1" 'BEGIN { printf "%.1f MB/s", b / 1048576 }'; }
 left() { # <seconds>: "~40 s" or "~3 min"
   if [ "$1" -lt 60 ]; then echo "~$(( ($1 + 9) / 10 * 10 )) s"; else echo "~$(( ($1 + 59) / 60 )) min"; fi
 }
-# "64 of 256 MB · 0.4 MB/s · ~9 min left" for <bytes done> <bytes total>
+# "64 of 256 MB · 0.4 MB/s · ~9 min left" for <bytes done> <bytes total> [<bytes of the file being sent now>]; once
+# that file is all sent: "128 of 128 MB · finishing" while the server takes it in.
 progress_text() {
-  local d=$1 t=$2 r=$M_RATE
-  [ "$d" -gt "$t" ] && d=$t
+  local d=$1 t=$2 r=$M_RATE f=${3:-$2}
   [ "$d" -lt 0 ] && d=0
+  if [ "$d" -ge "$f" ]; then echo "$(mb "$f") of $(mb "$t") MB · finishing"; return; fi
+  [ "$d" -gt "$t" ] && d=$t
   if [ "$r" -gt 20000 ]; then
     PHASE_LEFT=$(((t - d) / r))
     echo "$(mb "$d") of $(mb "$t") MB · $(rate "$r") · $(left "$PHASE_LEFT") left"
@@ -312,6 +385,7 @@ on_exit() {
     rmdir "$m" 2> /dev/null || true
   done
   if [ -n "$STEP" ]; then clear_line; fi
+  keys_off
 }
 trap on_exit EXIT
 trap 'clear_line; echo "Stopped."; STEP=""; exit 130' INT
@@ -739,9 +813,10 @@ notarize() {
     if [ -z "$cur" ]; then
       for i in "${idx[@]}"; do
         [ "${states[$i]}" = queued ] || continue
+        [ "$i" != "${idx[0]}" ] && pause_point   # between uploads; Apple carries on with the ones already sent
         submit_dmg "$i" &
         pids[$i]=$!; BG+=("$!"); states[$i]="uploading"; cur=$i
-        meter_start 10
+        meter_start p "${pids[$i]}"
         break
       done
     fi
@@ -753,7 +828,7 @@ notarize() {
         local a; a=$(wc -l < "$LOGDIR/notary-$i.attempts" 2> /dev/null | xargs || echo 0)
         if [ "${a:-0}" -gt "${tries[$i]}" ]; then
           tries[$i]=$a
-          meter_start 10   # the next try starts from zero, so count from zero too
+          meter_start p "${pids[$i]}"  # the next try starts from zero, so count from zero too
           [ "$a" -lt 4 ] && warn "sending $name: $(tail -1 "$LOGDIR/notary-$i.attempts"). Trying again in $((a * 30))s without S3 acceleration (attempt $((a + 1)) of 4)"
         fi
         if kill -0 "${pids[$i]}" 2> /dev/null; then waiting=true; continue; fi
@@ -801,7 +876,7 @@ notarize() {
     if $any_up; then
       meter_tick
       # This try's bytes against what is still to send (this DMG and the ones after it).
-      text="$text · $(progress_text "$M_DONE" "$left_bytes")"
+      text="$text · $(progress_text "$M_DONE" "$left_bytes" "${cur:+${sizes[$cur]}}")"
     else
       if ! $uploaded; then
         uploaded=true; wait_t0=$SECONDS
@@ -926,10 +1001,11 @@ cmd_release() {
     else INSTALL=false; fi
   fi
   echo
-  echo "${DIM}No more questions: it runs on its own from here, keeps the Mac awake, and sends a notification when it's${OFF}"
-  echo "${DIM}done or if it stops. Ctrl-C stops it; nothing is public until the publish step.${OFF}"
+  local start_msg="No more questions: it runs on its own from here, keeps the Mac awake, and sends a notification when it's done or if it stops. Ctrl-P pauses at the next safe point and Ctrl-R resumes. Ctrl-C stops it; nothing is public until the publish step."
+  if $TTY; then print_wrapped "" 0 "$start_msg" "$DIM"; else echo "$start_msg"; fi
   echo
   NOTIFY=true
+  keys_on
   caffeinate -i -s -w $$ > /dev/null 2>&1 &
 
   # 2. Everything that can be wrong, before anything is changed.
@@ -1065,6 +1141,7 @@ cmd_release() {
     if [ -n "$remote" ] && [ "$remote" = "sha256:$(sha "${DMG_FILES[$i]}")" ]; then
       say "$(basename "${DMG_FILES[$i]}") is on the draft already (same checksum): not uploaded again"
     else
+      pause_point
       phase "ghup$i"
       UP_TOTAL=$(stat -f %z "${DMG_FILES[$i]}"); local up_t0=$SECONDS
       retry_live 4 "uploading $(basename "${DMG_FILES[$i]}")" "$LOGDIR/gh-upload-$i.log" \
@@ -1079,6 +1156,7 @@ cmd_release() {
   # 7. Commit, tag, push.
   phase finish
   step "Committing" "Version $V"
+  PAUSABLE=false
   if ! git diff --quiet HEAD -- "${RELEASE_FILES[@]}"; then
     LOG="$LOGDIR/git.log"
     git commit -q -m "Version $V" -- "${RELEASE_FILES[@]}" > "$LOG" 2>&1 || fail "git commit failed"
