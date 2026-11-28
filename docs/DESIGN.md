@@ -529,6 +529,13 @@ DISPLAY & SOUND           ⚡85% ☾  [♪ Song title  ▶]  ⚙
   not hidden by the app (see RESEARCH.md Q22); the owner can turn them off in System Settings. A Bluetooth
   device connecting (AirPods and the like) shows no event: macOS shows its own "Connected" card, which can't be hidden
   (it's put back every frame when moved), so the notch only repeated it (owner, 2026-11-24; it was an event until 1.6).
+- **Cancelling a connection** (1.7.6, owner's request, 2026-11-28): while a network, a phone's hotspot or a Bluetooth
+  device connects, its row shows the spinner and a Cancel pill (not while disconnecting); on the password page Cancel
+  stops the join and keeps what was typed, and a second press goes back to the list. Cancel frees the page at once and
+  takes the join's progress out of the notch, with no error. macOS's connect calls can't be interrupted, so the
+  background try stops at its next step: before it associates, the Mac never leaves its network; if it connects after
+  all, it's disconnected again (Wi-Fi then rejoins a saved network by itself; Islet can't rejoin a secured one, see
+  RESEARCH.md Q16). A Bluetooth device is watched for 5 s after its call returns. Asking for the same device again keeps it.
 - **Glide between pages:** the expanded panel is one stage. Every element (the two sliders, the tiles and their detail
   cards, the media artwork and title) is always present and has a rectangle for each page, so changing page moves it there
   with a spring (response 0.46, damping 0.72, the same family as the notch bubble); inner content cross-fades. The mini
@@ -1098,6 +1105,11 @@ while open (Settings: "Update every").
 Pages fade in place of the overview (see Motion), with a round back button and the part's name;
 the panel keeps its width.
 
+- **Specs** (1.7.6, owner's request, 2026-11-28): under the title of each page, what the hardware is (13 pt semibold)
+  with its details under that (11 pt, secondary). CPU: "Apple M4 Pro", "12 cores: 8 performance, 4 efficiency". GPU:
+  "Apple M4 Pro GPU", "16 cores · Metal 4 · Ray tracing". Memory: "48 GB memory", "LPDDR5 · Hynix". Fans: "2 fans",
+  "2,317 to 7,826 rpm". Read once (sysctl, Metal, the GPU's `gpu-core-count`, System Information for the memory's type
+  and maker); what macOS doesn't say is left out.
 - **CPU**: total % on the right; 10 minutes of load stacked by core type (efficiency green under performance blue,
   100% and 50% marked); "Cores", one 12 pt bar per core grouped Efficiency then Performance, each group's %; User ·
   System, Speed, Temperature (average · hottest); "Using the most", five apps with their icons and % (100% is one

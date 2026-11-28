@@ -169,6 +169,16 @@ final class GPUReader {
         return GPUSample(utilization: min(max(util / 100, 0), 1), memoryInUse: memory)
     }
 
+    /// How many cores the GPU has (Apple silicon).
+    static func coreCount() -> Int? {
+        var found: Int?
+        for entry in acceleratorEntries() {
+            if found == nil { found = (property(entry, "gpu-core-count") as? NSNumber)?.intValue }
+            IOObjectRelease(entry)
+        }
+        return found
+    }
+
     /// Each process's share of the GPU since the last call, from the GPU time its connections have used
     /// (`AGXDeviceUserClient` `AppUsage`). Only processes that used it.
     func processes() -> [ProcessUse] {

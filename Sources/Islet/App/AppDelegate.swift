@@ -348,7 +348,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             store?.showEvent(hotspot ? IslandEvent(kind: .hotspot, icon: "personalhotspot", title: ssid, detail: "Hotspot")
                                      : IslandEvent(kind: .wifi, icon: "wifi", title: ssid, detail: "Connected"))
         }
-        wifi.onProgress = { [weak store] in store?.showProgress($0) }
+        wifi.onProgress = { [weak store] p in
+            if let p { store?.showProgress(p) }
+            // Cancelled: only a join's own progress goes (its icon is the default), not an update's or a speed test's.
+            else if let now = store?.progress, now.icon == nil { store?.clearProgress() }
+        }
         SpeedTest.showInIsland = { [weak store] p in if let p { store?.showProgress(p) } else { store?.clearProgress() } }
         Updater.showInIsland = { [weak store] p, action in store?.showProgress(p, action: action) }
         Updater.clearIsland = { [weak store] in store?.clearProgress() }

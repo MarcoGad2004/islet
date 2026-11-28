@@ -253,6 +253,7 @@ private struct MacStatsCPUPage: View {
         let cores = s.cpu?.cores.count ?? 1, eCount = s.cpu?.efficiencyCount ?? 0
         VStack(alignment: .leading, spacing: 0) {
             PageHeader(title: "CPU", trailing: MacStatsFormat.percent(s.cpu?.total), number: s.cpu?.total, back: back)
+            SpecLine(title: stats.specs?.chip, detail: stats.specs?.cpuDetail)
             HStack(spacing: 0) {
                 Text("Last 10 minutes").font(.system(size: 13)).foregroundStyle(IsletInk.secondary).fixedSize()
                 Spacer(minLength: 4)
@@ -333,6 +334,7 @@ private struct MacStatsMemoryPage: View {
             PageHeader(title: "Memory",
                        trailing: s.memory.map { "\(MacStatsFormat.gigabytes($0.used)) of \(MacStatsFormat.gigabytes($0.total, decimals: 0))" } ?? "–",
                        number: s.memory.map { Double($0.used) }, back: back)
+            SpecLine(title: stats.specs?.memoryTitle.map { "\($0) memory" }, detail: stats.specs?.memoryDetail)
             HStack {
                 Text("Last 10 minutes").font(.system(size: 13)).foregroundStyle(IsletInk.secondary)
                 Spacer()
@@ -402,6 +404,7 @@ private struct MacStatsGPUPage: View {
         let s = stats.snapshot
         VStack(alignment: .leading, spacing: 0) {
             PageHeader(title: "GPU", trailing: MacStatsFormat.percent(s.gpu?.utilization), number: s.gpu?.utilization, back: back)
+            SpecLine(title: stats.specs?.gpu.map { "\($0) GPU" }, detail: stats.specs?.gpuDetail)
             Text("Last 10 minutes").font(.system(size: 13)).foregroundStyle(IsletInk.secondary)
             let points = stats.buckets
             LoadChart(layers: [(colour: MacStatsColour.gpu, values: points.map(\.gpu))], newest: points.last?.date)
@@ -446,6 +449,8 @@ private struct MacStatsFansPage: View {
                     Text("CPU \(MacStatsFormat.temperature(t))").font(.system(size: 13)).foregroundStyle(IsletInk.secondary)
                 }
             }
+            SpecLine(title: s.fans.isEmpty ? nil : s.fans.count == 1 ? "1 fan" : "\(s.fans.count) fans",
+                     detail: MacStatsFormat.fanRange(s.fans))
             VStack(spacing: 10) {
                 ForEach(Array(s.fans.enumerated()), id: \.offset) { i, fan in
                     VStack(spacing: 5) {
@@ -648,6 +653,26 @@ private struct PageHeader<Trailing: View>: View {
             extra
         }
         .padding(.bottom, 12)
+    }
+}
+
+/// The hardware a page is about, under its title: "Apple M4 Pro", then "12 cores: 8 performance, 4 efficiency".
+private struct SpecLine: View {
+    let title: String?
+    let detail: String?
+
+    var body: some View {
+        if title != nil || detail != nil {
+            VStack(alignment: .leading, spacing: 1) {
+                if let title { Text(title).font(.system(size: 13, weight: .semibold)).foregroundStyle(IsletInk.primary) }
+                if let detail {
+                    Text(detail).font(.system(size: 11)).foregroundStyle(IsletInk.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .padding(.bottom, 12)
+            .accessibilityElement(children: .combine)
+        }
     }
 }
 
@@ -1363,6 +1388,12 @@ enum MacStatsFormat {
 
     static func rpm(_ rpm: Double) -> String {
         rpm < 1 ? "Off" : "\(Int(rpm.rounded()).formatted(.number.grouping(.automatic))) rpm"
+    }
+
+    /// "2,317 to 7,826 rpm": what the fans can do, from the slowest one's minimum to the fastest one's maximum.
+    static func fanRange(_ fans: [FanSample]) -> String? {
+        guard let low = fans.map(\.min).min(), let high = fans.map(\.max).max(), high > low, high > 0 else { return nil }
+        return low > 0 ? "\(Int(low.rounded()).formatted()) to \(rpm(high))" : "Up to \(rpm(high))"
     }
 
     static func pressure(_ p: MemoryPressure) -> String {

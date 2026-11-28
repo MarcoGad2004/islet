@@ -32,6 +32,13 @@ final class WiFiController: NSObject, CWEventDelegate, CLLocationManagerDelegate
     /// When the list last came from a scan (not the quick cached one); nil before the first or with Wi-Fi off.
     private(set) var lastScan: Date?
     private(set) var joining: String?
+    /// The join in progress is one the user can cancel (`joining` is also set while disconnecting).
+    private(set) var canCancelJoin = false
+    @ObservationIgnored private var attempt: ConnectAttempt?
+    /// Joins run one at a time, so one that was cancelled is over (and taken down) before the next touches the radio.
+    @ObservationIgnored private let joinQueue = DispatchQueue(label: "islet.wifi.join", qos: .userInitiated)
+    /// Cancelled joins still finishing in the background: no scans meanwhile, as the radio is busy.
+    @ObservationIgnored private var windingDown = 0
     /// Phones nearby offering Instant Hotspot (found over Bluetooth while the Wi-Fi panel is open).
     private(set) var instantHotspots: [InstantHotspot] = []
     @ObservationIgnored private let hotspotBrowser = InstantHotspotBrowser()
@@ -43,8 +50,8 @@ final class WiFiController: NSObject, CWEventDelegate, CLLocationManagerDelegate
     var error: String?
 
     @ObservationIgnored var onConnected: ((_ ssid: String, _ hotspot: Bool) -> Void)?
-    /// A join started from the panel, step by step, for the notch to show once the panel closes.
-    @ObservationIgnored var onProgress: ((ConnectionProgress) -> Void)?
+    /// A join started from the panel, step by step, for the notch to show once the panel closes; nil when it's cancelled.
+    @ObservationIgnored var onProgress: ((ConnectionProgress?) -> Void)?
     @ObservationIgnored private let path = NWPathMonitor(requiredInterfaceType: .wifi)
     /// The network macOS marked expensive (metered), taken when the path changed. Tied to a name so a stale flag from
     /// the last network (a hotspot) doesn't stick to the next one.
@@ -160,13 +167,13 @@ final class WiFiController: NSObject, CWEventDelegate, CLLocationManagerDelegate
     /// Asks the phone to turn on its hotspot, then joins it with the name and password it hands back.
     func join(_ h: InstantHotspot) async {
         guard joining == nil else { return }
-        error = nil; joining = h.name; requested = h.name; hotspotJoin = true
-        defer {
-            joining = nil; hotspotJoin = false
-            if stopBrowsingAfterJoin { stopBrowsingHotspots() }
-        }
+        let attempt = begin(h.name)
+        hotspotJoin = true
+        defer { end(attempt) }
         report(h.name, hotspot: true, .working("Asking \(h.name)…"))
-        switch await hotspotBrowser.enable(h) {
+        let answer = await hotspotBrowser.enable(h)
+        guard !attempt.isCancelled else { return }
+        switch answer {
         case .failed(let message):
             finish(h.name, hotspot: true, message: message)
         case .on(let ssid, let password):
@@ -174,15 +181,57 @@ final class WiFiController: NSObject, CWEventDelegate, CLLocationManagerDelegate
             requested = target
             report(h.name, hotspot: true, .working("Joining \(h.name)…"))
             // The phone takes a few seconds to start broadcasting, so keep looking for it.
-            var message = await associate(ssid: target, password: password, enterprise: false, username: nil, attempts: 8)
-            if message == nil, !(await connected(to: target)) { message = "\(h.name) didn't connect. Try again." }
+            var message = await associate(ssid: target, password: password, enterprise: false, username: nil, attempts: 8,
+                                          attempt: attempt)
+            if message == nil, !(await connected(to: target, attempt)) { message = "\(h.name) didn't connect. Try again." }
+            guard !attempt.isCancelled else { return }
             finish(h.name, hotspot: true, message: message)
         }
     }
 
+    private func begin(_ name: String) -> ConnectAttempt {
+        let a = ConnectAttempt()
+        attempt = a
+        error = nil; joining = name; requested = name; canCancelJoin = true
+        return a
+    }
+
+    /// The join is over. A cancelled one has already handed back, and another may be going by now.
+    private func end(_ a: ConnectAttempt) {
+        guard attempt === a else { return }
+        attempt = nil
+        joining = nil; canCancelJoin = false; hotspotJoin = false
+        if stopBrowsingAfterJoin { stopBrowsingHotspots() }
+    }
+
+    /// Stops the join in progress. The page is free at once. macOS can't be interrupted while it associates, so if it
+    /// gets on the network after this, it's taken off again (and macOS rejoins a saved network on its own). Stopped
+    /// before then, while still looking for the network or asking the phone, the Mac never leaves the one it's on.
+    func cancelJoin() {
+        guard let a = attempt else { return }
+        a.cancel()
+        end(a)
+        onProgress?(nil)
+        windingDown += 1
+        // Behind the join on its queue, so it sees how that ended. `requested` stays until then: a moment on the
+        // cancelled network is no news.
+        joinQueue.async { [weak self] in
+            // Not if the Mac is on another network by now (picked in the menu bar, say). No name: it can't be read.
+            if let joined = a.joinedNetwork, let iface = CWWiFiClient.shared().interface(), (iface.ssid() ?? joined) == joined {
+                iface.disassociate()
+            }
+            Task { @MainActor in
+                guard let self else { return }
+                self.windingDown -= 1
+                if self.attempt == nil { self.requested = nil }
+                self.refresh()
+            }
+        }
+    }
+
     /// Waits up to 15 s for the Mac to be on `ssid`.
-    private func connected(to ssid: String) async -> Bool {
-        for _ in 0..<15 {
+    private func connected(to ssid: String, _ attempt: ConnectAttempt) async -> Bool {
+        for _ in 0..<15 where !attempt.isCancelled {
             refresh()
             if self.ssid == ssid { return true }
             try? await Task.sleep(for: .seconds(1))
@@ -201,14 +250,17 @@ final class WiFiController: NSObject, CWEventDelegate, CLLocationManagerDelegate
     }
 
     /// Finds `ssid` and associates, off the main thread. Returns an error message, or nil. Retries a missing or
-    /// failing network `attempts` times (a hotspot that is still starting up).
-    private func associate(ssid: String, password: String?, enterprise: Bool, username: String?, attempts: Int) async -> String? {
+    /// failing network `attempts` times (a hotspot that is still starting up). Stops between steps once cancelled.
+    private func associate(ssid: String, password: String?, enterprise: Bool, username: String?, attempts: Int,
+                           attempt: ConnectAttempt) async -> String? {
         let ssidData = Data(ssid.utf8)
         return await withCheckedContinuation { cont in
-            DispatchQueue.global(qos: .userInitiated).async {
+            joinQueue.async {
                 var last = "\(ssid) isn't in range."
-                for attempt in 0..<attempts {
-                    if attempt > 0 { Thread.sleep(forTimeInterval: 1.5) }
+                for n in 0..<attempts where !attempt.isCancelled {
+                    if n > 0 { Thread.sleep(forTimeInterval: 1.5) }
+                    // Pressed during the wait: no point in a scan that takes seconds.
+                    if attempt.isCancelled { break }
                     guard let iface = CWWiFiClient.shared().interface() else { continue }
                     // The list is made by a scan for every network; this asked for this one by name, which comes back empty
                     // for a network that doesn't answer a direct probe (guest networks, some 5 GHz channels) or when the
@@ -217,12 +269,15 @@ final class WiFiController: NSObject, CWEventDelegate, CLLocationManagerDelegate
                     guard let target = ((try? iface.scanForNetworks(withSSID: ssidData)) ?? []).first
                         ?? ((try? iface.scanForNetworks(withSSID: nil)) ?? []).first(where: { $0.ssid == ssid })
                         ?? (iface.cachedScanResults() ?? []).first(where: { $0.ssid == ssid }) else { continue }
+                    // The last moment at which cancelling leaves the Mac on the network it has.
+                    if attempt.isCancelled { break }
                     do {
                         if enterprise {
                             try iface.associate(toEnterpriseNetwork: target, identity: nil, username: username, password: password)
                         } else {
                             try iface.associate(to: target, password: password)
                         }
+                        attempt.markJoined(ssid)
                         cont.resume(returning: nil); return
                     } catch {
                         if password == nil { last = enterprise ? "Sign in to join." : "This network needs a password." }
@@ -237,11 +292,11 @@ final class WiFiController: NSObject, CWEventDelegate, CLLocationManagerDelegate
 
     /// Leaves the current network. macOS may join another saved one on its own afterwards.
     func disconnect() async {
-        guard let current = ssid else { return }
+        guard joining == nil, let current = ssid else { return }
         joining = current; error = nil
         defer { joining = nil }
         await withCheckedContinuation { (cont: CheckedContinuation<Void, Never>) in
-            DispatchQueue.global(qos: .userInitiated).async {
+            joinQueue.async {
                 CWWiFiClient.shared().interface()?.disassociate()
                 cont.resume()
             }
@@ -265,7 +320,7 @@ final class WiFiController: NSObject, CWEventDelegate, CLLocationManagerDelegate
         if locationStatus == .notDetermined { requestLocation(); return }
         guard locationAllowed else { return }
         // One scan at a time (a second one fails as busy), and none while a speed test measures the link.
-        guard !scanning, joining == nil, !SpeedTest.shared.running else { return }
+        guard !scanning, joining == nil, windingDown == 0, !SpeedTest.shared.running else { return }
         scanning = true; defer { scanning = false }
         let current = ssid
         // A full scan takes several seconds; show what macOS already knows straight away.
@@ -302,17 +357,21 @@ final class WiFiController: NSObject, CWEventDelegate, CLLocationManagerDelegate
         return best.values.sorted { ($0.ssid == current ? 0 : 1, -$0.rssi) < ($1.ssid == current ? 0 : 1, -$1.rssi) }
     }
 
-    /// Joins a network. Returns an error message, or nil. Secured networks need the password, Enterprise ones the
+    enum JoinResult { case connected, cancelled, failed }
+
+    /// Joins a network (a failure's message is in `error`). Secured networks need the password, Enterprise ones the
     /// username too. A saved network can be tried with neither: macOS uses what it has stored.
-    func join(_ network: WiFiNetwork, username: String? = nil, password: String?) async -> String? {
-        joining = network.ssid; error = nil; requested = network.ssid
-        defer { joining = nil }
+    func join(_ network: WiFiNetwork, username: String? = nil, password: String?) async -> JoinResult {
+        guard joining == nil else { return .cancelled }
+        let attempt = begin(network.ssid)
+        defer { end(attempt) }
         report(network.ssid, hotspot: network.hotspot, .working("Joining \(network.ssid)…"))
         var message = await associate(ssid: network.ssid, password: password, enterprise: network.enterprise,
-                                      username: username, attempts: 3)
-        if message == nil, !(await connected(to: network.ssid)) { message = "\(network.ssid) didn't connect. Try again." }
+                                      username: username, attempts: 3, attempt: attempt)
+        if message == nil, !(await connected(to: network.ssid, attempt)) { message = "\(network.ssid) didn't connect. Try again." }
+        guard !attempt.isCancelled else { return .cancelled }
         finish(network.ssid, hotspot: network.hotspot, message: message)
-        return message
+        return message == nil ? .connected : .failed
     }
 
     // MARK: Events (delivered off the main thread)

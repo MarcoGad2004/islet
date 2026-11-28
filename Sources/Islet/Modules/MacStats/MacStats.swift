@@ -99,6 +99,9 @@ final class MacStats {
     private(set) var history: [MacStatsPoint] = []
     /// `history` in the charts' 5-second slots, worked out once a reading instead of by every chart on every redraw.
     private(set) var buckets: [MacStatsPoint] = []
+    /// This Mac's chip, GPU and memory; nil until they've been read (once, at the first start).
+    private(set) var specs: HardwareSpecs?
+    @ObservationIgnored private var readingSpecs = false
     /// Settings > Mac Stats > "Update every".
     var interval: Duration = .seconds(2)
     /// Set while a page that lists the busiest apps is open: running `ps` every time otherwise would be waste.
@@ -155,6 +158,7 @@ final class MacStats {
 
     func start() {
         guard task == nil else { return }
+        readSpecs()
         task = Task { [weak self] in
             while !Task.isCancelled {
                 guard let self else { return }
@@ -164,6 +168,15 @@ final class MacStats {
                 let wait: Duration = self.paused ? .seconds(30) : self.interval
                 try? await Task.sleep(for: wait, tolerance: .milliseconds(250))
             }
+        }
+    }
+
+    private func readSpecs() {
+        guard specs == nil, !readingSpecs else { return }
+        readingSpecs = true
+        Task {
+            specs = await Task.detached(priority: .utility) { HardwareSpecs.read() }.value
+            readingSpecs = false
         }
     }
 

@@ -227,6 +227,20 @@ struct HotspotDetail: View {
     }
 }
 
+/// A connection being made: a spinner, and a button that stops it.
+private struct ConnectingMark: View {
+    let cancel: () -> Void
+
+    var body: some View {
+        HStack(spacing: 8) {
+            ProgressView().controlSize(.small)
+            Button("Cancel", action: cancel)
+                .buttonStyle(.plain).font(.system(size: 10, weight: .semibold)).foregroundStyle(Color.isletText)
+                .padding(.horizontal, 9).frame(height: 20).background(Capsule().fill(Color.white.opacity(0.12)))
+        }
+    }
+}
+
 struct WiFiContent: View {
     let wifi: WiFiController
     @State private var asking: WiFiNetwork?
@@ -365,7 +379,7 @@ struct WiFiContent: View {
                     DetailRow(title: h.name, action: { Task { await wifi.join(h) } }) {
                         Image(systemName: "personalhotspot")
                     } trailing: {
-                        if wifi.joining == h.name { ProgressView().controlSize(.small) }
+                        if wifi.joining == h.name { joiningMark }
                         else { HotspotDetail(phone: h) }
                     }
                 }
@@ -389,7 +403,7 @@ struct WiFiContent: View {
             HStack(spacing: 8) {
                 if connectedHotspot, let phone { HotspotDetail(phone: phone) }
                 if connectedHotspot { Text("Hotspot").font(.system(size: 10, weight: .semibold)).foregroundStyle(Color.isletGreen) }
-                if wifi.joining == n.ssid { ProgressView().controlSize(.small) }
+                if wifi.joining == n.ssid { joiningMark }
                 else if connected {
                     // The speed test's button is on the line below, under this one (`accessory`).
                     Button("Disconnect") { Task { await wifi.disconnect() } }
@@ -405,6 +419,12 @@ struct WiFiContent: View {
         }
     }
 
+    /// A spinner, with a Cancel button while it's a join (disconnecting only takes a moment).
+    @ViewBuilder private var joiningMark: some View {
+        if wifi.canCancelJoin { ConnectingMark { wifi.cancelJoin() } }
+        else { ProgressView().controlSize(.small) }
+    }
+
     private func tap(_ n: WiFiNetwork) {
         guard n.ssid != wifi.ssid, wifi.joining == nil else { return }
         // A phone already broadcasting: let Instant Hotspot join it (no password needed).
@@ -412,8 +432,11 @@ struct WiFiContent: View {
         if !n.secured || n.known {
             // A saved network joins with what macOS stored; ask only if that fails.
             Task {
-                if await wifi.join(n, password: nil) == nil { await wifi.scan() }
-                else if n.secured { ask(n) }
+                switch await wifi.join(n, password: nil) {
+                case .connected: await wifi.scan()
+                case .failed: if n.secured { ask(n) }
+                case .cancelled: break
+                }
             }
         } else {
             ask(n)
@@ -443,7 +466,12 @@ struct WiFiContent: View {
                 }
                 .buttonStyle(.plain).help(showPassword ? "Hide the password" : "Show the password")
                 Button("Join") { join(n) }.controlSize(.small).disabled(!ready(n) || wifi.joining != nil)
-                Button("Cancel") { asking = nil; showPassword = false; wifi.error = nil }.controlSize(.small)
+                if wifi.joining == n.ssid { ProgressView().controlSize(.small) }
+                // While it's joining, Cancel stops that and leaves what was typed; otherwise it goes back to the list.
+                Button("Cancel") {
+                    if wifi.joining == n.ssid, wifi.canCancelJoin { wifi.cancelJoin() }
+                    else { asking = nil; showPassword = false; wifi.error = nil }
+                }.controlSize(.small)
             }
         }.padding(.horizontal, 8).frame(maxHeight: .infinity)
     }
@@ -451,10 +479,10 @@ struct WiFiContent: View {
     private func ready(_ n: WiFiNetwork) -> Bool { !password.isEmpty && (!n.enterprise || !username.isEmpty) }
 
     private func join(_ n: WiFiNetwork) {
-        guard ready(n) else { return }
+        guard ready(n), wifi.joining == nil else { return }
         let user = n.enterprise ? username : nil, pw = password
         Task {
-            if await wifi.join(n, username: user, password: pw) == nil {
+            if await wifi.join(n, username: user, password: pw) == .connected {
                 asking = nil; username = ""; password = ""; showPassword = false; await wifi.scan()
             }
         }
@@ -480,7 +508,8 @@ struct BluetoothContent: View {
                                 DetailRow(title: d.name, selected: d.connected, action: { Task { await bt.toggle(d) } }) {
                                     Image(systemName: d.icon)
                                 } trailing: {
-                                    if bt.busy.contains(d.id) { ProgressView().controlSize(.small) }
+                                    if bt.connecting[d.id] != nil { ConnectingMark { bt.cancelConnect(d) } }
+                                    else if bt.busy.contains(d.id) { ProgressView().controlSize(.small) }
                                     else if d.connected {
                                         HStack(spacing: 8) {
                                             Text("Connected")

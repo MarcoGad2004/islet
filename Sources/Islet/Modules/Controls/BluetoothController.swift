@@ -37,6 +37,10 @@ final class BluetoothController: NSObject {
     private(set) var powerOn = false
     private(set) var devices: [BTDevice] = []
     private(set) var busy: Set<String> = []
+    /// Devices being connected, which can be cancelled, by address (`busy` also has those disconnecting).
+    private(set) var connecting: [String: ConnectAttempt] = [:]
+    /// Cancelled connections still finishing in the background.
+    @ObservationIgnored private var cancelled: [String: ConnectAttempt] = [:]
     var error: String?
 
     @ObservationIgnored private var note: IOBluetoothUserNotification?
@@ -216,15 +220,22 @@ final class BluetoothController: NSObject {
     // MARK: Connect and disconnect
 
     func toggle(_ device: BTDevice) async {
-        busy.insert(device.id); error = nil
-        defer { busy.remove(device.id) }
+        guard !busy.contains(device.id) else { return }
         let address = device.id, connect = !device.connected
+        let attempt = ConnectAttempt()
+        busy.insert(address); error = nil
+        if connect {
+            // Asked for again: a cancelled try that's still finishing must not disconnect it.
+            cancelled.removeValue(forKey: address)?.replace()
+            connecting[address] = attempt
+        }
         let ok: Bool = await withCheckedContinuation { cont in
             DispatchQueue.global(qos: .userInitiated).async {
                 guard let d = IOBluetoothDevice(addressString: address) else { cont.resume(returning: false); return }
                 if connect {
                     _ = d.openConnection()
-                    for _ in 0..<40 where !d.isConnected() { Thread.sleep(forTimeInterval: 0.5) }
+                    for _ in 0..<40 where !d.isConnected() && !attempt.isCancelled { Thread.sleep(forTimeInterval: 0.5) }
+                    if attempt.isCancelled { Self.takeDown(d, attempt) }
                     cont.resume(returning: d.isConnected())
                 } else {
                     _ = d.closeConnection()
@@ -232,8 +243,37 @@ final class BluetoothController: NSObject {
                 }
             }
         }
+        if attempt.isCancelled {
+            if cancelled[address] === attempt { cancelled[address] = nil }
+            // Cancel pressed just as it connected, after the thread last looked.
+            if ok, attempt.shouldUndo {
+                DispatchQueue.global(qos: .userInitiated).async { _ = IOBluetoothDevice(addressString: address)?.closeConnection() }
+            }
+            refresh()
+            return
+        }
+        busy.remove(address)
+        connecting[address] = nil
         if !ok { error = connect ? "Couldn't connect \(device.name). Is it nearby and awake?" : "Couldn't disconnect \(device.name)." }
         refresh()
+    }
+
+    /// Stops connecting a device. Its row is free at once; IOBluetooth can't be interrupted while it connects, so if the
+    /// device connects after this, it's disconnected again.
+    func cancelConnect(_ device: BTDevice) {
+        guard let attempt = connecting.removeValue(forKey: device.id) else { return }
+        attempt.cancel()
+        cancelled[device.id] = attempt
+        busy.remove(device.id)
+    }
+
+    /// Disconnects a cancelled device. A connection can arrive a few seconds after it's asked for, so it's watched that
+    /// long, unless the user asks for the device again.
+    nonisolated private static func takeDown(_ d: IOBluetoothDevice, _ attempt: ConnectAttempt) {
+        for _ in 0..<10 where attempt.shouldUndo {
+            if d.isConnected() { _ = d.closeConnection(); return }
+            Thread.sleep(forTimeInterval: 0.5)
+        }
     }
 
     // MARK: Notifications
