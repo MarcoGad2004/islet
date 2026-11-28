@@ -1114,7 +1114,7 @@ the panel keeps its width.
   100% and 50% marked); "Cores", one 12 pt bar per core grouped Efficiency then Performance, each group's %; User ·
   System, Speed, Temperature (average · hottest); "Using the most", five apps with their icons and % (100% is one
   core, with a note saying so); Activity Monitor….
-- **Memory**: "28.2 of 48 GB"; the pressure in words on the right (Normal, High, Critical); 10 minutes of how full it
+- **Memory**: the memory in use ("28.2 GB"; the total is in the specs under it, owner 2026-11-28); the pressure in words on the right (Normal, High, Critical); 10 minutes of how full it
   was, a thin bar per reading in cyan, yellow or red by the pressure at the time, and a line saying full is fine and the
   colour is pressure; the breakdown bar and rows (Apps, Kept for macOS, Compressed,
   Free, Swap used); the five apps using the most; Activity Monitor….
@@ -1213,11 +1213,16 @@ A page between Battery and Face Unlock, in the usual grouped form:
 
 ## AirPods case (1.7.1, owner's request, 2026-11-24)
 
-- Only for chosen AirPods (1.7.6, owner's request, 2026-11-28: other people's cases nearby set it off). Under "AirPods
-  case" in the Features list there is a switch for each pair of AirPods paired with the Mac (two with the same name also
-  show the end of their address). Until a choice is made, the pairs named for this Mac's user are on, else the only
-  pair; after that just those chosen, so a pair added later starts off. A case that isn't chosen, or isn't paired, is
-  ignored even when it is nearer than one that is. With none chosen nothing is scanned.
+- Only for AirPods that were added (1.7.6, owner's request, 2026-11-28: other people's cases nearby set it off). Under
+  "AirPods case" in the Features list: each pair added, with Remove (two with the same name also show the end of their
+  address), then "Add AirPods…". The list starts empty (the row says "No AirPods added") and nothing is added by itself.
+- Adding a pair (owner, 2026-11-28): after "Add AirPods…" the app listens for up to 60 s, with Cancel. Open the case next
+  to the Mac ("Found Marco's AirPods Pro"), then close it, and it's added. It has to be seen open next to the Mac before
+  it closes. This shows which pair is meant and that macOS recognises it; one it doesn't recognise (not paired with
+  this Mac) can't be told from a stranger's, so it's refused with the reason, and the listening goes on. No card shows
+  meanwhile. Leaving the page, closing Settings or turning the feature off cancels.
+- A case that wasn't added is ignored even when it is nearer than one that was. With none added nothing is scanned,
+  except while adding.
 - Opening an AirPods case within about two feet of the Mac shows a card under the notch (330 x 124 pt, like the
   notification and Shazam cards): the AirPods' name from the paired list ("Marco's AirPods Pro", else the model) on top,
   then the earbuds (each its own symbol, lit while it sits in the case and faint once it is out, as on the iPhone) and the case drawn as Apple's SF Symbols for that model, each with its charge under it, a green bolt

@@ -10,7 +10,7 @@ struct SettingsView: View {
     let media: MediaMonitor
     let focus: FocusMonitor
     let wifi: WiFiController
-    let bluetooth: BluetoothController
+    let earbuds: EarbudsList
     var runSetup: () -> Void = {}
     /// The window shows the page's name, as System Settings does.
     var setTitle: (String) -> Void = { _ in }
@@ -37,8 +37,6 @@ struct SettingsView: View {
     @AppStorage(Feature.focusKey) private var focusInNotch = true
     @AppStorage(Feature.shazamKey) private var shazamInNotch = true
     @AppStorage(Feature.earbudsKey) private var earbudsInNotch = true
-    /// Counts the choices made, to draw them: the choice itself is a list, which AppStorage can't hold.
-    @State private var earbudsChoices = 0
     @AppStorage(SiriQuestion.enabledKey) private var askSiri = true
     @AppStorage(MacStatsSettings.enabled) private var macStatsEnabled = false
     @State private var spotlightConflict = SearchShortcut.spotlightConflict
@@ -74,13 +72,14 @@ struct SettingsView: View {
         .toolbar(removing: .sidebarToggle)
         .frame(minWidth: 680, minHeight: 460)
         .onAppear { refresh(); setTitle(current.title) }
-        .onChange(of: pageRaw) { setTitle(current.title) }
+        .onChange(of: pageRaw) { setTitle(current.title); earbuds.cancelAdding() }
+        .onChange(of: earbudsInNotch) { earbuds.cancelAdding() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in refresh() }
     }
 
     /// Everything Settings shows comes from here, so it's checked again whenever the window comes back to the front.
     private func refresh() {
-        face.unlock.refreshPermission(); levels.retryTap(); wifi.refresh(); bluetooth.refresh(); focus.retry(); messagesAccess.refresh()
+        face.unlock.refreshPermission(); levels.retryTap(); wifi.refresh(); focus.retry(); messagesAccess.refresh()
         camera = AVCaptureDevice.authorizationStatus(for: .video)
         spotlightConflict = SearchShortcut.spotlightConflict
         launchAtLogin = SMAppService.mainApp.status == .enabled
@@ -193,7 +192,7 @@ struct SettingsView: View {
 
     /// A feature on the Islet page: what it does, how it is, and its switch.
     @ViewBuilder private func featureRow(_ f: Feature) -> some View {
-        let st = checks.state(f)
+        let st = f == .earbuds && earbudsInNotch && earbuds.pairs.isEmpty ? (text: "No AirPods added", ok: nil) : checks.state(f)
         LabeledContent {
             HStack(spacing: 10) {
                 HStack(spacing: 5) {
@@ -215,25 +214,46 @@ struct SettingsView: View {
         }
     }
 
-    /// Under "AirPods case": a switch for each pair of AirPods paired with this Mac.
+    /// Under "AirPods case": the AirPods that were added, each with Remove, and adding one by opening and closing its case.
     @ViewBuilder private var earbudsRows: some View {
-        let paired = bluetooth.earbuds
-        let allowed = earbudsChoices >= 0 ? EarbudsChoice.allowed(paired) : []
-        if paired.isEmpty {
-            partRow { SettingsCaption("No AirPods are paired with this Mac. Pair them in Bluetooth settings to choose them here.") }
-        }
-        ForEach(paired) { pair in
+        let pairs = earbuds.pairs
+        ForEach(pairs) { pair in
             LabeledContent {
-                Toggle(pair.name, isOn: Binding(get: { allowed.contains(pair.id) }, set: { on in
-                    EarbudsChoice.set(pair.id, on: on, among: paired)
-                    earbudsChoices += 1
-                }))
-                .labelsHidden().toggleStyle(.switch).controlSize(.small)
+                Button("Remove") { earbuds.remove(pair) }
+                    .accessibilityLabel("Remove \(pair.name)")
             } label: {
                 // Two pairs with the same name are told apart by the end of their address.
-                let twin = paired.filter { $0.name == pair.name }.count > 1
+                let twin = pairs.filter { $0.name == pair.name }.count > 1
                 partRow { SettingsLabel(pair.name, twin ? "Address ending in \(pair.id.suffix(5).uppercased())" : nil) }
             }
+        }
+        LabeledContent {
+            if earbuds.state.listening {
+                HStack(spacing: 10) {
+                    ProgressView().controlSize(.small)
+                    Button("Cancel") { earbuds.cancelAdding() }
+                }
+            } else {
+                Button("Add AirPods…") { earbuds.startAdding() }
+            }
+        } label: {
+            let step = Self.earbudsStep(earbuds.state, any: !pairs.isEmpty)
+            partRow { SettingsLabel(step.title, step.detail) }
+        }
+    }
+
+    /// What adding AirPods says at each step.
+    static func earbudsStep(_ state: EarbudsList.State, any: Bool) -> (title: String, detail: String) {
+        switch state {
+        case .idle: (any ? "Add another pair" : "Add your AirPods", "You'll open and close the case next to the Mac. They need to be paired with this Mac.")
+        case .waitingToOpen: ("Open the case", "Hold it next to the Mac with the AirPods inside, and open the lid. If it's already open, close it and open it again.")
+        case .waitingToClose(let name?): ("Found \(name)", "Now close the lid to add them.")
+        case .waitingToClose(nil): ("Found a case", "Now close the lid.")
+        case .unrecognised: ("Can't add those AirPods", "macOS doesn't recognise them, so they can't be told apart from other people's. Pair them in Bluetooth settings, or open another case.")
+        case .added(let name): ("Added \(name)", "Their card shows the next time you open the case.")
+        case .alreadyAdded(let name): ("\(name) was already added", "Its card shows when you open the case.")
+        case .timedOut: ("No case was opened and closed", "Hold it right next to the Mac, with the AirPods inside, and try again.")
+        case .bluetoothOff: ("Bluetooth isn't available", "Turn on Bluetooth, and allow Dynamic Peninsula to use it in Privacy & Security, then try again.")
         }
     }
 

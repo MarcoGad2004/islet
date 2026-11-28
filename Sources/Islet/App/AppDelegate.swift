@@ -18,7 +18,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let notifications = NotificationWatcher()
     private let messages = MessagesStore()
     private lazy var settings = SettingsWindowController(face: faceUnlock, levels: levels, media: media, focus: focus, wifi: wifi,
-                                                         bluetooth: bluetooth)
+                                                         earbuds: EarbudsList(watcher: earbuds, bluetooth: bluetooth))
     private lazy var onboarding = OnboardingWindowController(face: faceUnlock, levels: levels, media: media, focus: focus, wifi: wifi)
     private var statusItem: NSStatusItem?
     /// Mac Stats' meters and readouts (1.7), a status item of its own.
@@ -368,7 +368,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Devices connecting are left to macOS, which shows its own card for them (owner, 2026-11-24).
         bluetooth.onEarbudsChange = { [weak earbuds] in earbuds?.setPaired($0) }
         bluetooth.start()
-        // A chosen AirPods case opened beside the Mac (RESEARCH.md Q28). Listens only while the feature is on.
+        // The case of AirPods added in Settings, opened beside the Mac (RESEARCH.md Q28). Listens only while the feature is on.
         earbuds.onChange = { [weak store, weak bluetooth] reading in
             guard Feature.earbuds.isOn || reading == nil else { return }
             // Named like the Bluetooth list names them, with macOS's exact charges when it has them. They arrive a moment

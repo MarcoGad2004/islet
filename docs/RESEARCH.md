@@ -827,7 +827,8 @@ macOS 27.2) while the lid, the earbuds and the case were moved on a timer:
   38:C4:3A:16:FF:CD (so were those in the captures of 2026-11-24). So `PairedEarbuds.sender` matches the address, and
   falls back on the name. The model can't tell pairs apart: two pairs paired with this Mac are both 0x2024.
   Not checked: a pair that belongs to another Apple Account but is paired with this Mac (Joystina's). If macOS doesn't
-  recognise it, its case never shows the card, even when chosen.
+  recognise it, it can't be added: adding needs the case to be recognised (DESIGN.md "AirPods case"). Learning a
+  stranger's identifier instead is not expected to last, as AirPods change their Bluetooth address to stay private.
 - Only checked on a Pro 2. The layout is shared by the AirPods generations, but the lid bit is unconfirmed on others.
 - The 3D models Apple draws for the iPhone are not on the Mac (HeadphoneAssets has flat images only); the card uses SF
   Symbols (airpods, airpods.gen3, airpods.gen4, airpodspro, airpods.pro.gen3 and the matching charging cases).

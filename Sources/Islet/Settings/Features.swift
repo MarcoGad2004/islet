@@ -30,7 +30,7 @@ enum Feature: String, CaseIterable, Identifiable {
         case .focus: "Shows which Focus is on, beside the controls."
         case .search: "Apps, files, people, Shortcuts and settings from the notch, and questions handed to Siri."
         case .shazam: "Names the song playing nearby: the button in the controls, or swipe sideways over the idle notch."
-        case .earbuds: "Opening your AirPods case beside the Mac shows the earbuds and the case with their charge. Only for the AirPods you choose."
+        case .earbuds: "Opening your AirPods case beside the Mac shows the earbuds and the case with their charge. Only for the AirPods you add here."
         case .menuBarBattery: "Dynamic Peninsula's menu bar icon becomes a battery, so it can replace the macOS one. Click it for battery stats."
         case .macStats: "CPU, GPU, memory, temperature, power and fans in the menu bar. Click for the details."
         case .faceUnlock: "Unlocks the lock screen when it sees you. Weaker than Touch ID."

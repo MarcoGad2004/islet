@@ -36,7 +36,7 @@ struct BTBattery: Equatable, Sendable {
 final class BluetoothController: NSObject {
     private(set) var powerOn = false
     private(set) var devices: [BTDevice] = []
-    /// The AirPods among them, to choose from for the case card.
+    /// The AirPods among them, to know whose case is whose (`PairedEarbuds.sender`).
     private(set) var earbuds: [PairedEarbuds] = []
     @ObservationIgnored var onEarbudsChange: (([PairedEarbuds]) -> Void)?
     private(set) var busy: Set<String> = []

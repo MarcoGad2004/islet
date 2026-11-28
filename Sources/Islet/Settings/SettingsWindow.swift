@@ -11,19 +11,19 @@ final class SettingsWindowController {
     private let media: MediaMonitor
     private let focus: FocusMonitor
     private let wifi: WiFiController
-    private let bluetooth: BluetoothController
+    private let earbuds: EarbudsList
 
     init(face: FaceUnlockCoordinator, levels: LevelsController, media: MediaMonitor, focus: FocusMonitor, wifi: WiFiController,
-         bluetooth: BluetoothController) {
+         earbuds: EarbudsList) {
         self.face = face; self.levels = levels; self.media = media; self.focus = focus; self.wifi = wifi
-        self.bluetooth = bluetooth
+        self.earbuds = earbuds
     }
 
     /// Opens Settings, on `page` when given (else the page it was left on).
     func show(page: SettingsPage? = nil) {
         if let page { UserDefaults.standard.set(page.rawValue, forKey: SettingsPage.storageKey) }
         if window == nil {
-            let host = NSHostingController(rootView: SettingsView(face: face, levels: levels, media: media, focus: focus, wifi: wifi, bluetooth: bluetooth,
+            let host = NSHostingController(rootView: SettingsView(face: face, levels: levels, media: media, focus: focus, wifi: wifi, earbuds: earbuds,
                                                                   runSetup: { [weak self] in self?.runSetup?() },
                                                                   setTitle: { [weak self] t in DispatchQueue.main.async { self?.window?.title = t } }))
             let w = NSWindow(contentViewController: host)
@@ -38,6 +38,7 @@ final class SettingsWindowController {
             closeObserver = NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: w, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated {
                     self?.face.stopTest()
+                    self?.earbuds.cancelAdding()
                     if self?.face.isEnrolling == true { self?.face.cancelEnrolment() }
                     // Let go of the window and its SwiftUI tree: a closed Settings must not keep refreshing permissions
                     // on every app activation. The page and frame are remembered, so it opens as it was.

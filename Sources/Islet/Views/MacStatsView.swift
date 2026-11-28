@@ -332,7 +332,7 @@ private struct MacStatsMemoryPage: View {
         let s = stats.snapshot
         VStack(alignment: .leading, spacing: 0) {
             PageHeader(title: "Memory",
-                       trailing: s.memory.map { "\(MacStatsFormat.gigabytes($0.used)) of \(MacStatsFormat.gigabytes($0.total, decimals: 0))" } ?? "–",
+                       trailing: s.memory.map { MacStatsFormat.gigabytes($0.used) } ?? "–",
                        number: s.memory.map { Double($0.used) }, back: back)
             SpecLine(title: stats.specs?.memoryTitle.map { "\($0) memory" }, detail: stats.specs?.memoryDetail)
             HStack {

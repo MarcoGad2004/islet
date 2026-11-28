@@ -34,15 +34,63 @@ final class EarbudsChoiceTests: XCTestCase {
         XCTAssertNil(PairedEarbuds.sender(of: strangersCase, named: friend.name, among: [friend, twin]))
     }
 
-    func testBeforeAnyChoice() {
-        XCTAssertEqual(EarbudsChoice.allowed([friend, mine], stored: nil, user: "Marco Gad"), [mine.id])
-        XCTAssertEqual(EarbudsChoice.allowed([friend], stored: nil, user: "Marco Gad"), [friend.id])
-        XCTAssertEqual(EarbudsChoice.allowed([friend, mine], stored: nil, user: "Someone"), [])
-        XCTAssertEqual(EarbudsChoice.allowed([], stored: nil, user: ""), [])
+    func testAddedPairsAreKeptAndRemoved() throws {
+        let suite = "EarbudsChoiceTests"
+        let d = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { d.removePersistentDomain(forName: suite) }
+        d.removePersistentDomain(forName: suite)
+        // Nothing shows the card until it's added, not even a pair with the user's name.
+        XCTAssertEqual(EarbudsChoice.stored(d), [:])
+        EarbudsChoice.add(mine, to: d)
+        EarbudsChoice.add(friend, to: d)
+        EarbudsChoice.add(mine, to: d)
+        XCTAssertEqual(EarbudsChoice.stored(d), [mine.id: mine.name, friend.id: friend.name])
+        EarbudsChoice.remove(friend.id, from: d)
+        XCTAssertEqual(EarbudsChoice.stored(d), [mine.id: mine.name])
     }
 
-    func testAChoiceIsKeptAsIs() {
-        XCTAssertEqual(EarbudsChoice.allowed([friend, mine], stored: [friend.id], user: "Marco Gad"), [friend.id])
-        XCTAssertEqual(EarbudsChoice.allowed([mine], stored: [], user: "Marco Gad"), [])
+    // MARK: Adding by opening and closing the case
+
+    private let a = UUID(), b = UUID()
+
+    func testOpenThenCloseAdds() {
+        var l = EarbudsLearner()
+        XCTAssertEqual(l.hear(a, pair: mine, open: true, near: true), .opened(mine.name))
+        XCTAssertNil(l.hear(a, pair: mine, open: true, near: true)) // said once
+        // The hand weakens the signal as it closes the lid.
+        XCTAssertEqual(l.hear(a, pair: mine, open: false, near: false), .learned(mine))
+        XCTAssertNil(l.hear(a, pair: mine, open: false, near: true)) // the rest of the closing burst
+    }
+
+    func testClosingAloneOrFarAwayDoesNothing() {
+        var l = EarbudsLearner()
+        XCTAssertNil(l.hear(a, pair: mine, open: false, near: true))
+        XCTAssertNil(l.hear(a, pair: mine, open: true, near: false))
+        XCTAssertNil(l.hear(a, pair: mine, open: false, near: false))
+    }
+
+    func testAStrangersCaseIsRefusedAndListeningGoesOn() {
+        var l = EarbudsLearner()
+        XCTAssertEqual(l.hear(a, pair: nil, open: true, near: true), .opened(nil))
+        XCTAssertEqual(l.hear(a, pair: nil, open: false, near: true), .unrecognised)
+        XCTAssertEqual(l.hear(b, pair: mine, open: true, near: true), .opened(mine.name))
+        XCTAssertEqual(l.hear(b, pair: mine, open: false, near: true), .learned(mine))
+    }
+
+    func testAStrangersCaseDoesNotInterruptARecognisedOne() {
+        var l = EarbudsLearner()
+        _ = l.hear(a, pair: mine, open: true, near: true)
+        XCTAssertNil(l.hear(b, pair: nil, open: true, near: true))
+        XCTAssertNil(l.hear(b, pair: nil, open: false, near: true))
+        XCTAssertEqual(l.hear(a, pair: mine, open: false, near: true), .learned(mine))
+    }
+
+    /// macOS may only recognise a case after its first message, and a later one can come without its name.
+    func testRecognisedPartWay() {
+        var l = EarbudsLearner()
+        XCTAssertEqual(l.hear(a, pair: nil, open: true, near: true), .opened(nil))
+        XCTAssertEqual(l.hear(a, pair: mine, open: true, near: true), .opened(mine.name))
+        XCTAssertNil(l.hear(a, pair: nil, open: true, near: true))
+        XCTAssertEqual(l.hear(a, pair: nil, open: false, near: true), .learned(mine))
     }
 }
