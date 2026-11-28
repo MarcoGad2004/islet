@@ -214,17 +214,16 @@ struct HotspotDetail: View {
                 if let n = phone.network { Text(n).font(.system(size: size, weight: .semibold)) }
             }
             if let b = phone.battery {
-                // The phone reports the quarter it's in, rounded down (75 is 75-99%), so the icon shows the top of that
-                // quarter: a phone at 80% looks nearly full, as it is. Red under 25%, as a Bluetooth device's charge
-                // goes red when low.
-                Image(systemName: b >= 75 ? "battery.100" : b >= 50 ? "battery.75" : b >= 25 ? "battery.50" : "battery.25")
+                // The phone reports its nearest quarter, so the icon shows it as it is. Red when that's 0, as a
+                // Bluetooth device's charge goes red when low.
+                Image(systemName: InstantHotspot.batterySymbol(b))
                     .font(.system(size: size + 2))
                     .foregroundStyle(b < 25 ? Color.isletRedText : color)
             }
         }
         .font(.system(size: size)).foregroundStyle(color)
         .help((phone.network.map { "\($0), " } ?? "") + "cellular signal \(phone.bars) of 4 bars"
-              + (phone.battery.map { $0 >= 100 ? ", battery full" : ", battery \($0)-\($0 + 24)%" } ?? ""))
+              + (phone.battery.map { ", battery about \($0)%" } ?? ""))
     }
 }
 

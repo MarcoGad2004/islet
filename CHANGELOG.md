@@ -14,6 +14,7 @@ heading, so add the section (as `## <version> (unreleased)`) before releasing. I
 **Fixes**
 
 - **The unread message count could disappear while an update was waiting.** The update icon took its room beside the camera.
+- **A hotspot phone's battery showed one bar too many.** A phone at 41% showed three bars and one at 64% showed four; they now show two and three. The phone reports its battery to about the nearest quarter, and the icon now shows exactly what it reports.
 
 ## 1.7.5 (2026-11-27)
 

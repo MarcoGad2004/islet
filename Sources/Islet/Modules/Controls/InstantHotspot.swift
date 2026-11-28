@@ -7,9 +7,14 @@ struct InstantHotspot: Identifiable, Equatable, Sendable {
     var name: String
     /// 0...4 bars of cellular signal.
     var bars: Int
-    /// Battery in 25% steps, rounded down (sharingd only gets this much from the phone): 75 means 75-99% (a phone at
-    /// 80% reports 75), 100 full.
+    /// Battery in 25% steps (sharingd only gets this much from the phone). It appears to be the nearest step, neither
+    /// rounded up nor down: a phone at 41% reports 50, and at 64% and 80% reports 75.
     var battery: Int?
+
+    /// The icon for a reported battery step, as it is.
+    static func batterySymbol(_ b: Int) -> String {
+        b >= 100 ? "battery.100" : b >= 75 ? "battery.75" : b >= 50 ? "battery.50" : b >= 25 ? "battery.25" : "battery.0"
+    }
     /// "5G", "LTE" and so on: the cellular network, as sharingd names it; nil when it doesn't say.
     var network: String?
     fileprivate var device: SendableObject

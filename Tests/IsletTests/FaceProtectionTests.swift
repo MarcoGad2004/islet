@@ -40,6 +40,12 @@ final class FaceProtectionTests: XCTestCase {
         XCTAssertFalse(right.done)
     }
 
+    /// The icon shows the step the phone reports, not the one above (41% arrives as 50, 64% as 75).
+    func testHotspotBatteryShowsTheReportedStep() {
+        XCTAssertEqual([0, 25, 50, 75, 100].map(InstantHotspot.batterySymbol),
+                       ["battery.0", "battery.25", "battery.50", "battery.75", "battery.100"])
+    }
+
     func testHotspotAddressRange() {
         XCTAssertTrue(WiFiController.isPhoneHotspotAddress("172.20.10.3"))
         XCTAssertFalse(WiFiController.isPhoneHotspotAddress("192.168.1.20"))

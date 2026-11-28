@@ -950,9 +950,9 @@ docs/mockups/quick-info.html).
   each, left-aligned 18 pt in with the icons in a 16 pt column, so long names fit (owner, 2026-11-27; until 1.7.5 they
   shared one centred row). No Bluetooth device: its line goes and the body is 60.
 - **On a phone's hotspot** (owner, 2026-11-27): the phone's cellular bars, the network ("5G", "LTE", semibold,
-  after the bars) and battery (the phone reports the quarter it's in, rounded
-  down, so the icon shows that quarter's top: 75-99% is full, 50-74% three quarters; 12 pt `secondary` like a
-  Bluetooth device's charge, the battery red under 25%) follow the network's name, in the wide bar and the chin, and on the Wi-Fi page's connected row before
+  after the bars) and battery (the phone reports its nearest quarter and
+  the icon shows it as it is: 41% is half, 64% and 80% three quarters (owner, 2026-11-28); 12 pt `secondary` like a
+  Bluetooth device's charge, the battery red when the phone reports 0) follow the network's name, in the wide bar and the chin, and on the Wi-Fi page's connected row before
   "Hotspot". Hovering starts Instant Hotspot browsing for a minute, so they appear a moment after the rest.
 - **Motion**: the shape springs out like the wings, the text fading in at 0.06 s (0.12 s in the chin). The swell applies.
 - **With music swiped away** (owner, 2026-11-25): quick info shows as usual, and the media peek's glow joins it along the
