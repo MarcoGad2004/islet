@@ -3,6 +3,12 @@
 Newest first. `peninsula release` publishes the section for that version as the GitHub release notes and dates its
 heading, so add the section (as `## <version> (unreleased)`) before releasing. Ideas and bugs found while testing go into the next version.
 
+## 1.7.6 (unreleased)
+
+**New**
+
+- **Bigger Now Playing controls for videos, podcasts and other non-music players.** In a browser or any player other than Music and Spotify, the name now runs the whole width beside the cover and wraps to a second line instead of being cut off. Play and pause moved down between back and forward, and all three are now wide labelled buttons (Back, Pause, Forward) that are much easier to hit. Players with their own previous and next track keep those beside the name. Music and Spotify are unchanged.
+
 ## 1.7.5 (2026-11-27)
 
 Copy sign-in codes from the notch, watch a speed test as it runs, see your phone's signal and battery on its hotspot, and quick info with room for long names.

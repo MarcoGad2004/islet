@@ -146,9 +146,10 @@ struct MediaStatusStrip: View {
     }
 }
 
-/// The media buttons in equal columns, straight on the island (no card). Music and Spotify get shuffle, back, forward and repeat (read from and
-/// set in the app); anything else, a browser or a player Islet can't script, gets back and forward only (10 s in a
-/// browser, like a video's own skip; 15 s elsewhere).
+/// The media buttons under the song, straight on the island (no card). Music and Spotify get shuffle, back, forward and
+/// repeat (read from and set in the app); their play button sits beside the name. Anything else, a browser or a player
+/// Islet can't script, gets three wide labelled buttons: back, play or pause, forward (10 s in a browser, like a
+/// video's own skip; 15 s elsewhere).
 struct MediaControlRow: View {
     let media: MediaInfo
     let monitor: MediaMonitor
@@ -156,19 +157,65 @@ struct MediaControlRow: View {
     var body: some View {
         let modes = media.hasShuffleRepeat
         let n = Int(media.skipSeconds)
-        HStack(spacing: 0) {
+        Group {
             if modes {
-                MediaRowButton(symbol: "shuffle", caption: "Shuffle", on: media.shuffle) { monitor.setShuffle(!media.shuffle) }
-            }
-            MediaRowButton(symbol: "gobackward.\(n)", caption: "Back \(n) s", on: false) { monitor.skip(seconds: -media.skipSeconds) }
-            MediaRowButton(symbol: "goforward.\(n)", caption: "Forward \(n) s", on: false) { monitor.skip(seconds: media.skipSeconds) }
-            if modes {
-                MediaRowButton(symbol: media.repeatMode == 2 ? "repeat.1" : "repeat", caption: "Repeat", on: media.repeatMode > 1) { monitor.cycleRepeat() }
+                HStack(spacing: 0) {
+                    MediaRowButton(symbol: "shuffle", caption: "Shuffle", on: media.shuffle) { monitor.setShuffle(!media.shuffle) }
+                    MediaRowButton(symbol: "gobackward.\(n)", caption: "Back \(n) s", on: false) { monitor.skip(seconds: -media.skipSeconds) }
+                    MediaRowButton(symbol: "goforward.\(n)", caption: "Forward \(n) s", on: false) { monitor.skip(seconds: media.skipSeconds) }
+                    MediaRowButton(symbol: media.repeatMode == 2 ? "repeat.1" : "repeat", caption: "Repeat", on: media.repeatMode > 1) { monitor.cycleRepeat() }
+                }
+                .padding(.horizontal, 8)
+            } else {
+                HStack(spacing: 10) {
+                    MediaWideButton(symbol: "gobackward.\(n)", caption: "Back", help: "Back \(n) s", symbolFirst: true) { monitor.skip(seconds: -media.skipSeconds) }
+                    MediaWideButton(symbol: media.playing ? "pause.fill" : "play.fill", caption: media.playing ? "Pause" : "Play",
+                                    help: media.playing ? "Pause" : "Play", symbolFirst: true, primary: true) { monitor.togglePlayPause() }
+                    MediaWideButton(symbol: "goforward.\(n)", caption: "Forward", help: "Forward \(n) s", symbolFirst: false) { monitor.skip(seconds: media.skipSeconds) }
+                }
+                .frame(height: 48)
             }
         }
-        .padding(.horizontal, modes ? 8 : 100)
         .frame(maxHeight: .infinity)
         .animation(.easeOut(duration: 0.2), value: modes)
+    }
+}
+
+/// One of the three wide buttons for players without shuffle and repeat: a rounded card with its symbol and a word.
+/// Play and pause is the white one.
+private struct MediaWideButton: View {
+    var symbol: String
+    var caption: String
+    var help: String
+    var symbolFirst: Bool
+    var primary = false
+    var action: () -> Void
+    @State private var hover = false
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
+        Button(action: action) {
+            HStack(spacing: 7) {
+                if symbolFirst { icon }
+                Text(caption).font(.system(size: 13, weight: .semibold)).lineLimit(1)
+                if !symbolFirst { icon }
+            }
+            .foregroundStyle(primary ? Color.black : Color.isletText)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background {
+                if primary { shape.fill(Color.white.opacity(hover ? 0.88 : 1)) }
+                else { IsletCard(shape: shape).overlay(shape.fill(Color.white.opacity(hover ? 0.06 : 0))) }
+            }
+            .contentShape(shape)
+        }
+        .buttonStyle(.plain)
+        .onHover { hover = $0 }
+        .animation(.easeOut(duration: 0.15), value: hover)
+        .help(help)
+    }
+
+    private var icon: some View {
+        Image(systemName: symbol).font(.system(size: primary ? 15 : 19, weight: primary ? .semibold : .regular))
     }
 }
 

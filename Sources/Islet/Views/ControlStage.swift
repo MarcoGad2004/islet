@@ -432,11 +432,15 @@ struct ControlStage: View {
                     }
                 }
 
+            // Players without shuffle and repeat put play in the button row below, so their name gets the width
+            // beside the cover (less the previous and next buttons, where the player has them) and two lines.
+            let wide = isMedia && !m.hasShuffleRepeat
+            let wideWidth = (W - 68 - (m.isBrowser ? 0 : 76)) * 17 / 15
             Text(m.title)
-                .font(.system(size: 17, weight: .semibold)).lineLimit(1)
+                .font(.system(size: 17, weight: .semibold)).lineLimit(wide ? 2 : 1)
                 .foregroundStyle(isMedia ? Color.isletText : Color.isletSecondary)
                 // In the header row it stops short of Shazam (at x 376). On the page it is 15 pt, 254 pt wide.
-                .frame(width: isMedia ? 288 : titleWidth, height: 22, alignment: .leading)
+                .frame(width: wide ? wideWidth : isMedia ? 288 : titleWidth, height: wide ? 44 : 22, alignment: .topLeading)
                 .scaleEffect(isMedia ? 15.0 / 17 : 12.0 / 17, anchor: .topLeading)
                 .offset(x: isMedia ? 68 : 228, y: isMedia ? 58 : 6 + headerY)
                 // Flush, there's no room for the name beside the camera: hovering the art shows it.
@@ -455,23 +459,31 @@ struct ControlStage: View {
             }.buttonStyle(.plain).slot(CGRect(x: flush ? W - 26 : 406, y: 2 + headerY, width: 26, height: 22), visible: !isMedia)
                 .opacity(headerFade)
 
-            // A browser's next and previous track are the page's own (a playlist, up next); only play and pause stay there.
-            HStack(spacing: 4) {
+            // Music and Spotify: previous, play and next beside the name. Other players have play in the button row
+            // below; they keep previous and next here, except a browser, whose next and previous are the page's own
+            // (a playlist, up next).
+            let modes = m.hasShuffleRepeat
+            let tw: CGFloat = modes ? 132 : 76
+            HStack(spacing: modes ? 4 : 8) {
                 if !m.isBrowser { transport("backward.fill", 17) { monitor.previous() } }
-                Button { monitor.togglePlayPause() } label: {
-                    Image(systemName: m.playing ? "pause.fill" : "play.fill").font(.system(size: 17)).foregroundStyle(Color.black)
-                        .frame(width: 38, height: 38).background(Circle().fill(Color.white))
-                }.buttonStyle(.plain)
+                if modes {
+                    Button { monitor.togglePlayPause() } label: {
+                        Image(systemName: m.playing ? "pause.fill" : "play.fill").font(.system(size: 17)).foregroundStyle(Color.black)
+                            .frame(width: 38, height: 38).background(Circle().fill(Color.white))
+                    }.buttonStyle(.plain)
+                }
                 if !m.isBrowser { transport("forward.fill", 17) { monitor.next() } }
             }
-            .frame(width: 132, height: 40)
-            .slot(CGRect(x: W - 132, y: 54, width: 132, height: 40), visible: isMedia)
+            .frame(width: tw, height: 40)
+            .slot(CGRect(x: W - tw, y: 54, width: tw, height: 40), visible: isMedia && (modes || !m.isBrowser))
 
             // A browser's reported position can't be trusted, so there the scrubber gives way to the website it plays from.
+            // Under a two-line name both sit a little lower.
+            let lineY: CGFloat = modes ? 96 : 100
             Scrubber(media: m) { monitor.seek(to: $0) }
-                .slot(CGRect(x: 68, y: 96, width: W - 68, height: 18), visible: isMedia && !m.isBrowser)
+                .slot(CGRect(x: 68, y: lineY, width: W - 68, height: 18), visible: isMedia && !m.isBrowser)
             siteLine(m, monitor)
-                .slot(CGRect(x: 68, y: 96, width: W - 68, height: 18), visible: isMedia && m.isBrowser)
+                .slot(CGRect(x: 68, y: lineY, width: W - 68, height: 18), visible: isMedia && m.isBrowser)
 
             MediaStatusStrip(store: store).slot(CGRect(x: 0, y: 30, width: W, height: 22), visible: isMedia)
             MediaControlRow(media: m, monitor: monitor).slot(CGRect(x: 0, y: 122, width: W, height: 62), visible: isMedia)
