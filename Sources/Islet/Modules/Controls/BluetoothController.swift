@@ -36,6 +36,9 @@ struct BTBattery: Equatable, Sendable {
 final class BluetoothController: NSObject {
     private(set) var powerOn = false
     private(set) var devices: [BTDevice] = []
+    /// The AirPods among them, to choose from for the case card.
+    private(set) var earbuds: [PairedEarbuds] = []
+    @ObservationIgnored var onEarbudsChange: (([PairedEarbuds]) -> Void)?
     private(set) var busy: Set<String> = []
     /// Devices being connected, which can be cancelled, by address (`busy` also has those disconnecting).
     private(set) var connecting: [String: ConnectAttempt] = [:]
@@ -96,39 +99,39 @@ final class BluetoothController: NSObject {
             return BTDevice(id: address, name: info?.name ?? name, connected: connected,
                             icon: Self.icon(name: name, major: d.deviceClassMajor), battery: connected ? info?.battery : nil)
         }.sorted { ($0.connected ? 0 : 1, $0.name) < ($1.connected ? 0 : 1, $1.name) }
+        updateEarbuds()
         updateDetails()
     }
 
-    /// The paired AirPods whose case just opened, with the exact charge macOS reports while they are connected (the case's
-    /// own broadcast rounds down to tens). The broadcast is anonymous and a friend's pair may be paired too, so: of the
-    /// paired AirPods (Pro ones for a Pro case), the one that is connected, else the one named for this Mac's user, else
-    /// the only one; nil when that leaves a choice (the card then names the model).
-    func earbudsDevice(pro: Bool) -> (name: String, battery: BTBattery?)? {
-        guard CBManager.authorization == .allowedAlways else { return nil }
+    /// The name and, while they are connected, the exact charge macOS has for these AirPods (the case's own broadcast
+    /// rounds down to tens).
+    func earbudsDevice(_ address: String) -> (name: String, battery: BTBattery?)? {
         refresh() // the names and charge come with the next System Information read, a moment after this
-        let found = ((IOBluetoothDevice.pairedDevices() as? [IOBluetoothDevice]) ?? []).compactMap { d -> (name: String, connected: Bool, battery: BTBattery?)? in
-            guard let address = d.addressString else { return nil }
-            let info = details[Self.key(address)]
-            let name = info?.name ?? d.name ?? ""
-            guard name.localizedCaseInsensitiveContains("airpods"), !name.localizedCaseInsensitiveContains("max") else { return nil }
-            let connected = d.isConnected()
-            return (name, connected, connected ? info?.battery : nil)
-        }
-        let kind = found.filter { $0.name.localizedCaseInsensitiveContains("pro") == pro }
-        let pool = kind.isEmpty ? found : kind
-        if let one = Self.only(pool.filter(\.connected)) { return (one.name, one.battery) }
-        let first = NSFullUserName().split(separator: " ").first.map(String.init) ?? ""
-        if !first.isEmpty, let one = Self.only(pool.filter({ $0.name.range(of: first, options: [.caseInsensitive, .diacriticInsensitive]) != nil })) { return (one.name, one.battery) }
-        return Self.only(pool).map { ($0.name, $0.battery) }
+        guard let pair = earbuds.first(where: { $0.id == address }) else { return nil }
+        return (pair.name, devices.first { Self.key($0.id) == address }?.battery)
     }
 
-    private static func only<T>(_ list: [T]) -> T? { list.count == 1 ? list[0] : nil }
+    /// The AirPods with a case that opens (not the Max), from the list of devices: by model, so renamed ones count too,
+    /// or by name where macOS gives no model.
+    private func updateEarbuds() {
+        let now = devices.filter { d in
+            if let model = details[Self.key(d.id)]?.appleModel, EarbudsReading.models[model] != nil { return true }
+            return d.name.localizedCaseInsensitiveContains("airpods") && !d.name.localizedCaseInsensitiveContains("max")
+        }
+            .map { PairedEarbuds(id: Self.key($0.id), name: $0.name) }
+            .sorted { ($0.name, $0.id) < ($1.name, $1.id) }
+        guard now != earbuds else { return }
+        earbuds = now
+        onEarbudsChange?(now)
+    }
 
     // MARK: Names and charge
 
     struct Details: Sendable {
         var name: String
         var battery: BTBattery?
+        /// Apple's model code, as in an AirPods case's broadcast (0x2024); nil for other makers' devices.
+        var appleModel: UInt16?
     }
 
     /// IOBluetooth often knows a device only by its model ("AirPods Pro") and never its charge. System Information has
@@ -162,6 +165,7 @@ final class BluetoothController: NSObject {
             }
             return d
         }.sorted { ($0.connected ? 0 : 1, $0.name) < ($1.connected ? 0 : 1, $1.name) }
+        updateEarbuds()
     }
 
     /// "38-C4-3A-16-FF-CD" and "38:c4:3a:16:ff:cd" alike.
@@ -203,7 +207,9 @@ final class BluetoothController: NSObject {
                                           caseLevel: percent(info["device_batteryLevelCase"]),
                                           single: percent(info["device_batteryLevelMain"]) ?? percent(info["device_batteryLevel"]))
                         let known = b.left != nil || b.right != nil || b.caseLevel != nil || b.single != nil
-                        result[key(address)] = Details(name: name, battery: known ? b : nil)
+                        func hex(_ k: String) -> UInt16? { (info[k] as? String).flatMap { UInt16($0.replacingOccurrences(of: "0x", with: ""), radix: 16) } }
+                        let model = hex("device_vendorID") == 0x004C ? hex("device_productID") : nil
+                        result[key(address)] = Details(name: name, battery: known ? b : nil, appleModel: model)
                     }
                 }
             }

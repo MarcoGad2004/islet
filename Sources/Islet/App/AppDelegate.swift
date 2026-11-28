@@ -17,7 +17,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let sidecar = SidecarController()
     private let notifications = NotificationWatcher()
     private let messages = MessagesStore()
-    private lazy var settings = SettingsWindowController(face: faceUnlock, levels: levels, media: media, focus: focus, wifi: wifi)
+    private lazy var settings = SettingsWindowController(face: faceUnlock, levels: levels, media: media, focus: focus, wifi: wifi,
+                                                         bluetooth: bluetooth)
     private lazy var onboarding = OnboardingWindowController(face: faceUnlock, levels: levels, media: media, focus: focus, wifi: wifi)
     private var statusItem: NSStatusItem?
     /// Mac Stats' meters and readouts (1.7), a status item of its own.
@@ -122,7 +123,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             Task { @MainActor in
                 var demo = EarbudsReading(model: 0x2024, name: "AirPods Pro 2", pro: true, earbuds: 90, caseLevel: 50,
                                           earbudsCharging: true, caseCharging: false, leftLevel: 70, rightLevel: 90)
-                demo = demo.merged(with: bluetooth.earbudsDevice(pro: true))
+                demo = demo.merged(with: bluetooth.earbuds.first.flatMap { bluetooth.earbudsDevice($0.id) })
                 store.setEarbuds(demo)
                 while !Task.isCancelled {
                     try? await Task.sleep(for: .seconds(3))
@@ -365,13 +366,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Updater.shared.startAutomaticChecks()
         wifi.start()
         // Devices connecting are left to macOS, which shows its own card for them (owner, 2026-11-24).
+        bluetooth.onEarbudsChange = { [weak earbuds] in earbuds?.setPaired($0) }
         bluetooth.start()
-        // An AirPods case opened beside the Mac (RESEARCH.md Q28). Listens only while the feature is on.
+        // A chosen AirPods case opened beside the Mac (RESEARCH.md Q28). Listens only while the feature is on.
         earbuds.onChange = { [weak store, weak bluetooth] reading in
             guard Feature.earbuds.isOn || reading == nil else { return }
             // Named like the Bluetooth list names them, with macOS's exact charges when it has them. They arrive a moment
             // after the case opens, so the card is made again once they have.
-            @MainActor func show(_ r: EarbudsReading?) { store?.setEarbuds(r.map { $0.merged(with: bluetooth?.earbudsDevice(pro: $0.pro)) }) }
+            @MainActor func show(_ r: EarbudsReading?) { store?.setEarbuds(r.map { r in r.merged(with: r.address.flatMap { bluetooth?.earbudsDevice($0) }) }) }
             show(reading)
             guard let reading else { return }
             Task { @MainActor in

@@ -820,8 +820,14 @@ macOS 27.2) while the lid, the earbuds and the case were moved on a timer:
   above -58 dBm that was heard in the last 3 s counts.
 - The broadcast's charges are in tens (it rounds down: 95% reads 90%, 53% reads 50%). While the case is connected macOS reports the exact
   figures (System Information, as the Bluetooth page shows), so the card uses those, and the broadcast's as a fallback.
-- The name: the broadcast has none, and IOBluetooth gives the same recent-use time for every paired device, so the card
-  uses the connected pair, else the one named for the Mac's user (a friend's pair can be paired too), else the only one.
+- **Whose case it is (checked 2026-11-28, macOS 27.2, a Pro 2 opened and closed twice beside the Mac):** macOS recognises
+  the owner's own pair. Its `CBPeripheral` had `name` "Marco’s AirPods Pro" and the same `identifier` in all 11 messages
+  logged (the advertisement itself has no local name); strangers' AirPods (0x2019, 0x201B) had no name. macOS also decodes the end of the pair's
+  message, which is encrypted for anyone else: bytes 20 to 22 were 16 FF CD each time, the last three of its address
+  38:C4:3A:16:FF:CD (so were those in the captures of 2026-11-24). So `PairedEarbuds.sender` matches the address, and
+  falls back on the name. The model can't tell pairs apart: two pairs paired with this Mac are both 0x2024.
+  Not checked: a pair that belongs to another Apple Account but is paired with this Mac (Joystina's). If macOS doesn't
+  recognise it, its case never shows the card, even when chosen.
 - Only checked on a Pro 2. The layout is shared by the AirPods generations, but the lid bit is unconfirmed on others.
 - The 3D models Apple draws for the iPhone are not on the Mac (HeadphoneAssets has flat images only); the card uses SF
   Symbols (airpods, airpods.gen3, airpods.gen4, airpodspro, airpods.pro.gen3 and the matching charging cases).

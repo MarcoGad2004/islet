@@ -19,6 +19,8 @@ struct EarbudsReading: Equatable, Sendable {
     /// Each earbud's own charge in percent (the same flip as the charging bits), for when one is out.
     var leftLevel: Int?
     var rightLevel: Int?
+    /// The paired AirPods it came from, by address.
+    var address: String?
 
     /// The model codes seen in the broadcast (RESEARCH.md Q28). An unknown code still shows, as plain "AirPods".
     static let models: [UInt16: (name: String, pro: Bool)] = [
@@ -96,7 +98,8 @@ struct EarbudsReading: Equatable, Sendable {
 
 /// Listens for the broadcast an AirPods case sends while its lid is open (RESEARCH.md Q28), to show the island's
 /// case card. Only Bluetooth advertisements are read, nothing is connected to, and nothing leaves the Mac. Other
-/// people's cases are heard too, so only the strongest source, a few inches away, counts.
+/// people's cases are heard too, so only the AirPods chosen in Settings count (`EarbudsChoice`), and of those the
+/// strongest source, a few inches away.
 final class EarbudsWatcher: NSObject, CBCentralManagerDelegate, @unchecked Sendable {
     /// The case that's open next to the Mac (nil once it closes). Called on the main actor.
     var onChange: (@MainActor (EarbudsReading?) -> Void)?
@@ -112,6 +115,9 @@ final class EarbudsWatcher: NSObject, CBCentralManagerDelegate, @unchecked Senda
     private struct Seen { var reading: EarbudsReading; var open: Bool; var rssi: Double; var at: Date }
     private var seen: [UUID: Seen] = [:]
     private var shown: EarbudsReading?
+    /// This Mac's AirPods (all of them, to tell them apart), and those that may show the card.
+    private var paired: [PairedEarbuds] = []
+    private var chosen: Set<String> = []
 
     /// Closer than about two feet. A case in someone else's hands a desk away reads weaker than this.
     private static let nearest = -58.0
@@ -142,6 +148,25 @@ final class EarbudsWatcher: NSObject, CBCentralManagerDelegate, @unchecked Senda
         }
     }
 
+    /// The paired AirPods, whenever they change. Which of them are chosen is read with them, and again when the
+    /// settings change.
+    func setPaired(_ list: [PairedEarbuds]) {
+        queue.async { [self] in
+            guard list != paired else { return }
+            paired = list
+            update()
+        }
+    }
+
+    /// Takes up the choice in Settings. A case that's no longer chosen loses its card at once.
+    private func refreshChoice() {
+        let now = EarbudsChoice.allowed(paired).intersection(paired.map(\.id))
+        guard now != chosen else { return }
+        chosen = now
+        seen = seen.filter { $0.value.reading.address.map(now.contains) == true }
+        evaluate()
+    }
+
     func stop() {
         queue.async { [self] in
             wanted = false
@@ -168,10 +193,11 @@ final class EarbudsWatcher: NSObject, CBCentralManagerDelegate, @unchecked Senda
     }
 
     /// Bluetooth is only touched once its access is already allowed (the Bluetooth list asks for it), so this never
-    /// raises a prompt of its own. Nothing is scanned unless the feature is on.
+    /// raises a prompt of its own. Nothing is scanned unless the feature is on and some AirPods are chosen.
     private func update() {
+        refreshChoice()
         let allowed = CBManager.authorization == .allowedAlways
-        let want = wanted && enabled
+        let want = wanted && enabled && !chosen.isEmpty
         if want, allowed, central == nil { central = CBCentralManager(delegate: self, queue: queue) }
         guard let central else { return }
         let should = want && allowed && screenOn && central.state == .poweredOn
@@ -195,7 +221,11 @@ final class EarbudsWatcher: NSObject, CBCentralManagerDelegate, @unchecked Senda
                         advertisementData: [String: Any], rssi: NSNumber) {
         guard rssi.intValue != 127,
               let data = advertisementData[CBAdvertisementDataManufacturerDataKey] as? Data,
-              let (reading, open) = EarbudsReading.decode(data) else { return }
+              case (var reading, let open)? = EarbudsReading.decode(data),
+              let sender = PairedEarbuds.sender(of: data, named: peripheral.name, among: paired),
+              chosen.contains(sender.id) else { return }
+        reading.address = sender.id
+        reading.name = sender.name
         let id = peripheral.identifier
         let strength = rssi.doubleValue
         let smoothed = seen[id].map { 0.6 * $0.rssi + 0.4 * strength } ?? strength
@@ -210,7 +240,7 @@ final class EarbudsWatcher: NSObject, CBCentralManagerDelegate, @unchecked Senda
         evaluate()
     }
 
-    /// The nearest recent source decides: open shows its reading, closed (or silent) takes the card away.
+    /// The nearest recent source among the chosen AirPods decides: open shows its reading, closed (or silent) takes the card away.
     private func evaluate() {
         let now = Date()
         let near = seen.values.filter { now.timeIntervalSince($0.at) < Self.silence && $0.rssi >= Self.nearest }

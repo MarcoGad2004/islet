@@ -10,6 +10,7 @@ struct SettingsView: View {
     let media: MediaMonitor
     let focus: FocusMonitor
     let wifi: WiFiController
+    let bluetooth: BluetoothController
     var runSetup: () -> Void = {}
     /// The window shows the page's name, as System Settings does.
     var setTitle: (String) -> Void = { _ in }
@@ -36,6 +37,8 @@ struct SettingsView: View {
     @AppStorage(Feature.focusKey) private var focusInNotch = true
     @AppStorage(Feature.shazamKey) private var shazamInNotch = true
     @AppStorage(Feature.earbudsKey) private var earbudsInNotch = true
+    /// Counts the choices made, to draw them: the choice itself is a list, which AppStorage can't hold.
+    @State private var earbudsChoices = 0
     @AppStorage(SiriQuestion.enabledKey) private var askSiri = true
     @AppStorage(MacStatsSettings.enabled) private var macStatsEnabled = false
     @State private var spotlightConflict = SearchShortcut.spotlightConflict
@@ -77,7 +80,7 @@ struct SettingsView: View {
 
     /// Everything Settings shows comes from here, so it's checked again whenever the window comes back to the front.
     private func refresh() {
-        face.unlock.refreshPermission(); levels.retryTap(); wifi.refresh(); focus.retry(); messagesAccess.refresh()
+        face.unlock.refreshPermission(); levels.retryTap(); wifi.refresh(); bluetooth.refresh(); focus.retry(); messagesAccess.refresh()
         camera = AVCaptureDevice.authorizationStatus(for: .video)
         spotlightConflict = SearchShortcut.spotlightConflict
         launchAtLogin = SMAppService.mainApp.status == .enabled
@@ -169,6 +172,7 @@ struct SettingsView: View {
             Section {
                 ForEach(Feature.allCases) { f in
                     if f.parent == nil || f.parent!.isOn { featureRow(f) }
+                    if f == .earbuds, earbudsInNotch { earbudsRows }
                 }
             } header: {
                 Text("Features")
@@ -206,13 +210,39 @@ struct SettingsView: View {
             if f.parent == nil {
                 SettingsLabel(f.title, f.detail)
             } else {
-                // Part of the row above: an arrow turning down and in ties it to its parent.
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Image(systemName: "arrow.turn.down.right").font(.callout.weight(.medium)).foregroundStyle(.tertiary)
-                        .accessibilityLabel("Part of \(f.parent!.title)")
-                    SettingsLabel(f.title, f.detail)
-                }
+                partRow(of: f.parent!) { SettingsLabel(f.title, f.detail) }
             }
+        }
+    }
+
+    /// Under "AirPods case": a switch for each pair of AirPods paired with this Mac.
+    @ViewBuilder private var earbudsRows: some View {
+        let paired = bluetooth.earbuds
+        let allowed = earbudsChoices >= 0 ? EarbudsChoice.allowed(paired) : []
+        if paired.isEmpty {
+            partRow { SettingsCaption("No AirPods are paired with this Mac. Pair them in Bluetooth settings to choose them here.") }
+        }
+        ForEach(paired) { pair in
+            LabeledContent {
+                Toggle(pair.name, isOn: Binding(get: { allowed.contains(pair.id) }, set: { on in
+                    EarbudsChoice.set(pair.id, on: on, among: paired)
+                    earbudsChoices += 1
+                }))
+                .labelsHidden().toggleStyle(.switch).controlSize(.small)
+            } label: {
+                // Two pairs with the same name are told apart by the end of their address.
+                let twin = paired.filter { $0.name == pair.name }.count > 1
+                partRow { SettingsLabel(pair.name, twin ? "Address ending in \(pair.id.suffix(5).uppercased())" : nil) }
+            }
+        }
+    }
+
+    /// Part of the row above: an arrow turning down and in ties it to its parent.
+    private func partRow(of parent: Feature = .earbuds, @ViewBuilder _ label: () -> some View) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Image(systemName: "arrow.turn.down.right").font(.callout.weight(.medium)).foregroundStyle(.tertiary)
+                .accessibilityLabel("Part of \(parent.title)")
+            label()
         }
     }
 

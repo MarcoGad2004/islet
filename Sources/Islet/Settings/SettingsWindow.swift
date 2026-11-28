@@ -11,16 +11,19 @@ final class SettingsWindowController {
     private let media: MediaMonitor
     private let focus: FocusMonitor
     private let wifi: WiFiController
+    private let bluetooth: BluetoothController
 
-    init(face: FaceUnlockCoordinator, levels: LevelsController, media: MediaMonitor, focus: FocusMonitor, wifi: WiFiController) {
+    init(face: FaceUnlockCoordinator, levels: LevelsController, media: MediaMonitor, focus: FocusMonitor, wifi: WiFiController,
+         bluetooth: BluetoothController) {
         self.face = face; self.levels = levels; self.media = media; self.focus = focus; self.wifi = wifi
+        self.bluetooth = bluetooth
     }
 
     /// Opens Settings, on `page` when given (else the page it was left on).
     func show(page: SettingsPage? = nil) {
         if let page { UserDefaults.standard.set(page.rawValue, forKey: SettingsPage.storageKey) }
         if window == nil {
-            let host = NSHostingController(rootView: SettingsView(face: face, levels: levels, media: media, focus: focus, wifi: wifi,
+            let host = NSHostingController(rootView: SettingsView(face: face, levels: levels, media: media, focus: focus, wifi: wifi, bluetooth: bluetooth,
                                                                   runSetup: { [weak self] in self?.runSetup?() },
                                                                   setTitle: { [weak self] t in DispatchQueue.main.async { self?.window?.title = t } }))
             let w = NSWindow(contentViewController: host)

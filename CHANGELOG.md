@@ -15,6 +15,7 @@ heading, so add the section (as `## <version> (unreleased)`) before releasing. I
 
 **Fixes**
 
+- **Someone else's AirPods could bring up the AirPods case card.** It now only appears for AirPods you choose: on the Dynamic Peninsula page in Settings, under AirPods case, there's a switch for each pair paired with this Mac. To begin with, the pairs with your name are on (or your only pair). The card goes by the exact pair, not the model, so someone else's AirPods Pro next to yours are ignored.
 - **The unread message count could disappear while an update was waiting.** The update icon took its room beside the camera.
 - **A hotspot phone's battery showed one bar too many.** A phone at 41% showed three bars and one at 64% showed four; they now show two and three. The phone reports its battery to about the nearest quarter, and the icon now shows exactly what it reports.
 
