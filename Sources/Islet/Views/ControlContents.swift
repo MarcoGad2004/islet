@@ -58,7 +58,9 @@ struct DetailRow<Icon: View, Trailing: View>: View {
                     }.frame(width: 24, height: 24)
                     Text(title).font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.isletText).lineLimit(1)
                     Spacer(minLength: 6)
-                    trailing()
+                    // At its own width: the stack offers it only an even share of the space beside the Spacer, which
+                    // wrapped "LTE" with room to spare. A long name is what gets cut off.
+                    trailing().fixedSize(horizontal: true, vertical: false)
                 }
                 .frame(height: 34)
                 if note != nil || accessory != nil || noteView != nil {
@@ -222,6 +224,7 @@ struct HotspotDetail: View {
             }
         }
         .font(.system(size: size)).foregroundStyle(color)
+        .lineLimit(1).fixedSize()
         .help((phone.network.map { "\($0), " } ?? "") + "cellular signal \(phone.bars) of 4 bars"
               + (phone.battery.map { ", battery about \($0)%" } ?? ""))
     }
