@@ -116,8 +116,10 @@ struct SettingsView: View {
 
     private func sidebarRow(_ p: SettingsPage, _ issues: [SettingsIssue]) -> some View {
         let n = issues.filter { $0.pages.contains(p) }.count
+        // A new version shows its number, not a count: it's nothing to fix.
+        let badge = p == .updates ? updater.offeredTag.map(Updater.plain) : n > 0 ? "\(n)" : nil
         return Label { Text(p.title) } icon: { SettingsIcon(page: p) }
-            .badge(n)
+            .badge(badge.map { Text($0) })
             .tag(p)
     }
 
@@ -149,6 +151,9 @@ struct SettingsView: View {
 
     private func statusPage(_ issues: [SettingsIssue]) -> some View {
         Form {
+            if issues.isEmpty, let tag = updater.offeredTag {
+                Section { UpdateCard(updater: updater, tag: tag) }
+            }
             Section {
                 if issues.isEmpty {
                     SettingsHero(symbol: "checkmark", color: .green, title: "Everything is set up", detail: allSetDetail)
@@ -158,6 +163,9 @@ struct SettingsView: View {
                 }
             }
             SettingsIssuesSection(issues: issues, title: "To fix") { pageRaw = $0.rawValue }
+            if !issues.isEmpty, let tag = updater.offeredTag {
+                Section { UpdateCard(updater: updater, tag: tag, compact: true) }
+            }
             Section {
                 ForEach(Feature.allCases) { f in
                     if f.parent == nil || f.parent!.isOn { featureRow(f) }
@@ -452,23 +460,31 @@ struct SettingsView: View {
             Section {
                 LabeledContent {
                     switch updater.state {
-                    case .idle, .upToDate, .failed: Button("Check Now") { updater.check() }
-                    case .checking, .downloading: ProgressView().controlSize(.small)
-                    case .available(let tag):
+                    case .idle, .upToDate: Button("Check Now") { updater.check() }
+                    case .failed:
                         HStack {
-                            if !updater.notes.isEmpty { Button("Release Notes…") { updater.showNotes(tag) } }
-                            Button("Install and Restart") { updater.install(tag) }.buttonStyle(.borderedProminent)
+                            Button("Check Now") { updater.check() }
+                            if let tag = updater.failedTag { UpdateInstallButton(updater: updater, tag: tag, prominent: true) }
                         }
+                    case .checking: ProgressView().controlSize(.small)
+                    case .downloading: EmptyView() // the progress is the row below
+                    case .available(let tag): UpdateInstallButton(updater: updater, tag: tag, prominent: true)
                     }
                 } label: {
                     SettingsLabel(updateTitle, "You have \(versionLabel).")
                 }
                 .help("Based on \(updater.currentVersion). Check Now still offers the release itself.")
+                if case .downloading = updater.state { UpdateProgress(updater: updater) }
                 if case .failed(let m) = updater.state {
                     Text(m).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
                 }
                 Toggle(isOn: $autoCheckUpdates) {
-                    SettingsLabel("Check for updates automatically", "Looks at GitHub about every 6 hours. A new version shows an Update pill next to the battery in the panel.")
+                    SettingsLabel("Check for updates automatically", "Looks at GitHub about every 6 hours. A new version shows a blue update button at the top of the panel.")
+                }
+            }
+            if let tag = updater.offeredTag, !updater.releaseNotes.isEmpty {
+                Section("What's new in \(Updater.plain(tag))") {
+                    ReleaseNotesText(notes: updater.releaseNotes).padding(.vertical, 4)
                 }
             }
         }
@@ -480,8 +496,8 @@ struct SettingsView: View {
         case .available(let tag): "Dynamic Peninsula \(Updater.plain(tag)) is available"
         case .upToDate: "Dynamic Peninsula is up to date"
         case .checking: "Checking…"
-        case .downloading: "Updating; follow along in the notch"
-        case .failed: "Couldn't check for updates"
+        case .downloading(let tag): "Updating to Dynamic Peninsula \(Updater.plain(tag))"
+        case .failed: updater.failedTag.map { "Dynamic Peninsula \(Updater.plain($0)) didn't install" } ?? "Couldn't check for updates"
         case .idle: "Dynamic Peninsula \(updater.currentVersion)"
         }
     }

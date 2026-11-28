@@ -8,6 +8,12 @@ heading, so add the section (as `## <version> (unreleased)`) before releasing. I
 **New**
 
 - **Bigger Now Playing controls for videos, podcasts and other non-music players.** In a browser or any player other than Music and Spotify, the name now runs the whole width beside the cover and wraps to a second line instead of being cut off. Play and pause moved down between back and forward, and all three are now wide labelled buttons (Back, Pause, Forward) that are much easier to hit. Players with their own previous and next track keep those beside the name. Music and Spotify are unchanged.
+- **See what's new before updating, right in the notch.** A new version shows a blue arrow to the right of the camera. Clicking it opens an Update page with the version, its main changes, and the Update and Restart button; it no longer installs straight away. With music and a Focus both on, Shazam's button makes room for it until you update (swiping over the idle notch still starts Shazam).
+- **Updates have their own card in Settings.** A new version no longer counts as something that needs attention. The Dynamic Peninsula page shows what's new with Install and Restart, then the progress while it installs, or what went wrong with Try Again. The sidebar shows the new version beside Updates, and that page has the full release notes.
+
+**Fixes**
+
+- **The unread message count could disappear while an update was waiting.** The update icon took its room beside the camera.
 
 ## 1.7.5 (2026-11-27)
 

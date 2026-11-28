@@ -74,8 +74,8 @@ docs/mockups/expanded-flush.html).
 - **Shape**: no stem. The panel is 500 wide from the top edge down, its top corners flaring into the edge (6 pt,
   like every shape), bottom corners 30. It is the stem shape's height minus 44 pt: the header row moves up into the
   band beside the camera.
-- **Header beside the camera** (on the Controls page and its detail pages): left, the battery chip, update and Focus
-  icons (or the back button and the page's name on a detail page); right, the Shazam button, then the album art and
+- **Header beside the camera** (on the Controls page and its detail pages): left, the battery and messages
+  chips (or the back button and the page's name on a detail page); right, the update button, the Focus icon, the Shazam button, then the album art and
   play/pause when music is loaded (owner's request, 2026-11-23: Shazam moved right so the battery chip isn't cut off).
   The "Controls" label and the song's name aren't shown; hovering the art shows the name and clicking it opens the
   player. Everything else on the page moves up by the header's height.
@@ -484,9 +484,16 @@ DISPLAY & SOUND           ⚡85% ☾  [♪ Song title  ▶]  ⚙
   Power badge is gone (the switch shows it). Numbers refresh every second while it's open. Temperature isn't shown: the battery doesn't report it.
 - **Focus** is read-only: an icon next to the battery chip showing the active Focus (hidden when none). It reads Focus
   state from the Do Not Disturb database, so onboarding asks for Full Disk Access. No Focus tile, no setting from the notch.
-- **Update pill** (1.2.3): when an automatic check finds a new version, a blue "Update x.y.z" pill sits right of the
-  battery chip (just the icon while the mini player is in the header). Clicking it closes the panel and runs the
-  update with its progress in the notch. Nothing installs without that click.
+- **Update button and page** (owner, 2026-11-28; mockups: "Update available" in the canvas, Notch B; replaces 1.2.3's
+  update pill, which installed on a click and squeezed the messages count): when an automatic check finds a new version,
+  a 22 pt blue circle with a white arrow is the first thing right of the camera, left of Focus, Shazam and the mini
+  player. With music and a Focus together they don't all fit, so Shazam hides until the update is installed (it can
+  still be started by swiping over the idle notch). With the stem (no room beside the camera), it stays right of the
+  battery and messages chips, as "↓ Update x.y.z" or just the arrow beside the mini player. Clicking it opens the
+  Update page: the app icon, the new version and yours, Update and Restart, the first four changes by name (the bold
+  words in the release notes; fixes only when there's nothing else), then "2 more and 2 fixes" and Release Notes….
+  Fewer changes make the page shorter. Update and Restart closes the panel and runs the update with its progress in the
+  notch. Nothing installs without that click.
 - **Tiles** mimic Control Center: tapping the round icon toggles (Wi-Fi on/off, Bluetooth on/off); tapping the rest of
   the tile opens its detail in place. The AirDrop tile is the exception: it only shows the receiving mode (No One,
   Contacts, Everyone) and opens Finder's AirDrop window, because the mode cannot be changed without restarting sharingd.
@@ -890,15 +897,22 @@ docs/mockups/settings.html).
   and "N things need attention"), then General, Notch, Notifications, Search, Battery, Face Unlock, and below a gap
   Permissions and Updates. A page something breaks has a count badge.
 - **Islet (status page)**: one big status line (green tick, or orange with the count), then "To fix" with each issue
-  and its fix (Allow…, Keyboard Shortcuts…, Install and Restart; else Show, which goes to its page), then "Features"
+  and its fix (Allow…, Keyboard Shortcuts…; else Show, which goes to its page), then "Features"
   (owner, 2026-11-21, replacing the "At a glance" tiles): each feature with what it does, one state ("Ready", "Ready
   on ⌘Space", "Off", "Needs Full Disk Access", with a green or orange dot) and its switch; Face Unlock has Set Up… until
   it is set up. Messages sits indented under Notifications behind a turn-down-right arrow (in setup too) and hides while they're off.
 - **What counts as an issue**: a permission that's off and needed by a feature that's on (see "Features (1.4)"); the
   volume keys not reaching Islet although
   Accessibility is on (Restart Islet); Now playing unavailable; Spotlight still holding the search shortcut; the face
-  model missing; Face Unlock paused by a rejected password; an update ready to install. Everything that works stays
-  quiet.
+  model missing; Face Unlock paused by a rejected password. Everything that works stays
+  quiet. An update is never an issue (owner, 2026-11-28): see "Updates" below.
+- **Updates** (owner, 2026-11-28; mockups: "Update available" in the canvas, Settings A): a new version gets a card at the
+  top of the Dynamic Peninsula page, above the green "Everything is set up": the app icon, "Dynamic Peninsula x.y.z is
+  available", "You have …", the paragraph its release notes open with, then Release Notes… and Install and Restart. With
+  something to fix, it is one row under "To fix" with a plain button instead. While it installs, the title says "Updating
+  to …" and a progress bar with the notch's own steps replaces the buttons; if it fails, the card says why in orange, with
+  Try Again. The sidebar's Updates row shows the version. The Updates page has the same button and progress, and the
+  release notes in full ("What's new in x.y.z").
 - **Permissions** (owner, 2026-11-21): a green line "Your features have what they need" while nothing is off, else the
   issues on top. Then "Used by your features" (each with the features that use it, and Allowed or Allow…) and "Not
   needed" (dimmed: "Optional. Names instead of numbers…" with Allow…, or "Nothing you have on uses it"). Now playing sits

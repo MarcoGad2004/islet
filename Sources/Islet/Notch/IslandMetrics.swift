@@ -68,6 +68,8 @@ enum IslandLayout {
     static let xdrCardHeight: CGFloat = 70
     /// The battery page: the charge, four stat tiles, the energy mode switch and a footer.
     static let expandedBatteryBodyHeight: CGFloat = 308
+    /// The update page with its full list of highlights; fewer make it shorter (`UpdatePage.bodyHeight`).
+    static let expandedUpdateBodyHeight: CGFloat = 288
     /// Bezel mode: the floating panel's top margin (no notch to clear).
     static let floatingContentTop: CGFloat = 14
 }

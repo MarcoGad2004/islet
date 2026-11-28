@@ -20,7 +20,14 @@ final class Updater {
     private(set) var state = State.idle
     /// Release notes of everything newer than the running version up to the release found by `check()` (Markdown from
     /// CHANGELOG.md; one section per version, newest first, when an update skips versions).
-    private(set) var notes = ""
+    private(set) var notes = "" { didSet { if notes != oldValue { releaseNotes = ReleaseNotes(notes) } } }
+    /// The same notes, parsed.
+    private(set) var releaseNotes = ReleaseNotes("")
+    /// The install's current step and how far the whole job is (0...1), the same as the notch shows.
+    private(set) var step = ""
+    private(set) var fraction = 0.0
+    /// The version whose install failed, so Settings can say why and offer it again. Nil after anything else.
+    private(set) var failedTag: String?
     /// The DMG of the release found by `check()`.
     @ObservationIgnored private var dmgURL: URL?
     @ObservationIgnored private var shownPercent = -1
@@ -65,12 +72,29 @@ final class Updater {
     /// A tag the user can install now: what the panel's update pill offers.
     var availableTag: String? { if case .available(let t) = state { t } else { nil } }
 
+    /// The version Settings' update card is about: on offer, being installed, or just failed to install.
+    var offeredTag: String? {
+        switch state {
+        case .available(let t), .downloading(let t): t
+        case .failed: failedTag
+        case .idle, .checking, .upToDate: nil
+        }
+    }
+
+    #if DEBUG
+    /// Puts the updater in a state without GitHub, to look at what it shows.
+    func preview(_ state: State, notes: String, step: String = "", fraction: Double = 0, failedTag: String? = nil) {
+        self.notes = notes; self.step = step; self.fraction = fraction; self.failedTag = failedTag; self.state = state
+    }
+    #endif
+
     /// `silent` is an automatic check: a failure leaves things as they were instead of showing an error in Settings,
     /// and an update already on offer stays on offer while it looks again.
     func check(silent: Bool = false) {
         if case .downloading = state { return }
         if silent, checkTask != nil { return }
         checkTask?.cancel()
+        if !silent { failedTag = nil }
         let before = state
         if !(silent && availableTag != nil) { state = .checking }
         checkTask = Task {
@@ -131,6 +155,7 @@ final class Updater {
 
     func install(_ tag: String) {
         if case .downloading = state { return }
+        failedTag = tag // only looked at when the state is .failed
         guard installable else {
             state = .failed("Move Dynamic Peninsula to the Applications folder to update it in place.")
             return
@@ -138,6 +163,7 @@ final class Updater {
         guard let dmg = dmgURL else { state = .failed("The release has no download for this Mac."); return }
         let version = Self.plain(tag)
         checkTask?.cancel(); checkTask = nil // a check still running must not overwrite the install's state
+        step = "Downloading \(version)…"; fraction = 0
         state = .downloading(tag)
         Task {
             var work: URL? // the download's folder; goes unless the new copy took over
@@ -162,7 +188,7 @@ final class Updater {
                 if let work { try? FileManager.default.removeItem(at: work) }
                 let message = (error as? UpdateError)?.message ?? error.localizedDescription
                 state = .failed(message)
-                island(.failed("Update failed"), lastFraction, hold: 4)
+                island(.failed("Update failed"), fraction, hold: 4)
             }
         }
     }
@@ -205,10 +231,10 @@ final class Updater {
     /// The download is most of the bar; verifying, installing and restarting fill the rest.
     nonisolated static let downloadShare = 0.7
     nonisolated static let restartFraction = 0.95
-    @ObservationIgnored private var lastFraction = 0.0
 
     private func island(_ s: ConnectionProgress.State, _ fraction: Double, hold: Double? = nil) {
-        lastFraction = fraction
+        self.fraction = fraction
+        if case .working(let text) = s { step = text }
         Self.showInIsland?(Self.progress(s, fraction: fraction, hold: hold), nil)
     }
 

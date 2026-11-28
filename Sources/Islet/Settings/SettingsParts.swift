@@ -38,11 +38,7 @@ struct SettingsIssueRow: View {
             }
             Spacer(minLength: 8)
             if let action = issue.action, let title = issue.actionTitle {
-                if issue.prominent {
-                    Button(title, action: action).buttonStyle(.borderedProminent)
-                } else {
-                    Button(title, action: action)
-                }
+                Button(title, action: action)
             } else if let showPage, let page = issue.pages.first {
                 Button("Show") { showPage(page) }
             }

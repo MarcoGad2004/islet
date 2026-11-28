@@ -2,7 +2,7 @@ import CoreGraphics
 import SwiftUI
 
 enum ControlDetail {
-    case display, sound, wifi, bluetooth, mirroring, battery
+    case display, sound, wifi, bluetooth, mirroring, battery, update
     var title: String {
         switch self {
         case .display: "Display"
@@ -11,6 +11,7 @@ enum ControlDetail {
         case .bluetooth: "Bluetooth"
         case .mirroring: "Screen Mirroring"
         case .battery: "Battery"
+        case .update: "Update"
         }
     }
 }
@@ -26,7 +27,7 @@ struct ControlStage: View {
     @Environment(\.quickInfoRest) private var rest
     @Environment(\.quickInfoNamespace) private var ns
 
-    private enum Mode: Equatable { case controls, display, sound, wifi, bluetooth, mirroring, battery, media }
+    private enum Mode: Equatable { case controls, display, sound, wifi, bluetooth, mirroring, battery, update, media }
 
     private var mode: Mode {
         if store.expandedPage == .media, store.media != nil { return .media }
@@ -37,6 +38,7 @@ struct ControlStage: View {
         case .bluetooth?: return .bluetooth
         case .mirroring?: return .mirroring
         case .battery?: return .battery
+        case .update?: return .update
         case nil: return .controls
         }
     }
@@ -69,7 +71,11 @@ struct ControlStage: View {
             if let power = store.power, power.state.hasBattery {
                 BatteryPage(power: power).slot(below, visible: mode == .battery)
             }
-            if Feature.shazam.isOn { shazamButton.slot(shazamSlot, visible: mode == .controls).opacity(rest * headerFade) }
+            if let u = store.updater, let tag = u.availableTag {
+                UpdatePage(updater: u, tag: tag) { store.collapse() }.slot(below, visible: mode == .update)
+                if flush { updateButton(tag).slot(updateSlot, visible: mode == .controls).opacity(rest * headerFade) }
+            }
+            if showsShazam { shazamButton.slot(shazamSlot, visible: mode == .controls).opacity(rest * headerFade) }
             if let f = activeFocus { focusIcon(f).slot(focusSlot, visible: mode == .controls).opacity(rest * headerFade) }
             if flush { notchSettings } else { gear }
         }
@@ -87,6 +93,12 @@ struct ControlStage: View {
             case .battery: store.power?.refresh(); store.power?.watchDetails(true); PowerModeController.shared.refresh()
             default: break
             }
+        }
+        // The update went away while its page was open (installed from Settings): back to the controls. Notes that
+        // changed meanwhile (a newer version) may need another height.
+        .onChange(of: store.updater?.availableTag) { _, tag in
+            guard mode == .update else { return }
+            if tag == nil { store.setControlDetail(nil) } else { store.refresh() }
         }
         // The brightness slider follows the screen live while the panel shows (auto-brightness changes it quietly).
         .onAppear { store.levels?.followBrightness(true) }
@@ -109,6 +121,7 @@ struct ControlStage: View {
             case "display": store.setControlDetail(.display)
             case "sound": store.setControlDetail(.sound)
             case "battery": store.setControlDetail(.battery)
+            case "update": store.setControlDetail(.update)
             default: break
             }
         }
@@ -122,7 +135,8 @@ struct ControlStage: View {
             HStack(spacing: 8) {
                 if let power = store.power, power.state.hasBattery { batteryChip(power.state) }
                 if Feature.messages.isOn, let m = store.messages, m.unreadCount > 0 { messagesChip(m.unreadCount).opacity(rest) }
-                if let u = store.updater, let tag = u.availableTag { updatePill(u, tag).opacity(rest) }
+                // Flush, there's no room for it here: it sits right of the camera (`updateSlot`).
+                if !flush, let tag = store.updater?.availableTag { updateButton(tag).opacity(rest) }
             }
             .opacity(mode == .controls ? 1 : 0)
             .allowsHitTesting(mode == .controls)
@@ -184,20 +198,40 @@ struct ControlStage: View {
 
     private var focusSlot: CGRect {
         let s = shazamSlot
-        return CGRect(x: Feature.shazam.isOn ? s.minX - 8 - 22 : s.minX, y: s.minY, width: 22, height: 22)
+        return CGRect(x: showsShazam ? s.minX - 8 - 22 : s.minX, y: s.minY, width: 22, height: 22)
     }
 
-    /// A new version is out: click to close the panel and update, the progress playing out in the notch. Next to
-    /// the mini player there is only room for the icon.
-    private func updatePill(_ u: Updater, _ tag: String) -> some View {
+    /// Flush, the update button is the first thing right of the camera, left of Focus, Shazam and the mini player.
+    private var updateSlot: CGRect {
+        let first: CGRect? = activeFocus != nil ? focusSlot : showsShazam ? shazamSlot : nil
+        return CGRect(x: first.map { $0.minX - 8 - 22 } ?? shazamSlot.minX, y: shazamSlot.minY, width: 22, height: 22)
+    }
+
+    /// Shazam gives way while there's an update and everything doesn't fit right of the camera, which takes music and
+    /// a Focus (owner, 2026-11-28): it can still be started by swiping over the idle notch.
+    private var showsShazam: Bool {
+        guard Feature.shazam.isOn else { return false }
+        guard flush, store.updater?.availableTag != nil else { return true }
+        return Self.shazamFits(room: leftBand, media: store.media != nil, focus: activeFocus != nil)
+    }
+
+    /// Whether Shazam fits in `room` beside the update button, with the mini player (art and play) and the Focus icon
+    /// when they show.
+    nonisolated static func shazamFits(room: CGFloat, media: Bool, focus: Bool) -> Bool {
+        var needed: CGFloat = 52 // update, a gap and Shazam
+        if focus { needed += 30 }
+        if media { needed += 64 }
+        return needed <= room
+    }
+
+    /// A new version is out: click for its page (DESIGN.md "Update button and page"). Beside the camera or the mini
+    /// player there is only room for the arrow.
+    private func updateButton(_ tag: String) -> some View {
         let compact = store.media != nil || flush
         let version = Updater.plain(tag)
-        return Button {
-            store.collapse()
-            u.install(tag)
-        } label: {
+        return Button { store.setControlDetail(.update) } label: {
             HStack(spacing: 4) {
-                Image(systemName: "arrow.down.circle.fill").font(.system(size: 11, weight: .semibold))
+                Image(systemName: "arrow.down").font(.system(size: 11, weight: .bold))
                 if !compact { Text("Update \(version)").font(.system(size: 11, weight: .semibold)).fixedSize() }
             }
             .foregroundStyle(Color.white)
@@ -206,7 +240,8 @@ struct ControlStage: View {
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
-        .help("Dynamic Peninsula \(version) is available. Click to update and restart.")
+        .accessibilityLabel("Update \(version)")
+        .help("Dynamic Peninsula \(version) is available. Click to see what's new.")
         .transition(.scale(scale: 0.6).combined(with: .opacity))
     }
 
@@ -219,6 +254,7 @@ struct ControlStage: View {
         case .bluetooth: "Bluetooth"
         case .mirroring: flush ? "Mirroring" : "Screen Mirroring"
         case .battery: "Battery"
+        case .update: "Update"
         case .controls: "Controls"
         }
     }
@@ -278,7 +314,7 @@ struct ControlStage: View {
 
     /// The mini player's title in the header stops short of the leftmost pill on the right (it is drawn at 12/17 size).
     private var titleWidth: CGFloat {
-        guard Feature.shazam.isOn || activeFocus != nil else { return 240 }
+        guard showsShazam || activeFocus != nil else { return 240 }
         let stop = activeFocus != nil ? focusSlot.minX : shazamSlot.minX
         return (stop - 8 - 228) / (12.0 / 17)
     }

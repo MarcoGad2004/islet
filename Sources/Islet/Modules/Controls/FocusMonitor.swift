@@ -27,6 +27,10 @@ struct FocusMode: Equatable {
 @MainActor @Observable
 final class FocusMonitor {
     private(set) var active: FocusMode?
+    #if DEBUG
+    /// A Focus to draw in the render tests.
+    func preview(_ mode: FocusMode?) { active = mode }
+    #endif
     private(set) var accessGranted = false
 
     /// (previous, new) when the active Focus changed.

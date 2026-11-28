@@ -188,6 +188,7 @@ final class IslandStore {
             let xdr = (levels?.brightnessExtra ?? 0) > 0 ? IslandLayout.xdrCardRow : 0
             return (levels?.keyboardAvailable == true ? IslandLayout.expandedDisplayBodyHeight : IslandLayout.expandedBodyHeight) + xdr
         case .battery?: return IslandLayout.expandedBatteryBodyHeight
+        case .update?: return updater.map { UpdatePage.bodyHeight($0.releaseNotes) } ?? IslandLayout.expandedBodyHeight
         default: return IslandLayout.expandedBodyHeight
         }
     }

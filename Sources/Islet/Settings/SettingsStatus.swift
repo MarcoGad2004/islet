@@ -62,7 +62,6 @@ struct SettingsIssue: Identifiable {
     let title: String
     let detail: String
     var actionTitle: String?
-    var prominent = false
     var action: (() -> Void)?
 }
 
@@ -182,11 +181,6 @@ struct SettingsChecks {
         if face.unlock.passwordRejected {
             list.append(SettingsIssue(id: "password", pages: [.faceUnlock], title: "Face Unlock is paused",
                                       detail: "The stored password wasn't accepted. Change the password on the Face Unlock page to resume."))
-        }
-        if case .available(let tag) = Updater.shared.state {
-            list.append(SettingsIssue(id: "update", pages: [.updates], title: "Dynamic Peninsula \(Updater.plain(tag)) is ready",
-                                      detail: "Dynamic Peninsula restarts when it's installed.", actionTitle: "Install and Restart", prominent: true,
-                                      action: { Updater.shared.install(tag) }))
         }
         return list
     }
