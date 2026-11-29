@@ -845,3 +845,26 @@ over it and returns to it. The backlight boost (`boostForFaceScan`) still waits 
 exit level is high because the fill lights the scene itself. `stop()` cools the fill and restores the brightness.
 A room the light sensor calls bright skips the gate; the bright-room path is unchanged. Thresholds are unverified in
 a real dark room: the log line "dark room true/false luma=…" (category `unlock`) shows what the camera read.
+
+## AirPods noise control (2026-11-28): not reachable from a third-party app
+
+Tried on macOS 27.2 with AirPods Pro 2 (USB-C, 0x2024) connected, from the Developer ID-signed app (which has
+Bluetooth access):
+
+- `IOBluetoothDevice` still has the private `listeningMode`, `setListeningMode:`, `listeningModeConfigs`,
+  `isANCSupported`, `isTransparencySupported`. The two "supported" flags read true and `isAdvancedAppleAudioDevice` is
+  true, but `listeningMode` and `listeningModeConfigs` read 0 (fresh or `pairedDevices()` objects alike), and setting
+  a mode does nothing. These calls worked for NoiseBuddy on Big Sur; the data now lives elsewhere.
+- AudioAccessoryServices' `AAController` (`requestAllAADeviceInfosWithCompletionHandler:`, `sendDeviceConfig:…` with
+  an `AADeviceConfig`; its `AudioAccessoryDevice` has `listeningMode`, `listeningModeConfigs`,
+  `listeningModeOffAllowed`) is what the system uses. `activateWithCompletion:` fails with "Missing entitlement:
+  com.apple.bluetooth.system", which only Apple-signed code can carry. HeadphoneManager's `HPMHeadphoneDevice` sits on
+  top of it.
+- BluetoothManager.framework's `BluetoothManager.sharedInstance.available` is false outside Apple's processes.
+- Opening the AirPods' accessory channel directly (L2CAP PSM 0x1001, the AAP protocol LibrePods uses on Linux and
+  Android) returns success but never completes: the channel stays at the default MTU 672, no delegate callback
+  arrives and writes fail with kIOReturnError. bluetoothd keeps that channel for itself.
+- `BTAirPodsControlServiceClient` only covers Find My's silent mode.
+
+What remains is driving Control Center's Sound module through Accessibility, which means opening that menu on screen
+to read or change the mode.

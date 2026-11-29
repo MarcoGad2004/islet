@@ -174,17 +174,16 @@ struct DisplayToggleRow: View {
     }
 }
 
+/// The Sound page under the slider: the outputs, as Control Center lists them, with the Settings button at the bottom
+/// as on the Wi-Fi and Bluetooth pages.
 struct SoundOutputList: View {
     let levels: LevelsController
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .lastTextBaseline) {
-                SectionLabel(text: "OUTPUT")
-                SettingsLink(title: "Sound Settings…", pane: SystemSettings.sound)
-            }
+        VStack(alignment: .leading, spacing: 4) {
             PanelScrollView {
                 VStack(spacing: 2) {
+                    SectionLabel(text: "OUTPUT")
                     ForEach(levels.devices) { d in
                         let icon = BluetoothController.icon(name: d.name, major: 0)
                         DetailRow(title: d.name, selected: d.name == levels.outputName, action: { levels.selectOutput(d) }) {
@@ -193,6 +192,8 @@ struct SoundOutputList: View {
                     }
                 }
             }
+            .frame(maxHeight: .infinity)
+            DetailFooter(link: "Sound Settings…", pane: SystemSettings.sound) { EmptyView() }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }

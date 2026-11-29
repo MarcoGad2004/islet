@@ -182,7 +182,7 @@ final class IslandStore {
         if expandedPage == .search { return search.bodyHeight }
         guard expandedPage == .displaySound else { return IslandLayout.expandedBodyHeight }
         switch controlDetail {
-        case .wifi?, .bluetooth?: return IslandLayout.expandedListBodyHeight
+        case .wifi?, .bluetooth?, .sound?: return IslandLayout.expandedListBodyHeight
         case .display?:
             // Extended brightness on: its card goes under the slider.
             let xdr = (levels?.brightnessExtra ?? 0) > 0 ? IslandLayout.xdrCardRow : 0
