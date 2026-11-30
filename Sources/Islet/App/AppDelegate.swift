@@ -38,6 +38,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var openCase: EarbudsReading?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // Before anything loads a face model: old builds' compiled models leave the cache (ModelCacheCleanup).
+        ModelCacheCleanup.runAtLaunch()
         // The AirPods card diagnostics 1.6's test builds wrote: nothing writes it any more.
         try? FileManager.default.removeItem(at: FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent("Library/Logs/Islet-airpods-card.log"))
