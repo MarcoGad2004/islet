@@ -21,7 +21,7 @@ enum SearchUnits {
 
     /// Aliases, lower case. "in" is inches only before a number's unit is read; as the joining word it's handled by
     /// the parser.
-    private static let entries: [String: Entry] = {
+    nonisolated(unsafe) private static let entries: [String: Entry] = {
         var t: [String: Entry] = [:]
         func add(_ names: [String], _ unit: Dimension, _ symbol: String, _ other: String) {
             for n in names { t[n] = Entry(unit: unit, symbol: symbol, other: other) }
