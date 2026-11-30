@@ -88,10 +88,25 @@ struct CompactContentView: View {
                         .frame(width: nw + IslandLayout.wingsExtra - 2 * IslandLayout.levelSideInset,
                                height: IslandLayout.levelBodyHeight).offset(y: -1)
                     }
+                    if levelBody, case .charge(let c) = content, !c.offersLowPower, let sum = store.chargerSummary {
+                        // Hovered while plugged in: the charger, then when it'll be charged.
+                        HStack(spacing: 8) {
+                            Text(sum.leftText).foregroundStyle(sum.slow ? IsletColor.yellow : IsletColor.label)
+                            Spacer(minLength: 4)
+                            Text(sum.rightText).foregroundStyle(IsletColor.secondary)
+                        }
+                        .font(.system(size: 12, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8)
+                        .frame(width: nw + IslandLayout.wingsExtra - 2 * IslandLayout.levelSideInset,
+                               height: IslandLayout.levelBodyHeight).offset(y: -1)
+                        .transition(.materialize(delay: IsletMotion.contentDelayBody))
+                    }
                     if levelBody, case .event(let e) = content {
-                        // Personal Hotspot: the phone's name under the wings.
-                        Text(e.title).font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.isletText)
+                        // Personal Hotspot: the phone's name under the wings. Hovered with more: the name and the line.
+                        (Text(e.title).foregroundStyle(Color.isletText)
+                            + Text(e.kind != .hotspot && e.more != nil ? "  \(e.more!)" : "").foregroundStyle(IsletColor.secondary))
+                            .font(.system(size: 13, weight: .semibold))
                             .lineLimit(1).minimumScaleFactor(0.8)
+                            .transition(.materialize(delay: IsletMotion.contentDelayBody))
                             .frame(width: nw + IslandLayout.wingsExtra - 2 * IslandLayout.levelSideInset,
                                    height: IslandLayout.levelBodyHeight).offset(y: -1)
                     }
@@ -182,12 +197,25 @@ struct CompactContentView: View {
             }
         case .progress(let p):
             progressMark(p).frame(maxWidth: .infinity, alignment: .trailing).padding(.trailing, IslandLayout.levelSideInset)
+        case .event(let e) where levelBody && e.kind != .hotspot:
+            // Hovered for more: the word in the wing, the name and line in the body.
+            Image(systemName: "checkmark.circle.fill").font(.system(size: 14, weight: .semibold)).foregroundStyle(IsletColor.green)
+                .frame(maxWidth: .infinity, alignment: .trailing).padding(.trailing, IslandLayout.levelSideInset)
+                .transition(.materialize())
         case .event(let e) where levelBody:
             // The wing is too narrow for a word: the phone's cellular link, with the name in the body below.
             PopIcon(name: "cellularbars", color: eventTint(e))
                 .frame(maxWidth: .infinity, alignment: .trailing).padding(.trailing, IslandLayout.levelSideInset)
-        case .notification:
-            moreLabel
+        case .notification(let n):
+            HStack(spacing: 6) {
+                // From the iPhone with the app's own icon in the left wing: an iPhone glyph says where it came from.
+                if n.fromIPhone, n.icon == nil, IPhoneAppIcons.shared.icon(for: n.app) != nil {
+                    Image(systemName: "iphone").font(.system(size: 13, weight: .semibold)).foregroundStyle(IsletColor.secondary)
+                        .transition(.materialize())
+                }
+                moreLabel
+            }
+            .animation(IsletSpring.bouncy.animation, value: IPhoneAppIcons.shared.icons.count)
         case .event(let e):
             Text(e.kind == .focusOff ? "\(e.title) off" : e.title)
                 .font(.system(size: 13, weight: .semibold)).foregroundStyle(e.kind == .focusOff ? Color.isletSecondary : Color.isletText)

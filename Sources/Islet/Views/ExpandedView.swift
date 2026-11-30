@@ -53,22 +53,36 @@ struct ExpandedView: View {
     }
 }
 
+/// The song's timeline (2.0): a thin line that swells to 8 pt on Swell as the pointer comes near (within 12 pt), holds
+/// at 11 pt on Snappy while it's dragged, and settles back on Release when let go.
 struct Scrubber: View {
     let media: MediaInfo
     var onSeek: (Double) -> Void
     @State private var dragging: Double?
+    @State private var near = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var thickness: CGFloat { dragging != nil ? 11 : near ? 8 : 4 }
+    private var thicknessAnimation: Animation {
+        if reduceMotion { return .easeOut(duration: 0.15) }
+        if dragging != nil { return IsletSpring.snappy.animation }
+        return near ? IsletSpring.swell.animation : IsletMotion.release
+    }
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 0.5)) { ctx in
             let pos = dragging ?? media.position(at: ctx.date)
             HStack(spacing: 8) {
-                Text(format(pos)).font(.system(size: 11)).monospacedDigit().foregroundStyle(Color.isletTertiary).frame(width: 38, alignment: .leading)
+                Text(format(pos)).font(IsletFont.numbers(IsletFont.caption)).foregroundStyle(IsletColor.tertiary)
+                    .frame(width: 38, alignment: .leading)
                 GeometryReader { geo in
                     let f = media.duration > 0 ? pos / media.duration : 0
                     ZStack(alignment: .leading) {
-                        Capsule().fill(Color(hex: 0x3A3A3C)).frame(height: 4)
-                        Capsule().fill(Color.isletText).frame(width: max(4, geo.size.width * f), height: 4)
+                        Capsule().fill(Color.white.opacity(0.16))
+                        Capsule().fill(IsletColor.label).frame(width: max(thickness, geo.size.width * f))
                     }
+                    .frame(height: thickness)
+                    .animation(thicknessAnimation, value: thickness)
                     .frame(height: geo.size.height)
                     .contentShape(Rectangle())
                     .gesture(DragGesture(minimumDistance: 0)
@@ -77,8 +91,17 @@ struct Scrubber: View {
                             onSeek(media.duration * min(max(v.location.x / geo.size.width, 0), 1))
                             dragging = nil
                         })
-                }.frame(height: 16)
-                Text(format(media.duration)).font(.system(size: 11)).monospacedDigit().foregroundStyle(Color.isletTertiary).frame(width: 38, alignment: .trailing)
+                }
+                // The hover area reaches 12 pt above and below the line, so it swells before the pointer is on it.
+                .frame(height: 24)
+                .onContinuousHover { phase in
+                    switch phase {
+                    case .active: if !near { near = true }
+                    case .ended: near = false
+                    }
+                }
+                Text(format(media.duration)).font(IsletFont.numbers(IsletFont.caption)).foregroundStyle(IsletColor.tertiary)
+                    .frame(width: 38, alignment: .trailing)
             }
         }
     }

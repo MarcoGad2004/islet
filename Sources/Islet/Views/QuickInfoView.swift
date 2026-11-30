@@ -63,14 +63,14 @@ struct QuickInfoView: View {
             let date = ctx.date.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day())
             if stacked {
                 VStack(spacing: 0) {
-                    Text(time).font(.system(size: 13, weight: .semibold)).monospacedDigit()
-                    Text(date).font(.system(size: 9.5)).foregroundStyle(Color.isletSecondary)
+                    Text(time).font(.system(size: 13, weight: .semibold)).monospacedDigit().quickInfoPiece(.clockTime, ns)
+                    Text(date).font(.system(size: 9.5)).foregroundStyle(Color.isletSecondary).quickInfoPiece(.clockDate, ns)
                 }
                 .lineLimit(1).minimumScaleFactor(0.8)
             } else {
                 HStack(spacing: 6) {
-                    Text(time).font(.system(size: 13, weight: .semibold)).monospacedDigit()
-                    Text(date).font(.system(size: 12)).foregroundStyle(Color.isletSecondary)
+                    Text(time).font(.system(size: 13, weight: .semibold)).monospacedDigit().quickInfoPiece(.clockTime, ns)
+                    Text(date).font(.system(size: 12)).foregroundStyle(Color.isletSecondary).quickInfoPiece(.clockDate, ns)
                 }
                 .lineLimit(1)
             }
@@ -166,7 +166,7 @@ struct QuickInfoView: View {
 
 /// The pieces quick info shares with the panel.
 enum QuickInfoPieceID: String {
-    case wifiIcon, wifiName, bluetoothIcon, bluetoothName, batteryIcon, batteryText
+    case wifiIcon, wifiName, bluetoothIcon, bluetoothName, batteryIcon, batteryText, clockTime, clockDate
 }
 
 private struct QuickInfoNamespaceKey: EnvironmentKey {

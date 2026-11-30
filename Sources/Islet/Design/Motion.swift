@@ -17,6 +17,10 @@ enum IsletSpring: CaseIterable, Sendable {
     case smooth
     /// Anything leaving. Quick and clean, never bounces.
     case exit
+    /// Something swelling under the pointer (the song's timeline thickening as the pointer nears).
+    case swell
+    /// Shared elements flying between Controls and a page (a title, an icon, a slider), and the quick peek's pieces.
+    case glide
 
     /// SwiftUI's terms: response is the period in seconds, damping 1 means no overshoot.
     var response: Double {
@@ -27,6 +31,8 @@ enum IsletSpring: CaseIterable, Sendable {
         case .drop: 0.38
         case .smooth: 0.38
         case .exit: 0.20
+        case .swell: 0.32
+        case .glide: 0.50
         }
     }
 
@@ -38,6 +44,8 @@ enum IsletSpring: CaseIterable, Sendable {
         case .drop: 0.86
         case .smooth: 1.0
         case .exit: 1.0
+        case .swell: 0.52
+        case .glide: 0.82
         }
     }
 
@@ -167,5 +175,109 @@ private struct IsletPressBody<S: Shape>: View {
             .scaleEffect(pressed && !reduceMotion ? scale : 1)
             .animation(pressed ? IsletSpring.snappy.animation : IsletMotion.release, value: pressed)
             .onHover { over in withAnimation(IsletSpring.snappy.animation) { hovering = over } }
+    }
+}
+
+// MARK: - Symbol hover and press
+
+/// What a symbol does once when its control is pressed (2.0: the SF Symbol effect plays after the press).
+enum IsletSymbolEffect: Sendable {
+    case bounce, wiggle, pulse, variableColor, none
+}
+
+/// A round or tile control whose SF Symbol reacts: under the pointer the fill steps up and the symbol grows to 108%;
+/// pressed, the control goes to 96%, and on release the symbol plays its effect once. Rejected in review: any light
+/// that follows the pointer (not OEM+).
+struct IsletSymbolPress<S: Shape>: ButtonStyle {
+    var shape: S
+    var effect: IsletSymbolEffect = .bounce
+
+    func makeBody(configuration: Configuration) -> some View {
+        IsletSymbolPressBody(configuration: configuration, shape: shape, effect: effect)
+    }
+}
+
+/// Lets a label find out whether its control is under the pointer (`isletHovering`), to grow its symbol.
+private struct IsletHoveringKey: EnvironmentKey { static let defaultValue = false }
+/// Counts releases, so a symbol can run its effect once per press (`.symbolEffect(.bounce, value:)`).
+private struct IsletReleasesKey: EnvironmentKey { static let defaultValue = 0 }
+private struct IsletSymbolEffectKey: EnvironmentKey { static let defaultValue = IsletSymbolEffect.none }
+
+extension EnvironmentValues {
+    var isletHovering: Bool {
+        get { self[IsletHoveringKey.self] }
+        set { self[IsletHoveringKey.self] = newValue }
+    }
+    var isletReleases: Int {
+        get { self[IsletReleasesKey.self] }
+        set { self[IsletReleasesKey.self] = newValue }
+    }
+    var isletSymbolEffect: IsletSymbolEffect {
+        get { self[IsletSymbolEffectKey.self] }
+        set { self[IsletSymbolEffectKey.self] = newValue }
+    }
+}
+
+private struct IsletSymbolPressBody<S: Shape>: View {
+    let configuration: ButtonStyleConfiguration
+    let shape: S
+    let effect: IsletSymbolEffect
+    @State private var hovering = false
+    @State private var releases = 0
+    @Environment(\.isEnabled) private var enabled
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let pressed = configuration.isPressed
+        configuration.label
+            .environment(\.isletHovering, hovering && enabled)
+            .environment(\.isletReleases, releases)
+            .environment(\.isletSymbolEffect, reduceMotion ? .none : effect)
+            .overlay {
+                shape.fill(Color.white.opacity(pressed ? 0.10 : hovering && enabled ? 0.05 : 0)).allowsHitTesting(false)
+            }
+            .contentShape(shape)
+            .scaleEffect(pressed && !reduceMotion ? 0.96 : 1)
+            .animation(pressed ? IsletSpring.snappy.animation : IsletMotion.release, value: pressed)
+            .onHover { over in withAnimation(IsletSpring.snappy.animation) { hovering = over } }
+            .onChange(of: pressed) { _, now in if !now { releases += 1 } }
+    }
+}
+
+/// The symbol inside an `IsletSymbolPress` control: 108% under the pointer, its effect once per release.
+struct IsletSymbol: View {
+    let name: String
+    var size: CGFloat = 13
+    var weight: Font.Weight = .semibold
+    @Environment(\.isletHovering) private var hovering
+    @Environment(\.isletReleases) private var releases
+    @Environment(\.isletSymbolEffect) private var effect
+
+    var body: some View {
+        let image = Image(systemName: name).font(.system(size: size, weight: weight))
+            .scaleEffect(hovering ? 1.08 : 1)
+            .animation(IsletSpring.snappy.animation, value: hovering)
+        switch effect {
+        case .bounce: image.symbolEffect(.bounce, value: releases)
+        case .pulse: image.symbolEffect(.pulse, value: releases)
+        case .variableColor: image.symbolEffect(.variableColor.iterative, value: releases)
+        case .wiggle: image.modifier(IsletWiggle(trigger: releases))
+        case .none: image
+        }
+    }
+}
+
+/// macOS 14 has no `.wiggle` symbol effect (it arrived in 15): a short rock on Bouncy instead.
+private struct IsletWiggle: ViewModifier {
+    let trigger: Int
+    @State private var angle: Double = 0
+    func body(content: Content) -> some View {
+        content.rotationEffect(.degrees(angle))
+            .onChange(of: trigger) {
+                withAnimation(IsletSpring.snappy.animation) { angle = 12 }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.09) {
+                    withAnimation(IsletSpring.bouncy.animation) { angle = 0 }
+                }
+            }
     }
 }

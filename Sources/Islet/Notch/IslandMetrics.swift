@@ -58,6 +58,8 @@ enum IslandLayout {
     static let scanHeight: Double = 150
     static let expandedWidth: Double = 500
     static let expandedBodyHeight: CGFloat = 216
+    /// Controls, layout A (2.0): the player, the rows and tiles, and the sliders under the ears.
+    static let controlsBodyHeight: CGFloat = 310
     /// Wi-Fi and Bluetooth lists get a taller body so they are not cramped.
     static let expandedListBodyHeight: CGFloat = 300
     /// The Display page with a keyboard backlight slider under the screen's.

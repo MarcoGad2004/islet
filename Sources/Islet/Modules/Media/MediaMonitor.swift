@@ -40,7 +40,9 @@ final class MediaMonitor {
         // A previous run that was killed can leave its adapter behind: clear stale ones first.
         let stale = Process()
         stale.executableURL = URL(fileURLWithPath: "/usr/bin/pkill")
-        stale.arguments = ["-f", "mediaremote-adapter.pl .* stream"]
+        // Only this copy's own adapter (by its path): another copy of the app, such as the installed one while a test
+        // build runs, keeps its own.
+        stale.arguments = ["-f", NSRegularExpression.escapedPattern(for: r.script) + " .* stream"]
         try? stale.run(); stale.waitUntilExit()
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/usr/bin/perl")
