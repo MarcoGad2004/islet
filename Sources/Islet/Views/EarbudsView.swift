@@ -68,10 +68,10 @@ struct EarbudsView: View {
             ZStack {
                 level(reading.earbuds, charging: reading.earbudsCharging)
                     .opacity(split ? 0 : 1).animation(split ? .easeIn(duration: 0.1) : .easeOut(duration: 0.2).delay(0.14), value: split)
-                level(reading.leftLevel, charging: reading.leftIn)
+                level(reading.leftLevel, charging: reading.leftCharging)
                     .opacity(split ? 1 : 0).animation(split ? .easeOut(duration: 0.2).delay(0.14) : .easeIn(duration: 0.1), value: split)
                     .offset(x: split ? -34 : -9)
-                level(reading.rightLevel, charging: reading.rightIn)
+                level(reading.rightLevel, charging: reading.rightCharging)
                     .opacity(split ? 1 : 0).animation(split ? .easeOut(duration: 0.2).delay(0.14) : .easeIn(duration: 0.1), value: split)
                     .offset(x: split ? 34 : 9)
             }

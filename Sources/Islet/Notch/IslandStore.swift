@@ -49,6 +49,8 @@ final class IslandStore {
     private(set) var earbuds: EarbudsReading?
     @ObservationIgnored private var earbudsDismissed = false
     @ObservationIgnored private var earbudsTask: Task<Void, Never>?
+    /// This opening's 25 s have started (until the lid closes), so a case that moves off and back doesn't restart them.
+    @ObservationIgnored private var earbudsTiming = false
     static let earbudsSeconds: Double = 25
     private(set) var accessory: AccessoryAlert?
     @ObservationIgnored private var accessoryTask: Task<Void, Never>?
@@ -1380,11 +1382,15 @@ final class IslandStore {
     }
 
     /// An AirPods case opened beside the Mac, or news of it (a charge, an earbud out): the card shows while the lid is open,
-    /// up to 25 s. nil is the lid closing. A card sent away (or timed out) stays away until the lid has closed.
-    func setEarbuds(_ reading: EarbudsReading?) {
+    /// up to 25 s. nil hides it: the lid closing ends this opening; otherwise (`lidClosed` false) the case only moved off,
+    /// and a card sent away (or timed out) stays away until the lid has closed.
+    func setEarbuds(_ reading: EarbudsReading?, lidClosed: Bool = true) {
         guard let reading else {
-            earbudsDismissed = false
-            earbudsTask?.cancel()
+            if lidClosed {
+                earbudsDismissed = false
+                earbudsTiming = false
+                earbudsTask?.cancel()
+            }
             if earbuds != nil { earbuds = nil; refresh() }
             return
         }
@@ -1393,11 +1399,14 @@ final class IslandStore {
         guard fresh || earbuds != reading else { return }
         if fresh {
             recomputeLayout()
-            earbudsTask?.cancel()
-            earbudsTask = Task { [weak self] in
-                try? await Task.sleep(for: .seconds(Self.earbudsSeconds))
-                guard !Task.isCancelled else { return }
-                self?.dismissEarbuds()
+            if !earbudsTiming {
+                earbudsTiming = true
+                earbudsTask?.cancel()
+                earbudsTask = Task { [weak self] in
+                    try? await Task.sleep(for: .seconds(Self.earbudsSeconds))
+                    guard !Task.isCancelled else { return }
+                    self?.dismissEarbuds()
+                }
             }
         }
         earbuds = reading
@@ -1426,6 +1435,7 @@ final class IslandStore {
     func dismissEarbuds() {
         earbudsDismissed = true
         earbudsTask?.cancel()
+        guard earbuds != nil else { return }
         earbuds = nil
         refresh()
     }

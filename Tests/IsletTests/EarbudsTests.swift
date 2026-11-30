@@ -31,6 +31,27 @@ final class EarbudsTests: XCTestCase {
         XCTAssertFalse(leftOut.leftIn); XCTAssertTrue(leftOut.rightIn)
         let rightOut = try XCTUnwrap(EarbudsReading.decode(data("4c0007190124202599953200040408e33639520216ffcd06100000"))).reading
         XCTAssertTrue(rightOut.leftIn); XCTAssertFalse(rightOut.rightIn)
+        // An earbud out stops charging; one in charges.
+        XCTAssertTrue(leftOut.rightCharging); XCTAssertFalse(leftOut.leftCharging)
+        XCTAssertTrue(rightOut.leftCharging); XCTAssertFalse(rightOut.rightCharging)
+    }
+
+    func testAFullEarbudStaysInTheCase() throws {
+        // Both in by the status byte (0x55), but only the right charging (flags 0x1): the left one is full. It's in.
+        let r = try XCTUnwrap(EarbudsReading.decode(data("4c00071901242055991531000404e2e33639520216ffcd06100000"))).reading
+        XCTAssertTrue(r.leftIn && r.rightIn)
+        XCTAssertFalse(r.leftCharging); XCTAssertTrue(r.rightCharging)
+    }
+
+    func testWornEarbudsAreNoCaseEvenWithTheCasesCharge() {
+        // Both in ears (status 0x0b), none in the case, though the case's last charge (50%) is sent.
+        XCTAssertNil(EarbudsReading.decode(data("4c0007190124200b99b531000404e2e33639520216ffcd06100000")))
+    }
+
+    func testOneEarbudInAnEarAndOneInTheOpenCaseShows() throws {
+        // Right in the case (0x10), left in an ear (0x02).
+        let r = try XCTUnwrap(EarbudsReading.decode(data("4c0007190124201399953100040408e33639520216ffcd06100000"))).reading
+        XCTAssertFalse(r.leftIn); XCTAssertTrue(r.rightIn)
     }
 
     func testEachEarbudsOwnCharge() throws {
@@ -53,6 +74,23 @@ final class EarbudsTests: XCTestCase {
         XCTAssertEqual(merged.rightLevel, 96)
         // Not connected (no figures): the broadcast's tens stay.
         XCTAssertEqual(r.merged(with: ("Marco's AirPods Pro", nil)).caseLevel, 50)
+    }
+
+    func testOldFiguresFromMacOSGiveWayToTheBroadcast() throws {
+        // macOS still has the case at 83% from hours ago; the case says 50 now. The earbuds' 97 and 92 agree with 90.
+        let r = try XCTUnwrap(EarbudsReading.decode(data("4c0007190124205599b531000404e2e33639520216ffcd06100000"))).reading
+        let merged = r.merged(with: ("Marco's AirPods Pro", BTBattery(left: 97, right: 92, caseLevel: 83)))
+        XCTAssertEqual(merged.caseLevel, 50)
+        XCTAssertEqual(merged.leftLevel, 97); XCTAssertEqual(merged.rightLevel, 92)
+        XCTAssertEqual(merged.earbuds, 92)
+        // One earbud's figure is old: that one keeps the broadcast's, and the lower of the two still shows.
+        let stale = r.merged(with: ("Marco's AirPods Pro", BTBattery(left: 41, right: 95, caseLevel: 55)))
+        XCTAssertEqual(stale.leftLevel, 90); XCTAssertEqual(stale.rightLevel, 95)
+        XCTAssertEqual(stale.earbuds, 90)
+        XCTAssertEqual(stale.caseLevel, 55)
+        XCTAssertEqual(EarbudsReading.agreeing(100, 100), 100)
+        XCTAssertEqual(EarbudsReading.agreeing(nil, 40), 40)
+        XCTAssertEqual(EarbudsReading.agreeing(47, nil), 47)
     }
 
     func testClosingBurstIsNotOpen() throws {

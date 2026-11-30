@@ -34,6 +34,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var pauseItem: NSMenuItem?
     private var paused = false
     private var signalSources: [DispatchSourceSignal] = []
+    /// The open case's latest broadcast, before macOS's figures go on it.
+    private var openCase: EarbudsReading?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // The AirPods card diagnostics 1.6's test builds wrote: nothing writes it any more.
@@ -123,15 +125,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let store = notch.store, bluetooth = bluetooth
             Task { @MainActor in
                 var demo = EarbudsReading(model: 0x2024, name: "AirPods Pro 2", pro: true, earbuds: 90, caseLevel: 50,
-                                          earbudsCharging: true, caseCharging: false, leftLevel: 70, rightLevel: 90)
+                                          earbudsCharging: true, caseCharging: false, leftCharging: true, rightCharging: true,
+                                          leftLevel: 70, rightLevel: 90)
                 demo = demo.merged(with: bluetooth.earbuds.first.flatMap { bluetooth.earbudsDevice($0.id) })
                 store.setEarbuds(demo)
                 while !Task.isCancelled {
                     try? await Task.sleep(for: .seconds(3))
-                    demo.leftIn = false
+                    demo.leftIn = false; demo.leftCharging = false
                     store.setEarbuds(demo)
                     try? await Task.sleep(for: .seconds(3))
-                    demo.leftIn = true
+                    demo.leftIn = true; demo.leftCharging = true
                     store.setEarbuds(demo)
                 }
             }
@@ -307,6 +310,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return .terminateNow
     }
 
+    private func earbudsChanged(_ event: EarbudsEvent) {
+        switch event {
+        case .open(let reading):
+            guard Feature.earbuds.isOn else { return }
+            if openCase?.address != reading.address { bluetooth.watchEarbuds(reading.address) }
+            openCase = reading
+            showEarbuds()
+        case .hidden(let lidClosed):
+            openCase = nil
+            bluetooth.watchEarbuds(nil)
+            notch.store.setEarbuds(nil, lidClosed: lidClosed)
+        }
+    }
+
+    /// The open case's card, named like the Bluetooth list names the pair, with macOS's exact charges where they agree
+    /// with the broadcast. Made again from the latest broadcast whenever macOS's figures change (they arrive a few
+    /// seconds after the case opens, once the AirPods connect).
+    private func showEarbuds() {
+        guard let reading = openCase else { return }
+        notch.store.setEarbuds(reading.merged(with: reading.address.flatMap { bluetooth.earbudsDevice($0) }))
+    }
+
     private func startModules() {
         // Quit cleanly on SIGTERM/SIGINT too, so the media helper process never outlives the app.
         for sig in [SIGTERM, SIGINT] {
@@ -372,18 +397,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         bluetooth.onLowBattery = { [weak store] in store?.showAccessory($0) }
         bluetooth.start()
         // The case of AirPods added in Settings, opened beside the Mac (RESEARCH.md Q28). Listens only while the feature is on.
-        earbuds.onChange = { [weak store, weak bluetooth] reading in
-            guard Feature.earbuds.isOn || reading == nil else { return }
-            // Named like the Bluetooth list names them, with macOS's exact charges when it has them. They arrive a moment
-            // after the case opens, so the card is made again once they have.
-            @MainActor func show(_ r: EarbudsReading?) { store?.setEarbuds(r.map { r in r.merged(with: r.address.flatMap { bluetooth?.earbudsDevice($0) }) }) }
-            show(reading)
-            guard let reading else { return }
-            Task { @MainActor in
-                try? await Task.sleep(for: .seconds(1.2))
-                if store?.earbuds != nil { show(reading) }
-            }
-        }
+        earbuds.onChange = { [weak self] event in self?.earbudsChanged(event) }
+        bluetooth.onDevicesChange = { [weak self] in self?.showEarbuds() }
         earbuds.start()
         display.refresh()
         airdrop.refresh()

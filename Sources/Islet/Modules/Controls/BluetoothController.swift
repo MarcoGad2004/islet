@@ -45,6 +45,10 @@ final class BluetoothController: NSObject {
     @ObservationIgnored private var lastLevels: [String: Int] = [:]
     /// While an accessory is connected, its charge is read every few minutes so a low battery is noticed.
     @ObservationIgnored private var batteryTicker: Task<Void, Never>?
+    /// The list or its names and charges changed (for the AirPods card to take up macOS's exact figures).
+    @ObservationIgnored var onDevicesChange: (() -> Void)?
+    /// The AirPods whose case card is showing, read about every 3 s while they're connected (`watchEarbuds`).
+    @ObservationIgnored private var watchTask: Task<Void, Never>?
     private(set) var busy: Set<String> = []
     /// Devices being connected, which can be cancelled, by address (`busy` also has those disconnecting).
     private(set) var connecting: [String: ConnectAttempt] = [:]
@@ -117,13 +121,14 @@ final class BluetoothController: NSObject {
                             icon: Self.icon(name: name, major: d.deviceClassMajor), battery: connected ? info?.battery : nil)
         }.sorted { ($0.connected ? 0 : 1, $0.name) < ($1.connected ? 0 : 1, $1.name) }
         updateEarbuds()
+        onDevicesChange?()
         updateDetails()
     }
 
     /// The name and, while they are connected, the exact charge macOS has for these AirPods (the case's own broadcast
-    /// rounds down to tens).
+    /// rounds down to tens). Only what's already known: nothing is asked of IOBluetooth here (the card is opening on
+    /// this thread). Fresher figures come through `watchEarbuds` and `onDevicesChange`.
     func earbudsDevice(_ address: String) -> (name: String, battery: BTBattery?)? {
-        refresh() // the names and charge come with the next System Information read, a moment after this
         guard let pair = earbuds.first(where: { $0.id == address }) else { return nil }
         return (pair.name, devices.first { Self.key($0.id) == address }?.battery)
     }
@@ -155,8 +160,8 @@ final class BluetoothController: NSObject {
     /// the name you gave it ("Marco's AirPods Pro") and, for AirPods and many others, each earbud's and the case's
     /// charge. It's read in the background (about 60 ms) at most every 10 s, whenever the list refreshes (quick info
     /// showing, the panel opening, a device connecting), and the list is rebuilt with it.
-    private func updateDetails() {
-        guard !readingDetails, Date().timeIntervalSince(detailsRead) > 10, devices.contains(where: \.connected) || details.isEmpty
+    private func updateDetails(every seconds: Double = 10) {
+        guard !readingDetails, Date().timeIntervalSince(detailsRead) > seconds, devices.contains(where: \.connected) || details.isEmpty
         else { return }
         readingDetails = true
         Task.detached(priority: .utility) {
@@ -184,6 +189,7 @@ final class BluetoothController: NSObject {
         }.sorted { ($0.connected ? 0 : 1, $0.name) < ($1.connected ? 0 : 1, $1.name) }
         updateEarbuds()
         checkLowBatteries()
+        onDevicesChange?()
     }
 
     /// A connected accessory going under 20% or 10% shows the low-battery card once for each (2.0). One that connects
@@ -205,6 +211,21 @@ final class BluetoothController: NSObject {
         guard let old else { return new <= 10 ? 10 : nil }
         for t in [10, 20] where old > t && new <= t { return t }
         return nil
+    }
+
+    /// While an AirPods case card shows (nil when it goes): macOS's charges for that pair are read about every 3 s while
+    /// it's connected, so its exact figures reach the card soon after the AirPods connect, and stay current. AirPods
+    /// usually connect a few seconds after the lid opens; connecting refreshes the list (`connectCallback`).
+    func watchEarbuds(_ address: String?) {
+        watchTask?.cancel(); watchTask = nil
+        guard let address else { return }
+        watchTask = Task { [weak self] in
+            while !Task.isCancelled {
+                guard let self else { return }
+                if self.devices.contains(where: { Self.key($0.id) == address && $0.connected }) { self.updateDetails(every: 2.5) }
+                try? await Task.sleep(for: .seconds(3))
+            }
+        }
     }
 
     /// "38-C4-3A-16-FF-CD" and "38:c4:3a:16:ff:cd" alike.

@@ -19,6 +19,7 @@ Battery: see what the charger is doing when you plug in, turn on Low Power from 
 
 - **The menu bar battery stayed white at 20%.** It now turns red at 20% on battery, like every other battery in the app.
 - **The charge limit could disappear on battery.** macOS sometimes doesn't list it while the Mac is unplugged; the last limit seen is now kept until you're back on the charger.
+- **The AirPods case card is more reliable.** It no longer blinks off and on when you move the case in your hand, and a card you swiped away stays away until you close the lid. A full earbud sitting in the case no longer shows as taken out, and AirPods in your ears near the Mac can't bring up the card. Taking an earbud out right after opening the lid no longer leaves the card showing it in. The exact percentages from macOS now reach the card once the AirPods connect, instead of usually staying rounded to the nearest ten, and old figures macOS still remembers (like the case's charge from hours ago) are no longer shown. The card asks less of the Mac while it opens, and the scan pauses while another user is logged in on screen.
 
 ## 1.7.6 (2026-11-30)
 

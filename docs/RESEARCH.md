@@ -812,14 +812,26 @@ macOS 27.2) while the lid, the earbuds and the case were moved on a timer:
   Plain: bit 1 is the left earbud and bit 0 the right; with bit 5 set, bit 0 is the left and bit 1 the right. An
   earbud taken out stops charging, so its bit clears (seen for each earbud, four observations). The earbuds' charge
   nibbles flip the same way (bit 5 clear: left is the high nibble, as other readers of this message do; unchecked with
-  two different charges). Both in or both out, the card shows the lower of the two; one out, each its own. An earbud that is in the case
-  but full may read as out; unchecked.
+  two different charges). Both in or both out, the card shows the lower of the two; one out, each its own.
+- **Where each earbud is (2.0, from the captures above, 2026-11-30):** the status byte (byte 7) has its own bits, so
+  charging no longer stands in for "in the case" (a full earbud stops charging). Bit 2 (0x04) is the left earbud in the
+  case and bit 4 (0x10) the right, the same way round in both copies (plain 0x55 both in, 0x51 left out; mirrored 0x31
+  left out, 0x25 right out). Bits 1 and 3 (0x02, 0x08) are earbuds in ears: worn, the status was 0x0b, with neither
+  in-case bit. A message with neither earbud in the case and one in an ear is not a case opening, whatever its case
+  nibble says. Needs one capture with an earbud full in the case, and one plain message with the right earbud out.
 - Byte 10, bit 3: the lid, clear while open, set in the burst as it closes. A closed case sends nothing.
 - Earbuds being worn send the same message with the case's charge unknown (0xF): not a case, so ignored.
-- Other people's cases are heard too (about -50 to -90 dBm; the owner's own was -25 to -42). Only the strongest source
-  above -58 dBm that was heard in the last 3 s counts.
+- Other people's cases are heard too (about -50 to -90 dBm; the owner's own was -25 to -42). Only the strongest added
+  pair above -58 dBm that was heard in the last 3 s counts. Since 2.0 (`EarbudsTracker`) it's kept by pair rather than
+  Bluetooth source, and a pair whose card is out keeps it down to -68 dBm (a guess at "a step further out"), so a hand
+  moving doesn't make the card blink. Falling below that only hides the card; the opening ends (and a card that was
+  sent away may show again) when the lid closes or the case is silent for 3 s.
 - The broadcast's charges are in tens (it rounds down: 95% reads 90%, 53% reads 50%). While the case is connected macOS reports the exact
   figures (System Information, as the Bluetooth page shows), so the card uses those, and the broadcast's as a fallback.
+  macOS keeps each part's last figure long after it stops hearing it (the case's, for hours while the earbuds are worn),
+  so since 2.0 an exact figure is used only when it has the broadcast's tens. While the card shows, System Information
+  is read about every 3 s while the pair is connected (AirPods usually connect a few seconds after the lid opens), and
+  the card is made again from the latest broadcast when the figures change.
 - **Whose case it is (checked 2026-11-28, macOS 27.2, a Pro 2 opened and closed twice beside the Mac):** macOS recognises
   the owner's own pair. Its `CBPeripheral` had `name` "Marco’s AirPods Pro" and the same `identifier` in all 11 messages
   logged (the advertisement itself has no local name); strangers' AirPods (0x2019, 0x201B) had no name. macOS also decodes the end of the pair's
