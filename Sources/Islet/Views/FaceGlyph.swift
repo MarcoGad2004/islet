@@ -23,7 +23,10 @@ struct FaceGlyph: View {
             let shut = blinking && !checked && t.truncatingRemainder(dividingBy: 1.6) < 0.22
             let glow = breathing && !checked ? 0.725 + 0.275 * cos(t * 2 * .pi / 1.6) : 1
             ZStack {
+                // A match locks on: the brackets draw in a little on Bouncy (2.0).
                 GlyphShape(kind: .brackets).stroke(color, style: Self.line)
+                    .scaleEffect(checked ? 0.93 : 1)
+                    .animation(IsletSpring.bouncy.animation, value: checked)
                 ZStack {
                     GlyphShape(kind: .openEyes).stroke(color, style: Self.line).opacity(shut ? 0 : 1)
                     GlyphShape(kind: .shutEyes).stroke(color, style: Self.line).opacity(shut ? 1 : 0)
@@ -31,18 +34,22 @@ struct FaceGlyph: View {
                 }
                 .offset(x: max(-1.2, min(1.2, tilt.width)) * reach * size / 100,
                         y: -max(-1.2, min(1.2, tilt.height)) * reach * size / 100)
+                // The face shrinks away on Exit while the check draws in, then pops past full size and settles.
                 .opacity(checked ? 0 : 1)
-                .scaleEffect(checked ? 0.6 : 1)
+                .scaleEffect(checked ? 0.55 : 1)
+                .animation(IsletSpring.exit.animation, value: checked)
                 GlyphShape(kind: .check)
                     .trim(from: 0, to: checked ? 1 : 0)
-                    .stroke(color, style: StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round))
+                    .stroke(color, style: StrokeStyle(lineWidth: 3.6, lineCap: .round, lineJoin: .round))
+                    .animation(.easeOut(duration: 0.26).delay(checked ? 0.06 : 0), value: checked)
+                    .scaleEffect(checked ? 1 : 0.7)
+                    .animation(IsletMotion.pop.delay(checked ? 0.06 : 0), value: checked)
             }
             .opacity(glow)
         }
         .frame(width: size, height: size)
         .animation(.smooth(duration: 0.18), value: tilt)
-        .animation(.easeInOut(duration: 0.35), value: checked)
-        .animation(.easeInOut(duration: 0.25), value: color)
+        .animation(IsletSpring.smooth.animation, value: color)
     }
 
     private static let line = StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round)
