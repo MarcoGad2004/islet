@@ -22,6 +22,8 @@ final class PowerMonitor {
     }
     /// The charge over the last day, for the battery stats.
     let history = BatteryHistory()
+    /// Apps using significant energy, for the battery stats (2.0).
+    let energyApps = EnergyApps()
 
     /// The battery page's numbers, read from the battery's registry entry while the page is open.
     struct Details: Equatable {
@@ -70,6 +72,7 @@ final class PowerMonitor {
     func start() {
         state = Self.read()
         history.record(state)
+        energyApps.start()
         started = true
         // A sample every few minutes while nothing changes, so the chart's line keeps going.
         ticker = Task { [weak self] in

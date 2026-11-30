@@ -3,6 +3,23 @@
 Newest first. `peninsula release` publishes the section for that version as the GitHub release notes and dates its
 heading, so add the section (as `## <version> (unreleased)`) before releasing. Ideas and bugs found while testing go into the next version.
 
+## 2.0 (unreleased)
+
+Battery: see what the charger is doing when you plug in, turn on Low Power from the low-battery alert, know when your accessories run low, and see your battery and screen use over the last day and ten days.
+
+**New**
+
+- **Plugging in now shows the charger.** After the usual charging animation, the island drops down a line with the charger's watts and the time to full ("96 W charger · 1:10 to full"). With a charge limit it says the limit and the time to it. A charger too weak for the Mac shows "Slow charger" in yellow. Keep the pointer on it to keep it open.
+- **Turn On Low Power from the 20% alert.** When the battery reaches 20% and Low Power Mode is off, the alert has a Turn On Low Power button. The first time, macOS asks for your password once, as the Energy Mode switch does.
+- **Low-battery alerts for your accessories.** When AirPods, a mouse, a keyboard or another Bluetooth accessory drops to 20% and again at 10%, a card under the notch shows it with its charge in red.
+- **Battery and screen use over 24 hours and 10 days.** The battery stats now have Last 24 Hours and Last 10 Days, like System Settings: the battery level and screen-on time each hour, or the battery used and screen-on hours each day. Dynamic Peninsula now keeps ten days of history, so the 10-day view fills in over the first ten days.
+- **Apps Using Significant Energy.** The battery stats list the apps using a lot of energy, as macOS's own battery menu does, so nothing is lost when Dynamic Peninsula's battery replaces macOS's in the menu bar.
+
+**Fixes**
+
+- **The menu bar battery stayed white at 20%.** It now turns red at 20% on battery, like every other battery in the app.
+- **The charge limit could disappear on battery.** macOS sometimes doesn't list it while the Mac is unplugged; the last limit seen is now kept until you're back on the charger.
+
 ## 1.7.6 (2026-11-30)
 
 See what's new before you update, bigger controls for videos and podcasts, your Mac's exact specs, connections you can cancel, and an AirPods card only for the AirPods you add.

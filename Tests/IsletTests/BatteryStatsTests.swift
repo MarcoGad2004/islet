@@ -79,6 +79,18 @@ final class BatteryStatsTests: XCTestCase {
         XCTAssertEqual(u[1].batteryUsed, 1)
     }
 
+    /// Apps Using Significant Energy: helpers count under their app; the list is the average over the readings.
+    func testSignificantEnergyApps() {
+        XCTAssertEqual(EnergyApps.appBundle("/Applications/Google Chrome.app/Contents/Frameworks/Google Chrome Framework.framework/Helpers/Google Chrome Helper (Renderer).app/Contents/MacOS/Google Chrome Helper (Renderer)"),
+                       "/Applications/Google Chrome.app")
+        XCTAssertEqual(EnergyApps.appBundle("/System/Applications/Music.app/Contents/MacOS/Music"), "/System/Applications/Music.app")
+        XCTAssertNil(EnergyApps.appBundle("/usr/libexec/trustd"))
+        let readings: [[String: Double]] = [["/A.app": 4, "/B.app": 1], ["/A.app": 2, "/B.app": 2.5], ["/C.app": 9]]
+        let list = EnergyApps.significant(readings)
+        XCTAssertEqual(list.map(\.id), ["/C.app", "/A.app"]) // C 3 W, A 2 W, B 1.17 W (under 1.5)
+        XCTAssertEqual(list[1].watts, 2, accuracy: 0.001)
+    }
+
     func testUnplugTime() {
         let h = BatteryHistory(file: nil)
         h.record(state(80, ac: true), at: t0)

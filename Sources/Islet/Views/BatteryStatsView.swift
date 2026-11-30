@@ -1,3 +1,4 @@
+import AppKit
 import Charts
 import SwiftUI
 
@@ -27,6 +28,8 @@ struct BatteryStatsView: View {
             if PowerModeController.shared.mode != nil {
                 EnergyModeRow(controller: .shared, onAC: s.onAC, stacked: true).padding(.top, 12)
             }
+            divider
+            EnergyAppsSection(apps: power.energyApps.significant)
             divider
             VStack(spacing: 7) {
                 row("Power Source", s.onAC ? (d.adapterName.map { "Power Adapter · \($0)" } ?? "Power Adapter") : "Battery Power")
@@ -134,6 +137,34 @@ struct BatteryStatsView: View {
         f.numberFormatter.minimumFractionDigits = 1
         return f
     }()
+}
+
+/// "Apps Using Significant Energy", as macOS's battery menu lists them (2.0): each app's icon and name, or "No Apps
+/// Using Significant Energy". A click opens Activity Monitor, as macOS's does.
+private struct EnergyAppsSection: View {
+    let apps: [EnergyApps.App]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(apps.isEmpty ? "No Apps Using Significant Energy" : "Apps Using Significant Energy")
+                .font(.system(size: 13)).foregroundStyle(IsletInk.secondary)
+            ForEach(apps) { app in
+                Button {
+                    NSWorkspace.shared.open(URL(fileURLWithPath: "/System/Applications/Utilities/Activity Monitor.app"))
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(nsImage: NSWorkspace.shared.icon(forFile: app.id)).resizable().frame(width: 18, height: 18)
+                        Text(app.name).font(.system(size: 13)).foregroundStyle(IsletInk.primary).lineLimit(1)
+                        Spacer(minLength: 0)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help("Open Activity Monitor")
+            }
+        }
+        .animation(.easeOut(duration: 0.25), value: apps.map(\.id))
+    }
 }
 
 /// 2.0's usage, as System Settings > Battery shows it: Last 24 Hours (the charge as a line, then the screen's time on
