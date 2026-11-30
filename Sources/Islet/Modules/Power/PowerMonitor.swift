@@ -322,19 +322,27 @@ final class PowerMonitor {
             onEvent?(event)
             delayed?.cancel()
             guard event.kind == .connected else { return }
-            // 2.0's second step: once macOS has worked out the time to full (a second or two after plugging in), the
-            // charger's figures go with it and the island bubbles down to show them. With no figures, it stays one step.
+            // 2.0's second step: as soon as the charger has said what it is (its watts, within a second or so), the
+            // island bubbles down to show it, inside step one's 3 s so it never closes first. The time to full can take
+            // macOS much longer (seen 2026-11-30: not there after 4 s), so it fills in on that line when it comes,
+            // from macOS or from the power going into the battery. With no watts by then, it stays one step.
             delayed = Task { [weak self] in
-                for wait in [0.4, 0.6, 0.8, 1.0, 1.2] {
-                    try? await Task.sleep(for: .seconds(wait))
+                var shown: ChargerSummary?
+                for i in 0..<24 {
+                    try? await Task.sleep(for: .milliseconds(i == 0 ? 500 : 300))
                     guard let self, !Task.isCancelled, state.onAC else { return }
                     let s = Self.read()
-                    state = s
-                    guard s.minutesToFull != nil else { continue }
-                    let d = Self.readDetails()
-                    onEventUpdate?(ChargeEvent(kind: .connected, percent: s.percent, minutesToFull: s.minutesToFull,
-                                               charger: Self.chargerSummary(s, d)))
-                    return
+                    if s != state { state = s }
+                    guard let summary = Self.chargerSummary(s, Self.readDetails()) else {
+                        if i >= 7 { return } // about 2.6 s: too late for a second step
+                        continue
+                    }
+                    if summary != shown {
+                        shown = summary
+                        onEventUpdate?(ChargeEvent(kind: .connected, percent: s.percent, minutesToFull: s.minutesToFull,
+                                                   charger: summary))
+                    }
+                    if summary.minutes != nil { return }
                 }
             }
         } else if new.onAC && new.charged && !old.charged {
