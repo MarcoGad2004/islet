@@ -66,6 +66,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         settings.runSetup = { [weak self] in self?.onboarding.show() }
         if OnboardingWindowController.needed { onboarding.show() }
+        else if !UserDefaults.standard.bool(forKey: "IsletHandoff") {
+            // Ready: the launch animation, once the notch has its place (not after an update, which has its own).
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .milliseconds(600))
+                self?.notch.store.playLaunch()
+            }
+        }
         applyMenuBarVisibility()
         // Watch only this key. (Setting `isVisible` itself writes to UserDefaults, so observing every change recursed.)
         menuBarObserver = UserDefaults.standard.observe(\.showMenuBarIcon, options: [.new]) { [weak self] _, _ in

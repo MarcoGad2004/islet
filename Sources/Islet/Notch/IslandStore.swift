@@ -446,6 +446,10 @@ final class IslandStore {
     /// the shape's own motion, so it answers straight away even mid-morph. The closed notch has its own peek shape,
     /// and the panel, scan and enrolment don't swell.
     private var hoverSwell: IslandMetrics {
+        // The launch: the notch breathes out once (`playLaunch`).
+        if launching, geometry?.mode == .notch {
+            return IslandMetrics(sw: 16, sh: 5, bw: 16, bh: 0, tr: 0, br: 3, ic: 0)
+        }
         guard pointerInside, !paused, geometry?.mode == .notch else { return .zero }
         let w = IslandLayout.hoverSwellWidth, h = IslandLayout.hoverSwellHeight
         switch presentation {
@@ -460,6 +464,32 @@ final class IslandStore {
             return IslandMetrics(sw: 0, sh: 0, bw: w + 2, bh: h + 1, tr: 0, br: 2, ic: 0)
         default:
             return .zero
+        }
+    }
+
+    // MARK: Launch (2.0)
+
+    static let launchKey = "launchAnimation"
+    /// The notch breathing out while the app starts.
+    private(set) var launching = false
+    /// When the thread of light along the island's edge started, while it runs (`LaunchThread`).
+    private(set) var launchGlow: Date?
+
+    /// The app is ready: the notch breathes out on Bouncy and back on Island while a thread of light runs from under the
+    /// camera round both bottom corners and up the sides (~0.7 s). Not after an update (that says "Updated to"), not
+    /// with the panel or anything else showing, and not when turned off in Settings.
+    func playLaunch() {
+        guard UserDefaults.standard.object(forKey: Self.launchKey) as? Bool ?? true,
+              geometry?.mode == .notch, !expanded, content == nil else { return }
+        launching = true
+        launchGlow = Date()
+        refresh()
+        Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(380))
+            self?.launching = false
+            self?.refresh()
+            try? await Task.sleep(for: .milliseconds(700))
+            self?.launchGlow = nil
         }
     }
 
