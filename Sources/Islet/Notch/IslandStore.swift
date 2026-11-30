@@ -251,7 +251,6 @@ final class IslandStore {
             if case .event(let e) = c, e.kind == .hotspot { return wingsFit ? .levelWings : .chin } // the name goes in the body
             if case .event = c { return eventWingsFit ? .eventWings : .chin } // names need the wide bar or the chin
             if case .charge(let ch) = c, ch.offersLowPower { return wingsFit ? .levelWings : .chin } // the button goes in the body
-            if case .charge(let ch) = c, ch.charger != nil { return wingsFit ? .levelWings : .chin } // 2.0's second step: the charger's line in the body
             if case .earbuds = c { return .earbuds }
             if case .accessory = c { return .earbuds } // the same card
             if case .shazam = c { return .shazam } // sized in targetMetrics: the bar, the chin, or the song's card
@@ -376,8 +375,6 @@ final class IslandStore {
             if notifications.count > 1 { m.bh += Double(IslandLayout.notificationStackDepth) }
             if presentation == .notification, notificationHasButtons(n) { m.bh += Double(IslandLayout.notificationActionsHeight) }
         }
-        // The plug-in event's second step in the chin: its line goes under the row.
-        if case .charge(let ch)? = content, ch.charger != nil, presentation == .chin { m.bh += Double(IslandLayout.levelBodyHeight) }
         if presentation == .quickChin, !QuickInfoView.showsBluetooth(self) { m.bh -= IslandLayout.quickChinLine }
         if presentation == .quickBar, QuickInfoView.showsBluetooth(self) { m.bh += IslandLayout.quickBarLine }
         if case .shazam(let s)? = content, presentation == .shazam {
@@ -1292,14 +1289,9 @@ final class IslandStore {
     func showCharge(_ event: ChargeEvent) {
         recomputeLayout()
         charge = event
-        chargeShownAt = Date()
         armCharge(event.seconds)
         refresh()
     }
-
-    @ObservationIgnored private var chargeShownAt = Date.distantPast
-    /// The plug-in event with its second step stays this long in all, from plugging in (2.0).
-    static let chargerStepSeconds: Double = 5
 
     /// The charging event's timer. While the pointer is on it, it stays; it goes a moment after the pointer leaves.
     private func armCharge(_ seconds: Double) {
@@ -1341,15 +1333,10 @@ final class IslandStore {
         }
     }
 
-    /// The charger event that's showing, with news that came after it (the time to full, the charger's figures). Its
-    /// timer carries on; the charger's figures (the second step) keep it up to 5 s from plugging in.
+    /// The charger event that's showing, with news that came after it (the time to full); its timer carries on.
     func updateCharge(_ event: ChargeEvent) {
-        guard let old = charge, old.kind == event.kind else { return }
+        guard charge?.kind == event.kind else { return }
         charge = event
-        if event.charger != nil && old.charger == nil {
-            armCharge(max(1.5, Self.chargerStepSeconds - Date().timeIntervalSince(chargeShownAt)))
-            refresh()
-        }
     }
 
     /// A join's progress. It shows whenever the panel isn't open, unlike connection notices: the user is waiting on

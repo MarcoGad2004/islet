@@ -18,7 +18,6 @@ struct CompactContentView: View {
     /// The chin's height: a notification's text makes it taller.
     private var chinHeight: CGFloat {
         if case .notification(let n) = content { return NotificationText.chinBody(n, more: store.notificationCount >= 3) }
-        if case .charge(let c) = content, c.charger != nil { return CGFloat(IslandLayout.chinHeight) + IslandLayout.levelBodyHeight }
         return IslandLayout.chinHeight
     }
 
@@ -88,14 +87,6 @@ struct CompactContentView: View {
                         }
                         .frame(width: nw + IslandLayout.wingsExtra - 2 * IslandLayout.levelSideInset,
                                height: IslandLayout.levelBodyHeight).offset(y: -1)
-                    }
-                    if levelBody, case .charge(let c) = content, let ch = c.charger {
-                        // The plug-in event's second step (2.0): the charger, and the time to full, under the wings.
-                        chargerLine(ch, size: 12)
-                            .frame(width: nw + IslandLayout.wingsExtra - 2 * IslandLayout.levelSideInset,
-                                   height: IslandLayout.levelBodyHeight).offset(y: -1)
-                            .transition(.asymmetric(insertion: .opacity.combined(with: .offset(y: -4)).animation(.easeOut(duration: 0.25).delay(0.12)),
-                                                    removal: .opacity.animation(.easeOut(duration: 0.1))))
                     }
                     if levelBody, case .event(let e) = content {
                         // Personal Hotspot: the phone's name under the wings.
@@ -223,23 +214,15 @@ struct CompactContentView: View {
                 }
             }
         case .charge(let c):
-            // With 2.0's second step, the charger's line grows under the same row (nothing remounts or replays).
-            VStack(spacing: 0) {
-                HStack(spacing: 10) {
-                    chargeIcon(c)
-                    // With the button there's no room for the words too; the red battery and number say it.
-                    if !c.offersLowPower {
-                        Text(chargeLabel(c)).font(.system(size: 13, weight: .semibold)).foregroundStyle(c.kind == .low ? Color.isletRedText : Color.isletText)
-                    }
-                    Spacer(minLength: 4)
-                    if c.offersLowPower { lowPowerPill }
-                    ChargeNumber(event: c)
+            HStack(spacing: 10) {
+                chargeIcon(c)
+                // With the button there's no room for the words too; the red battery and number say it.
+                if !c.offersLowPower {
+                    Text(chargeLabel(c)).font(.system(size: 13, weight: .semibold)).foregroundStyle(c.kind == .low ? Color.isletRedText : Color.isletText)
                 }
-                .frame(height: IslandLayout.chinHeight)
-                if let ch = c.charger {
-                    chargerLine(ch, size: 12).frame(height: IslandLayout.levelBodyHeight, alignment: .top)
-                        .transition(.opacity.animation(.easeOut(duration: 0.25).delay(0.12)))
-                }
+                Spacer(minLength: 4)
+                if c.offersLowPower { lowPowerPill }
+                ChargeNumber(event: c)
             }
         case .level(let l):
             HStack(spacing: 10) {
@@ -378,21 +361,6 @@ struct CompactContentView: View {
     /// The battery filling with the bolt springing in on top (or draining, for low battery); see ChargeAnimation.
     private func chargeIcon(_ c: ChargeEvent) -> some View { ChargeBattery(event: c) }
 
-    /// The charger's line: what it is on the left (yellow when slow), the time on the right.
-    private func chargerLine(_ ch: ChargerSummary, size: CGFloat) -> some View {
-        let warn = ch.slow && ch.optimizedFullBy == nil
-        return HStack(spacing: 8) {
-            HStack(spacing: 4) {
-                if warn { Image(systemName: "exclamationmark.triangle.fill").font(.system(size: size - 1, weight: .semibold)) }
-                Text(ch.leftText)
-            }
-            .foregroundStyle(warn ? Color.isletYellow : Color.isletText)
-            Spacer(minLength: 4)
-            Text(ch.rightText).foregroundStyle(Color.isletSecondary)
-        }
-        .font(.system(size: size, weight: .semibold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.8)
-    }
-
     /// The 20% alert's button, in Low Power's yellow.
     private var lowPowerPill: some View {
         Text("Turn On Low Power").font(.system(size: 11, weight: .semibold)).foregroundStyle(Color.isletYellow)
@@ -405,8 +373,7 @@ struct CompactContentView: View {
         case .full: return "Fully charged"
         case .low: return "Low battery"
         case .connected:
-            // With the charger's line under it, the time is there: not twice.
-            guard let m = c.minutesToFull, c.charger == nil else { return "Charging" }
+            guard let m = c.minutesToFull else { return "Charging" }
             return "Charging · \(m / 60):\(String(format: "%02d", m % 60)) to full"
         }
     }

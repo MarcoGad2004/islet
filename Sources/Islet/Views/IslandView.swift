@@ -52,7 +52,7 @@ struct IslandView: View {
         // The hint's body grows and folds under the lock bar without remounting the padlock.
         // Media keeps its views from the wings into the hovered wide bar, so only the name below fades in.
         let mediaBar: Bool = if case .media? = content, pres == .levelWings { true } else { false }
-        // The plug-in event's second step grows a body under the same wings: the battery and number stay put.
+        // The low-battery alert's Low Power button grows a body under the same wings: the battery and number stay put.
         let chargeBar: Bool = if case .charge? = content, pres == .levelWings { true } else { false }
         let searching = pres == .expanded && store.expandedPage == .search
         let key = store.base == .scan ? "scan" : "\(pres == .lockHint ? .lockWings : mediaBar || chargeBar ? .wings : pres)-\(content?.kind ?? "-")"

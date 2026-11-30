@@ -332,32 +332,17 @@ final class PowerMonitor {
                                     : ChargeEvent(kind: .connected, percent: new.percent, minutesToFull: new.minutesToFull)
             onEvent?(event)
             delayed?.cancel()
-            guard event.kind == .connected else { return }
-            // 2.0's second step, after a short pause once step one has played: it bubbles down when there's a time to
-            // show, macOS's if it has one yet, else Islet's own from the energy still needed over the power going into
-            // the battery (macOS's can take minutes: seen 2026-11-30, 6 min after plugging in). If neither is ready by
-            // about 2.6 s (inside step one's 3 s), it shows the charger alone and the time fills in when it comes. With
-            // no watts by then, it stays one step.
+            guard event.kind == .connected, event.minutesToFull == nil else { return }
             delayed = Task { [weak self] in
-                var shown: ChargerSummary?
-                for i in 0..<24 {
-                    // Not before step one has landed (its bounce ends about 1.35 s in): a beat between the two.
-                    try? await Task.sleep(for: .milliseconds(i == 0 ? 1400 : 300))
+                for wait in [0.6, 0.8, 1.0] {
+                    try? await Task.sleep(for: .seconds(wait))
                     guard let self, !Task.isCancelled, state.onAC else { return }
                     let s = Self.read()
-                    if s != state { state = s }
-                    guard let summary = Self.chargerSummary(s, Self.readDetails()) else {
-                        if i >= 4 { return } // about 2.6 s: too late for a second step
-                        continue
+                    state = s
+                    if let m = s.minutesToFull {
+                        onEventUpdate?(ChargeEvent(kind: .connected, percent: s.percent, minutesToFull: m))
+                        return
                     }
-                    // Wait for a time while there's still room; then show what there is.
-                    guard summary.minutes != nil || i >= 4 || shown != nil else { continue }
-                    if summary != shown {
-                        shown = summary
-                        onEventUpdate?(ChargeEvent(kind: .connected, percent: s.percent, minutesToFull: s.minutesToFull,
-                                                   charger: summary))
-                    }
-                    if summary.minutes != nil { return }
                 }
             }
         } else if new.onAC && new.charged && !old.charged {
@@ -375,7 +360,7 @@ final class PowerMonitor {
         }
     }
 
-    /// The plug-in event's second step, from the charger's details; nil when the charger's rating is unknown.
+    /// The charger's line (for the hover details), from the charger's details; nil when the charger's rating is unknown.
     static func chargerSummary(_ s: State, _ d: Details) -> ChargerSummary? {
         guard let watts = d.adapterWatts, watts > 0 else { return nil }
         // Charging at or past the limit means macOS is taking it to 100% this time (it does now and then to calibrate

@@ -127,8 +127,6 @@ struct ChargeEvent: Equatable {
     /// The 20% alert on battery with Low Power Mode off: it carries a Turn On Low Power button (2.0), like the
     /// iPhone's, and stays a little longer so it can be reached.
     var offersLowPower = false
-    /// 2.0's second step: the charger's figures, once macOS has them. The island then bubbles down to show them.
-    var charger: ChargerSummary?
 
     var seconds: Double {
         switch kind {
@@ -138,7 +136,7 @@ struct ChargeEvent: Equatable {
     }
 }
 
-/// What the plug-in event's second step says (2.0, mockup approved 2026-11-30): one line, figures that hold still.
+/// The charger's line (2.0, wording approved 2026-11-30), for the charging details shown on hover: figures that hold still.
 /// Left: the charger ("60 W charger"), "Optimized Charging" while it holds, or a yellow "Slow charger · 30 W". Right:
 /// "Reaches 85% in 47 min" to a limit, "Fully charges in 1 hr 10 min" to 100%, or Optimized Charging's "Full by 7:15".
 struct ChargerSummary: Equatable {
