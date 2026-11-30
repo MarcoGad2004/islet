@@ -2,7 +2,7 @@ import Charts
 import SwiftUI
 
 /// The battery icon's stats (DESIGN.md "Menu bar battery"): the charge and what it's doing, the battery's condition,
-/// the charge over the last 12 hours and where the power is going. The numbers refresh every second while it's open
+/// the usage over the last 24 hours or 10 days (2.0) and where the power is going. The numbers refresh every second while it's open
 /// (`PowerMonitor.watchDetails`).
 struct BatteryStatsView: View {
     let power: PowerMonitor
@@ -37,10 +37,7 @@ struct BatteryStatsView: View {
                 if d.lowPower && PowerModeController.shared.mode == nil { row("Low Power Mode", "On") }
             }
             divider
-            Text("Last 12 hours").font(.system(size: 13)).foregroundStyle(IsletInk.secondary)
-            ChargeChart(samples: power.history.recent(hours: 12, current: s))
-                .frame(height: 120)
-                .padding(.top, 8)
+            UsageSection(history: power.history, state: s)
             divider
             Text("Power distribution").font(.system(size: 13)).foregroundStyle(IsletInk.secondary)
             PowerFlow(state: s, details: d).padding(.top, 8)
@@ -139,12 +136,101 @@ struct BatteryStatsView: View {
     }()
 }
 
-/// The charge over the last 12 hours: a green line over a faint fill, with the hours along the bottom.
-private struct ChargeChart: View {
-    let samples: [BatteryHistory.Sample]
+/// 2.0's usage, as System Settings > Battery shows it: Last 24 Hours (the charge as a line, then the screen's time on
+/// each hour) or Last 10 Days (the charge used each day, then the screen's hours each day).
+private struct UsageSection: View {
+    let history: BatteryHistory
+    let state: PowerMonitor.State
+    @AppStorage("batteryUsageRange") private var days = false
 
     var body: some View {
-        let end = Date(), start = end.addingTimeInterval(-12 * 3600)
+        VStack(alignment: .leading, spacing: 0) {
+            Picker("", selection: $days) {
+                Text("Last 24 Hours").tag(false)
+                Text("Last 10 Days").tag(true)
+            }
+            .pickerStyle(.segmented).labelsHidden().controlSize(.small)
+            if days {
+                let usage = history.dailyUsage()
+                caption("Battery Usage")
+                UsageBars(usage: usage, value: { Double($0.batteryUsed) }, unit: .percent, days: true, tint: .isletGreen)
+                    .frame(height: 80)
+                caption("Screen On Usage")
+                UsageBars(usage: usage, value: { $0.screenMinutes / 60 }, unit: .hours, days: true, tint: .speedDownload)
+                    .frame(height: 80)
+            } else {
+                caption("Battery Level")
+                ChargeChart(samples: history.recent(hours: 24, current: state), hours: 24)
+                    .frame(height: 90)
+                caption("Screen On Usage")
+                UsageBars(usage: history.hourlyUsage(), value: { $0.screenMinutes }, unit: .minutes, days: false, tint: .speedDownload)
+                    .frame(height: 70)
+            }
+        }
+    }
+
+    private func caption(_ text: String) -> some View {
+        Text(text).font(.system(size: 11, weight: .semibold)).foregroundStyle(IsletInk.secondary).padding(.top, 10).padding(.bottom, 4)
+    }
+}
+
+/// A bar for each hour or day, with a scale on the right like System Settings' (60 min, 100%, or hours).
+private struct UsageBars: View {
+    enum Unit { case minutes, hours, percent }
+    let usage: [BatteryHistory.Usage]
+    let value: (BatteryHistory.Usage) -> Double
+    let unit: Unit
+    let days: Bool
+    let tint: Color
+
+    var body: some View {
+        let top: Double = switch unit {
+        case .minutes: 60
+        case .percent: max(100, usage.map(value).max() ?? 0)
+        case .hours: max(4, ((usage.map(value).max() ?? 0) / 4).rounded(.up) * 4)
+        }
+        Chart(usage) { u in
+            BarMark(x: .value("Time", u.start, unit: days ? .day : .hour), y: .value("Amount", min(value(u), top)))
+                .foregroundStyle(tint)
+                .cornerRadius(2)
+        }
+        .chartYScale(domain: 0...top)
+        .chartYAxis {
+            AxisMarks(position: .trailing, values: [0, top / 2, top]) { v in
+                AxisGridLine().foregroundStyle(IsletInk.rule)
+                AxisValueLabel { Text(label(v.as(Double.self) ?? 0)).font(.system(size: 10)).foregroundStyle(IsletInk.secondary) }
+            }
+        }
+        .chartXAxis {
+            if days {
+                AxisMarks(values: .stride(by: .day, count: 1)) { _ in
+                    AxisValueLabel(format: .dateTime.weekday(.narrow), centered: true).font(.system(size: 10)).foregroundStyle(IsletInk.secondary)
+                }
+            } else {
+                AxisMarks(values: .stride(by: .hour, count: 6)) { _ in
+                    AxisGridLine(stroke: StrokeStyle(lineWidth: 1, dash: [3, 3])).foregroundStyle(IsletInk.rule)
+                    AxisValueLabel(format: .dateTime.hour()).font(.system(size: 10)).foregroundStyle(IsletInk.secondary)
+                }
+            }
+        }
+    }
+
+    private func label(_ v: Double) -> String {
+        switch unit {
+        case .minutes: "\(Int(v))m"
+        case .hours: "\(Int(v))h"
+        case .percent: "\(Int(v))%"
+        }
+    }
+}
+
+/// The charge over the last hours: a green line over a faint fill, with the hours along the bottom.
+private struct ChargeChart: View {
+    let samples: [BatteryHistory.Sample]
+    var hours: Double = 12
+
+    var body: some View {
+        let end = Date(), start = end.addingTimeInterval(-hours * 3600)
         Chart {
             ForEach(Array(samples.enumerated()), id: \.offset) { _, s in marks(s) }
         }
@@ -157,7 +243,7 @@ private struct ChargeChart: View {
             }
         }
         .chartXAxis {
-            AxisMarks(values: .stride(by: .hour, count: 3)) { _ in
+            AxisMarks(values: .stride(by: .hour, count: hours > 12 ? 6 : 3)) { _ in
                 AxisGridLine(stroke: StrokeStyle(lineWidth: 1, dash: [3, 3])).foregroundStyle(IsletInk.rule)
                 AxisValueLabel(format: .dateTime.hour()).font(.system(size: 10)).foregroundStyle(IsletInk.secondary)
             }

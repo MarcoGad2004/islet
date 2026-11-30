@@ -94,6 +94,67 @@ final class BatteryHistory {
         return out
     }
 
+    // MARK: Usage (2.0's Settings-style chart)
+
+    /// One bar of the usage chart: an hour (last 24 hours) or a day (last 10 days).
+    struct Usage: Equatable, Identifiable {
+        var start: Date
+        var end: Date
+        /// Minutes the display was on.
+        var screenMinutes: Double
+        /// Points of charge used on battery.
+        var batteryUsed: Int
+        var id: Date { start }
+    }
+
+    /// A stretch between two samples longer than this is a gap (Islet not running, or the Mac asleep): no screen time
+    /// is counted across it.
+    nonisolated static let longestStretch: TimeInterval = 15 * 60
+
+    /// The last 24 hours, an hour a bar, ending with the hour now.
+    func hourlyUsage(now: Date = Date(), calendar: Calendar = .current) -> [Usage] {
+        let top = calendar.dateInterval(of: .hour, for: now)?.start ?? now
+        let buckets = (0..<24).reversed().map { i -> DateInterval in
+            let start = top.addingTimeInterval(-Double(i) * 3600)
+            return DateInterval(start: start, duration: 3600)
+        }
+        return Self.usage(samples, buckets: buckets, now: now)
+    }
+
+    /// The last 10 days, a day a bar, ending with today.
+    func dailyUsage(now: Date = Date(), calendar: Calendar = .current) -> [Usage] {
+        let today = calendar.startOfDay(for: now)
+        let buckets = (0..<10).reversed().compactMap { i -> DateInterval? in
+            guard let start = calendar.date(byAdding: .day, value: -i, to: today),
+                  let end = calendar.date(byAdding: .day, value: 1, to: start) else { return nil }
+            return DateInterval(start: start, end: end)
+        }
+        return Self.usage(samples, buckets: buckets, now: now)
+    }
+
+    /// Screen time and charge used in each bucket. Each stretch between two samples counts as the earlier one's state;
+    /// a drop in charge between two samples on battery counts in the bucket where the later one falls.
+    nonisolated static func usage(_ samples: [Sample], buckets: [DateInterval], now: Date) -> [Usage] {
+        var out = buckets.map { Usage(start: $0.start, end: $0.end, screenMinutes: 0, batteryUsed: 0) }
+        guard let last = samples.last else { return out }
+        // The last sample's state carries on to now.
+        let ends = Array(samples.dropFirst()) + [Sample(time: max(now, last.time), percent: last.percent, onAC: last.onAC)]
+        for (a, b) in zip(samples, ends) {
+            let length = b.time.timeIntervalSince(a.time)
+            guard length > 0 else { continue }
+            if a.screenOn == true, length <= longestStretch {
+                for (i, bucket) in buckets.enumerated() {
+                    let overlap = min(b.time, bucket.end).timeIntervalSince(max(a.time, bucket.start))
+                    if overlap > 0 { out[i].screenMinutes += overlap / 60 }
+                }
+            }
+            if !a.onAC, !b.onAC, b.percent < a.percent, let i = buckets.firstIndex(where: { $0.start <= b.time && b.time < $0.end }) {
+                out[i].batteryUsed += a.percent - b.percent
+            }
+        }
+        return out
+    }
+
     /// Fill gaps (and the time since the charger came out) from powerd's log, once per launch and only when there is
     /// a gap: reading the log takes a few seconds of CPU, off the main thread.
     func backfillIfNeeded(now: Date = Date()) {

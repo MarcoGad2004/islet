@@ -60,6 +60,25 @@ final class BatteryStatsTests: XCTestCase {
         XCTAssertNil(PowerMonitor.rememberedChargeLimit(nil, onAC: false, defaults: d))
     }
 
+    /// The usage chart: screen-on minutes and charge used, per bucket; a long gap counts no screen time.
+    func testUsageBuckets() {
+        typealias S = BatteryHistory.Sample
+        let samples = [
+            S(time: t0, percent: 50, onAC: false, screenOn: true),
+            S(time: t0.addingTimeInterval(600), percent: 48, onAC: false, screenOn: true),
+            S(time: t0.addingTimeInterval(1200), percent: 47, onAC: false, screenOn: false),
+            S(time: t0.addingTimeInterval(4000), percent: 46, onAC: false, screenOn: true), // after a gap
+            S(time: t0.addingTimeInterval(4300), percent: 46, onAC: true, screenOn: true),
+        ]
+        let buckets = [DateInterval(start: t0, duration: 3600), DateInterval(start: t0.addingTimeInterval(3600), duration: 3600)]
+        let u = BatteryHistory.usage(samples, buckets: buckets, now: t0.addingTimeInterval(4600))
+        XCTAssertEqual(u[0].screenMinutes, 20, accuracy: 0.01)
+        XCTAssertEqual(u[0].batteryUsed, 3)
+        // 4000 to 4600 s: ten minutes on, all in the second hour; the drop to 46 lands there too.
+        XCTAssertEqual(u[1].screenMinutes, 10, accuracy: 0.01)
+        XCTAssertEqual(u[1].batteryUsed, 1)
+    }
+
     func testUnplugTime() {
         let h = BatteryHistory(file: nil)
         h.record(state(80, ac: true), at: t0)
