@@ -15,7 +15,7 @@ final class IPhoneAppIcons {
     @ObservationIgnored private var asking: Set<String> = []
     @ObservationIgnored private var missed: [String: Date] = [:]
 
-    private static let folder: URL = {
+    nonisolated private static let folder: URL = {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         return base.appendingPathComponent("Islet/iPhone app icons", isDirectory: true)
     }()
@@ -29,7 +29,7 @@ final class IPhoneAppIcons {
         return nil
     }
 
-    private static func file(_ name: String) -> URL {
+    nonisolated private static func file(_ name: String) -> URL {
         let safe = name.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
         return folder.appendingPathComponent(safe + ".png")
     }
