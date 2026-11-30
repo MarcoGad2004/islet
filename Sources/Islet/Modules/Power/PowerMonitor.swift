@@ -169,10 +169,21 @@ final class PowerMonitor {
     /// The charge limit changes only when the owner edits it in System Settings: read the file now and then, not
     /// every second.
     private static var chargeLimitCache: (at: Date, value: Int?)?
+    /// When the charger was last plugged in (nil on battery).
+    private static var acSince: Date?
+    /// powerd may take a moment after a plug-in to fill its policy list: until then an empty one isn't believed.
+    nonisolated static let chargeLimitGrace: TimeInterval = 60
     private static func cachedChargeLimit() -> Int? {
-        if let c = chargeLimitCache, Date().timeIntervalSince(c.at) < 20 { return c.value }
-        let v = rememberedChargeLimit(readChargeLimit(), onAC: batteryFlags()?.external ?? true)
-        chargeLimitCache = (Date(), v)
+        let now = Date()
+        let onAC = batteryFlags()?.external ?? true
+        if onAC, acSince == nil { acSince = now; chargeLimitCache = nil }
+        if !onAC, acSince != nil { acSince = nil; chargeLimitCache = nil }
+        if let c = chargeLimitCache, now.timeIntervalSince(c.at) < 20 { return c.value }
+        let settled = acSince.map { now.timeIntervalSince($0) >= chargeLimitGrace } ?? true
+        let read = readChargeLimit()
+        let v = rememberedChargeLimit(read, onAC: onAC, settled: settled)
+        // An empty list in the grace period is read again next time rather than cached.
+        if read != nil || !onAC || settled { chargeLimitCache = (now, v) }
         return v
     }
 
@@ -180,10 +191,10 @@ final class PowerMonitor {
 
     /// powerd's policy list can be empty while the Mac is on its battery (seen 2026-11-30 with an 85% limit set), and
     /// the limit doesn't change without System Settings, so the last one seen is kept for then. On the charger the file
-    /// is taken as it is: no limit there means it was turned off.
-    static func rememberedChargeLimit(_ read: Int?, onAC: Bool, defaults: UserDefaults = .standard) -> Int? {
+    /// is taken as it is once it has had time to fill after a plug-in (`settled`): no limit then means it was turned off.
+    static func rememberedChargeLimit(_ read: Int?, onAC: Bool, settled: Bool = true, defaults: UserDefaults = .standard) -> Int? {
         if let read { defaults.set(read, forKey: chargeLimitKey); return read }
-        if onAC { defaults.removeObject(forKey: chargeLimitKey); return nil }
+        if onAC && settled { defaults.removeObject(forKey: chargeLimitKey); return nil }
         let saved = defaults.integer(forKey: chargeLimitKey)
         return saved > 0 && saved < 100 ? saved : nil
     }

@@ -56,6 +56,8 @@ final class BatteryStatsTests: XCTestCase {
         let d = UserDefaults(suiteName: "islet-test-\(UUID().uuidString)")!
         XCTAssertEqual(PowerMonitor.rememberedChargeLimit(85, onAC: true, defaults: d), 85)
         XCTAssertEqual(PowerMonitor.rememberedChargeLimit(nil, onAC: false, defaults: d), 85)
+        // Just plugged in, powerd's list not filled yet: still 85, not "no limit".
+        XCTAssertEqual(PowerMonitor.rememberedChargeLimit(nil, onAC: true, settled: false, defaults: d), 85)
         XCTAssertNil(PowerMonitor.rememberedChargeLimit(nil, onAC: true, defaults: d))
         XCTAssertNil(PowerMonitor.rememberedChargeLimit(nil, onAC: false, defaults: d))
     }
