@@ -372,7 +372,8 @@ struct WiFiContent: View {
     }
 
     private var list: some View {
-        let current = wifi.networks.filter { $0.ssid == wifi.ssid }
+        // The connected network from the interface, not the scan: it shows at once, even before a scan has seen it.
+        let current = wifi.current.map { [$0] } ?? []
         let others = wifi.networks.filter { $0.ssid != wifi.ssid }
         return PanelScrollView {
             VStack(spacing: 2) {

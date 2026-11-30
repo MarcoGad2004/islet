@@ -28,6 +28,9 @@ final class WiFiController: NSObject, CWEventDelegate, CLLocationManagerDelegate
     /// iPhone hotspot range).
     private(set) var hotspot = false
     private(set) var networks: [WiFiNetwork] = []
+    /// The connected network's row, read from the interface itself, so the page shows it the moment it opens; a scan
+    /// may not have seen it yet (joined since the last one), and its signal is the live one.
+    private(set) var current: WiFiNetwork?
     private(set) var scanning = false
     /// When the list last came from a scan (not the quick cached one); nil before the first or with Wi-Fi off.
     private(set) var lastScan: Date?
@@ -113,6 +116,8 @@ final class WiFiController: NSObject, CWEventDelegate, CLLocationManagerDelegate
         let phoneAddress = address.map(Self.isPhoneHotspotAddress) == true
         let phone = ssid.map { s in instantHotspots.contains { $0.name == s } } ?? false
         hotspot = ssid != nil && (phoneAddress || phone || expensiveSSID == ssid)
+        let now = ssid.flatMap { s in i.map { Self.row(s, interface: $0, known: knownHotspots) } }
+        if now != current { current = now }
         // Remembered only on firm evidence (an iPhone hotspot address, or a phone offering Instant Hotspot), never
         // on the metered flag alone.
         if let ssid, phoneAddress || phone, !knownHotspots.contains(ssid) {
@@ -120,6 +125,17 @@ final class WiFiController: NSObject, CWEventDelegate, CLLocationManagerDelegate
             UserDefaults.standard.set(Array(knownHotspots), forKey: Self.hotspotsKey)
         }
     }
+
+    /// The connected network as the list shows it. It is saved (macOS keeps every network it joins).
+    private static func row(_ ssid: String, interface i: CWInterface, known hotspots: Set<String>) -> WiFiNetwork {
+        let security = i.security()
+        return WiFiNetwork(ssid: ssid, rssi: i.rssiValue(), secured: security != .none && security != .unknown, known: true,
+                           enterprise: enterpriseSecurity.contains(security),
+                           hotspot: hotspots.contains(ssid) || looksLikeHotspot(ssid))
+    }
+
+    nonisolated static let enterpriseSecurity: [CWSecurity] = [.enterprise, .wpaEnterprise, .wpaEnterpriseMixed, .wpa2Enterprise,
+                                                                .wpa3Enterprise, .dynamicWEP]
 
     /// Default names of phone hotspots ("Marco's iPhone", "AndroidAP...").
     nonisolated static func looksLikeHotspot(_ ssid: String) -> Bool {
@@ -323,10 +339,12 @@ final class WiFiController: NSObject, CWEventDelegate, CLLocationManagerDelegate
         guard !scanning, joining == nil, windingDown == 0, !SpeedTest.shared.running else { return }
         scanning = true; defer { scanning = false }
         let current = ssid
-        // A full scan takes several seconds; show what macOS already knows straight away.
-        if networks.isEmpty, let iface = CWWiFiClient.shared().interface() {
+        // A full scan takes several seconds; show what macOS already knows straight away, when the list is empty or
+        // older than macOS's own (it scans in the background).
+        if networks.isEmpty || lastScan.map({ Date().timeIntervalSince($0) > 20 }) ?? true, let iface = CWWiFiClient.shared().interface() {
             let known = Set(iface.configuration()?.networkProfiles.array.compactMap { ($0 as? CWNetworkProfile)?.ssid } ?? [])
-            networks = Self.convert(Array(iface.cachedScanResults() ?? []), known: known, hotspots: knownHotspots, current: current)
+            let cached = Self.convert(Array(iface.cachedScanResults() ?? []), known: known, hotspots: knownHotspots, current: current)
+            if !cached.isEmpty { networks = cached }
         }
         let hotspots = knownHotspots
         let result: [WiFiNetwork]? = await withCheckedContinuation { cont in
@@ -345,8 +363,7 @@ final class WiFiController: NSObject, CWEventDelegate, CLLocationManagerDelegate
         var best: [String: WiFiNetwork] = [:]
         for n in found {
             guard let s = n.ssid, !s.isEmpty else { continue }
-            let enterprise = [CWSecurity.enterprise, .wpaEnterprise, .wpaEnterpriseMixed, .wpa2Enterprise, .wpa3Enterprise,
-                              .dynamicWEP].contains { n.supportsSecurity($0) }
+            let enterprise = enterpriseSecurity.contains { n.supportsSecurity($0) }
                 && ![CWSecurity.personal, .wpaPersonal, .wpaPersonalMixed, .wpa2Personal, .wpa3Personal, .wpa3Transition]
                     .contains { n.supportsSecurity($0) }
             let item = WiFiNetwork(ssid: s, rssi: n.rssiValue, secured: !n.supportsSecurity(.none), known: known.contains(s),
