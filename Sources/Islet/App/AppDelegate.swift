@@ -44,6 +44,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var openCase: EarbudsReading?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // Hosting unit tests (`xcodebuild test`): start nothing, so this copy never touches the installed app's helpers,
+        // the notch, the menu bar or the system's banners.
+        if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil { return }
         // The AirPods card diagnostics 1.6's test builds wrote: nothing writes it any more.
         try? FileManager.default.removeItem(at: FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent("Library/Logs/Islet-airpods-card.log"))
