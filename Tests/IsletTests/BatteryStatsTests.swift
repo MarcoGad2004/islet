@@ -51,6 +51,15 @@ final class BatteryStatsTests: XCTestCase {
         XCTAssertEqual(h.samples.last?.percent, 70)
     }
 
+    /// An empty policy list on battery keeps the last limit seen; on the charger it means the limit is off.
+    func testChargeLimitRememberedOnBattery() {
+        let d = UserDefaults(suiteName: "islet-test-\(UUID().uuidString)")!
+        XCTAssertEqual(PowerMonitor.rememberedChargeLimit(85, onAC: true, defaults: d), 85)
+        XCTAssertEqual(PowerMonitor.rememberedChargeLimit(nil, onAC: false, defaults: d), 85)
+        XCTAssertNil(PowerMonitor.rememberedChargeLimit(nil, onAC: true, defaults: d))
+        XCTAssertNil(PowerMonitor.rememberedChargeLimit(nil, onAC: false, defaults: d))
+    }
+
     func testUnplugTime() {
         let h = BatteryHistory(file: nil)
         h.record(state(80, ac: true), at: t0)

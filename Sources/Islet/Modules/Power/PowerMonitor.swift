@@ -168,9 +168,21 @@ final class PowerMonitor {
     private static var chargeLimitCache: (at: Date, value: Int?)?
     private static func cachedChargeLimit() -> Int? {
         if let c = chargeLimitCache, Date().timeIntervalSince(c.at) < 20 { return c.value }
-        let v = readChargeLimit()
+        let v = rememberedChargeLimit(readChargeLimit(), onAC: batteryFlags()?.external ?? true)
         chargeLimitCache = (Date(), v)
         return v
+    }
+
+    nonisolated static let chargeLimitKey = "lastChargeLimit"
+
+    /// powerd's policy list can be empty while the Mac is on its battery (seen 2026-11-30 with an 85% limit set), and
+    /// the limit doesn't change without System Settings, so the last one seen is kept for then. On the charger the file
+    /// is taken as it is: no limit there means it was turned off.
+    static func rememberedChargeLimit(_ read: Int?, onAC: Bool, defaults: UserDefaults = .standard) -> Int? {
+        if let read { defaults.set(read, forKey: chargeLimitKey); return read }
+        if onAC { defaults.removeObject(forKey: chargeLimitKey); return nil }
+        let saved = defaults.integer(forKey: chargeLimitKey)
+        return saved > 0 && saved < 100 ? saved : nil
     }
 
     /// The battery's temperature moves over minutes: read it every so often.
