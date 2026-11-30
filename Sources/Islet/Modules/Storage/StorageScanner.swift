@@ -14,6 +14,10 @@ struct StorageScanner: Sendable {
     private var home: URL { StorageFiles.home }
     private var library: URL { StorageFiles.library }
 
+    /// Settings > Mac Stats > "Developer cleanup" (on by default): the Developer rows, when their tools are here.
+    static let developerCleanupKey = "storageDeveloperCleanup"
+    static var developerCleanupOn: Bool { UserDefaults.standard.object(forKey: developerCleanupKey) as? Bool ?? true }
+
     // MARK: Locations
 
     /// The caches the Developer rows own, so App caches doesn't count them twice.
@@ -62,8 +66,10 @@ struct StorageScanner: Sendable {
             (.xcodeBuildData, xcodeBuildData), (.deviceSupport, deviceSupport), (.packageCaches, packageCachesRow),
             (.simulators, simulators), (.androidEmulators, androidEmulators), (.archives, archives),
         ]
-        for (_, build) in builders {
+        let developer = Self.developerCleanupOn
+        for (kind, build) in builders {
             if cancelled() { break }
+            if kind.group == .developer, !developer { continue }
             if let row = build() { report.rows.append(row) }
         }
         let trash = home.appendingPathComponent(".Trash")
