@@ -290,7 +290,30 @@ extension Animation {
     static let levelGlide = Animation.spring(response: 0.32, dampingFraction: 0.82)
 }
 
-/// A percentage whose digits roll up or down to the new value.
+/// A number that counts through every value on its way to the new one (2.0: no rolling digits). Only the text
+/// changes as it counts: SwiftUI interpolates `value` and the label is redrawn when the shown figure changes,
+/// which costs far less than numericText's per-glyph roll.
+struct CountingText: View, Animatable {
+    enum Style: Sendable, Equatable { case integer(suffix: String), mbps }
+    var value: Double
+    var style: Style = .integer(suffix: "")
+
+    nonisolated var animatableData: Double {
+        get { value }
+        set { value = newValue }
+    }
+
+    var body: some View { Text(Self.text(value, style)) }
+
+    static func text(_ v: Double, _ style: Style) -> String {
+        switch style {
+        case .integer(let suffix): return "\(Int(v.rounded()))\(suffix)"
+        case .mbps: return SpeedTest.mbpsNumber(v)
+        }
+    }
+}
+
+/// A percentage that counts up or down to the new value.
 struct RollingNumber: View {
     var value: Double
     var off = false
@@ -299,9 +322,11 @@ struct RollingNumber: View {
 
     var body: some View {
         let n = Int((value * 100).rounded())
-        Text(off ? "Off" : "\(n)\(suffix)")
-            .font(.system(size: size, weight: .semibold)).monospacedDigit()
-            .contentTransition(.identity)
+        Group {
+            if off { Text("Off") } else { CountingText(value: Double(n), style: .integer(suffix: suffix)) }
+        }
+        .font(.system(size: size, weight: .semibold)).monospacedDigit()
+        .animation(.levelGlide, value: n)
     }
 }
 

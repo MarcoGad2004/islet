@@ -16,8 +16,9 @@ struct BatteryStatsView: View {
             HStack {
                 Text("Battery").font(.system(size: 15, weight: .bold))
                 Spacer()
-                Text("\(s.percent)%").font(.system(size: 15, weight: .bold)).monospacedDigit()
-                    .contentTransition(.identity)
+                CountingText(value: Double(s.percent), style: .integer(suffix: "%"))
+                    .font(.system(size: 15, weight: .bold)).monospacedDigit()
+                    .animation(.levelGlide, value: s.percent)
             }
             .foregroundStyle(IsletInk.primary)
             .padding(.bottom, 8)

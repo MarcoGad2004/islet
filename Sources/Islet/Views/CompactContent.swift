@@ -394,7 +394,7 @@ struct SpeedFiguresText: View {
         HStack(spacing: 0) {
             HStack(spacing: 0) {
                 Text("↓ ")
-                number(SpeedTest.mbpsNumber(download), download)
+                number(download, .mbps)
                 Text(" Mbps")
             }
             .transition(Self.arrive)
@@ -403,7 +403,7 @@ struct SpeedFiguresText: View {
                     Text("  ↑ ")
                     if upload > 0 {
                         HStack(spacing: 0) {
-                            number(SpeedTest.mbpsNumber(upload), upload)
+                            number(upload, .mbps)
                             Text(" Mbps")
                         }
                         .transition(Self.arrive)
@@ -416,7 +416,7 @@ struct SpeedFiguresText: View {
             if let ping {
                 HStack(spacing: 0) {
                     Text("  ")
-                    number("\(Int(ping.rounded()))", ping.rounded())
+                    number(ping.rounded(), .integer(suffix: ""))
                     Text(" ms")
                 }
                 .transition(Self.arrive)
@@ -434,8 +434,9 @@ struct SpeedFiguresText: View {
         insertion: .opacity.combined(with: .offset(x: 10)).combined(with: .scale(scale: 0.9, anchor: .leading)),
         removal: .opacity)
 
-    private func number(_ text: String, _ value: Double) -> some View {
-        Text(text) // numbers swap without rolling (2.0: saves rendering work)
+    /// Counts through each figure to the new reading (no rolling digits).
+    private func number(_ value: Double, _ style: CountingText.Style) -> some View {
+        CountingText(value: value, style: style).animation(IsletSpring.smooth.animation, value: value)
     }
 }
 
