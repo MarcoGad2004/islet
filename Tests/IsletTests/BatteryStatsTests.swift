@@ -35,6 +35,22 @@ final class BatteryStatsTests: XCTestCase {
         XCTAssertEqual(h.samples.map(\.percent), [50, 51, 51])
     }
 
+    /// 2.0: ten days are kept (for the usage chart), and the display's sleep and wake each make a sample.
+    func testKeepsTenDaysAndScreenState() {
+        let h = BatteryHistory(file: nil)
+        h.record(state(90, ac: false), at: t0)
+        h.record(state(85, ac: false), at: t0.addingTimeInterval(3600))
+        h.record(state(80, ac: false), at: t0.addingTimeInterval(9 * 24 * 3600))
+        XCTAssertEqual(h.samples.map(\.percent), [90, 85, 80])
+        h.record(state(70, ac: false), at: t0.addingTimeInterval(11 * 24 * 3600))
+        // The first two are past ten days; the last of them stays to carry the line to the window's edge.
+        XCTAssertEqual(h.samples.map(\.percent), [85, 80, 70])
+        XCTAssertEqual(h.samples.last?.screenOn, true)
+        h.screenChanged(false)
+        XCTAssertEqual(h.samples.last?.screenOn, false)
+        XCTAssertEqual(h.samples.last?.percent, 70)
+    }
+
     func testUnplugTime() {
         let h = BatteryHistory(file: nil)
         h.record(state(80, ac: true), at: t0)

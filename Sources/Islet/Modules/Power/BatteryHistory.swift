@@ -1,6 +1,7 @@
+import AppKit
 import Foundation
 
-/// The charge over the last day, for the battery stats' chart, and when the charger last came out. Islet records a
+/// The charge over the last ten days (one day before 2.0), for the battery stats' chart and 2.0's usage chart, and when the charger last came out. Islet records a
 /// sample whenever the charge or the charger changes and every few minutes in between, kept in Application Support.
 /// The time Islet wasn't running is filled in from powerd's log (`pmset -g log`), which notes the charge at every
 /// sleep, wake and power change.
@@ -10,6 +11,9 @@ final class BatteryHistory {
         var time: Date
         var percent: Int
         var onAC: Bool
+        /// Whether the display was on (2.0, for Screen On time in the usage chart); nil in samples from before 2.0
+        /// and from powerd's log.
+        var screenOn: Bool? = nil
     }
 
     /// Oldest first, the last `keep` only.
@@ -17,16 +21,27 @@ final class BatteryHistory {
     /// When the Mac last went onto its battery; nil while it's on the charger, or when that isn't known.
     private(set) var unpluggedAt: Date?
 
-    nonisolated static let keep: TimeInterval = 24 * 3600
+    /// Ten days, like System Settings' battery chart (2.0; it was a day).
+    nonisolated static let keep: TimeInterval = 10 * 24 * 3600
     /// A sample at least this often while nothing changes, so the chart's line runs to now.
     nonisolated static let interval: TimeInterval = 5 * 60
 
     @ObservationIgnored private var lastSaved = Date.distantPast
     @ObservationIgnored private var backfilled = false
     @ObservationIgnored private let file: URL?
+    /// The display's state, kept from the screens' sleep and wake notices.
+    @ObservationIgnored private var screenOn = true
+    @ObservationIgnored private var lastState: PowerMonitor.State?
+    @ObservationIgnored private var observers: [NSObjectProtocol] = []
 
     init(file: URL? = BatteryHistory.defaultFile) {
         self.file = file
+        let center = NSWorkspace.shared.notificationCenter
+        for (name, on) in [(NSWorkspace.screensDidSleepNotification, false), (NSWorkspace.screensDidWakeNotification, true)] {
+            observers.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.screenChanged(on) }
+            })
+        }
         guard let file, let data = try? Data(contentsOf: file),
               let saved = try? JSONDecoder().decode(Saved.self, from: data) else { return }
         samples = saved.samples
@@ -43,17 +58,27 @@ final class BatteryHistory {
             .appendingPathComponent("Islet", isDirectory: true).appendingPathComponent("BatteryHistory.json")
     }
 
-    /// The battery's state now. A new sample when the charge or the charger changed, or `interval` has passed.
+    /// The display went to sleep or woke: a sample then, so Screen On time starts and stops on the minute.
+    func screenChanged(_ on: Bool) {
+        guard on != screenOn else { return }
+        screenOn = on
+        if let lastState { record(lastState) }
+    }
+
+    /// The battery's state now. A new sample when the charge, the charger or the display changed, or `interval` has
+    /// passed.
     func record(_ state: PowerMonitor.State, at now: Date = Date()) {
         guard state.hasBattery else { return }
-        let sample = Sample(time: now, percent: state.percent, onAC: state.onAC)
+        lastState = state
+        let sample = Sample(time: now, percent: state.percent, onAC: state.onAC, screenOn: screenOn)
         let last = samples.last
         if state.onAC { unpluggedAt = nil } else if last?.onAC == true { unpluggedAt = now }
-        guard last == nil || last!.percent != sample.percent || last!.onAC != sample.onAC
+        guard last == nil || last!.percent != sample.percent || last!.onAC != sample.onAC || last!.screenOn != sample.screenOn
                 || now.timeIntervalSince(last!.time) >= Self.interval else { return }
         samples.append(sample)
         trim(now)
-        // A few hundred samples a day: written each time, so little is lost to a quit or a crash.
+        // A few hundred samples a day (about 200 KB for ten days): written each time, so little is lost to a quit or
+        // a crash.
         save(force: true)
     }
 
@@ -129,7 +154,7 @@ final class BatteryHistory {
             guard (try? p.run()) != nil else { return [] }
             let data = out.fileHandleForReading.readDataToEndOfFile()
             p.waitUntilExit()
-            return parseLog(String(decoding: data, as: UTF8.self), since: Date().addingTimeInterval(-7 * 24 * 3600))
+            return parseLog(String(decoding: data, as: UTF8.self), since: Date().addingTimeInterval(-BatteryHistory.keep))
         }.value
     }
 
