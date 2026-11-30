@@ -139,8 +139,8 @@ struct ChargeEvent: Equatable {
 }
 
 /// What the plug-in event's second step says (2.0, mockup approved 2026-11-30): one line, figures that hold still.
-/// Left: the charger ("96 W charger", "· Limit 80%" with a limit), "Optimized Charging" while it holds, or a yellow
-/// "Slow charger · 30 W". Right: the time to full or to the limit, or Optimized Charging's "Full by 7:15".
+/// Left: the charger ("60 W charger"), "Optimized Charging" while it holds, or a yellow "Slow charger · 30 W". Right:
+/// "Reaches 85% in 47 min" (the limit, else 100%), or Optimized Charging's "Full by 7:15".
 struct ChargerSummary: Equatable {
     /// The charger's rating, in watts.
     var watts: Int
@@ -159,16 +159,23 @@ struct ChargerSummary: Equatable {
     var leftText: String {
         if optimizedFullBy != nil { return "Optimized Charging" }
         if slow { return "Slow charger · \(watts) W" }
-        if let limit { return "\(watts) W charger · Limit \(limit)%" }
         return "\(watts) W charger"
     }
 
+    /// "Reaches 85% in 47 min", "Reaches 100% in 1 hr 25 min" (owner's wording, 2026-11-30); before there's a time,
+    /// "Charging to 85%".
     var rightText: String {
         if let by = optimizedFullBy { return "Full by \(by.formatted(date: .omitted, time: .shortened))" }
-        guard let minutes else { return "Charging" }
-        let time = "\(minutes / 60):\(String(format: "%02d", minutes % 60))"
-        if let limit { return "\(time) to \(limit)%" }
-        return "\(time) to full"
+        let target = limit ?? 100
+        guard let minutes else { return "Charging to \(target)%" }
+        return "Reaches \(target)% in \(Self.duration(minutes))"
+    }
+
+    /// Minutes under an hour, else hours and minutes: "47 min", "1 hr", "1 hr 25 min".
+    static func duration(_ minutes: Int) -> String {
+        let m = max(1, minutes)
+        if m < 60 { return "\(m) min" }
+        return m % 60 == 0 ? "\(m / 60) hr" : "\(m / 60) hr \(m % 60) min"
     }
 }
 

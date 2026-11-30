@@ -91,6 +91,21 @@ final class BatteryStatsTests: XCTestCase {
         XCTAssertEqual(list[1].watts, 2, accuracy: 0.001)
     }
 
+    /// The plug-in event's line (owner's wording, 2026-11-30).
+    func testChargerLine() {
+        var c = ChargerSummary(watts: 60, limit: 85, minutes: 47)
+        XCTAssertEqual(c.leftText, "60 W charger")
+        XCTAssertEqual(c.rightText, "Reaches 85% in 47 min")
+        c.limit = nil; c.minutes = 85
+        XCTAssertEqual(c.rightText, "Reaches 100% in 1 hr 25 min")
+        c.minutes = 120
+        XCTAssertEqual(c.rightText, "Reaches 100% in 2 hr")
+        c.minutes = nil; c.limit = 85
+        XCTAssertEqual(c.rightText, "Charging to 85%")
+        c.slow = true
+        XCTAssertEqual(c.leftText, "Slow charger · 60 W")
+    }
+
     func testUnplugTime() {
         let h = BatteryHistory(file: nil)
         h.record(state(80, ac: true), at: t0)
