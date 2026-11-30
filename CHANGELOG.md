@@ -3,7 +3,7 @@
 Newest first. `peninsula release` publishes the section for that version as the GitHub release notes and dates its
 heading, so add the section (as `## <version> (unreleased)`) before releasing. Ideas and bugs found while testing go into the next version.
 
-## 1.7.6 (unreleased)
+## 1.7.6 (2026-11-30)
 
 See what's new before you update, bigger controls for videos and podcasts, your Mac's exact specs, connections you can cancel, and an AirPods card only for the AirPods you add.
 
