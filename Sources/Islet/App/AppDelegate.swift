@@ -137,7 +137,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         case "charge": notch.store.showCharge(ChargeEvent(kind: .connected, percent: 69, minutesToFull: 72))
         case "full": notch.store.showCharge(ChargeEvent(kind: .full, percent: 100))
-        case "low": notch.store.showCharge(ChargeEvent(kind: .low, percent: 20))
+        case "low": notch.store.showCharge(ChargeEvent(kind: .low, percent: 20, offersLowPower: true))
         case "volume": notch.store.showLevel(LevelState(kind: .volume, value: 0.5))
         case "spike": runSpike()
         case "messagesspike": let s = MessagesSpike(); messagesSpike = s; Task { await s.run() }
@@ -657,7 +657,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case 11: previewLockSequence()
         case 7: store.playUnlock()
         case 8: store.showCharge(ChargeEvent(kind: .connected, percent: 69, minutesToFull: 72))
-        case 9: store.showCharge(ChargeEvent(kind: .low, percent: 20))
+        case 9: store.showCharge(ChargeEvent(kind: .low, percent: 20, offersLowPower: true))
         case 10: store.showLevel(LevelState(kind: .volume, value: 0.5))
         default: store.setBase(nil)
         }

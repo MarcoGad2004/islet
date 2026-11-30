@@ -110,11 +110,14 @@ struct ChargeEvent: Equatable {
     var kind: Kind
     var percent: Int
     var minutesToFull: Int?
+    /// The 20% alert on battery with Low Power Mode off: it carries a Turn On Low Power button (2.0), like the
+    /// iPhone's, and stays a little longer so it can be reached.
+    var offersLowPower = false
 
     var seconds: Double {
         switch kind {
         case .connected, .full: 3
-        case .low: 4
+        case .low: offersLowPower ? 6 : 4
         }
     }
 }

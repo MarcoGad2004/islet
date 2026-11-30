@@ -247,6 +247,7 @@ final class IslandStore {
             if case .progress = c { return wingsFit ? .levelWings : .chin } // the step goes in the body
             if case .event(let e) = c, e.kind == .hotspot { return wingsFit ? .levelWings : .chin } // the name goes in the body
             if case .event = c { return eventWingsFit ? .eventWings : .chin } // names need the wide bar or the chin
+            if case .charge(let ch) = c, ch.offersLowPower { return wingsFit ? .levelWings : .chin } // the button goes in the body
             if case .earbuds = c { return .earbuds }
             if case .shazam = c { return .shazam } // sized in targetMetrics: the bar, the chin, or the song's card
             // Hovered: the card. Otherwise the wide bar with the text in its body, or the chin.
@@ -527,6 +528,10 @@ final class IslandStore {
         if let n = notification, !expanded {
             // A Messages one opens as its conversation; if it can't be found, in Messages as usual.
             openConversation(n) { [weak self] in self?.removeNotification(n, .shown) }
+            return
+        }
+        if case .charge(let ch)? = content, ch.offersLowPower, !expanded {
+            turnOnLowPower()
             return
         }
         if progress?.state == .done, let action = progressAction {
@@ -1286,6 +1291,30 @@ final class IslandStore {
             self?.refresh()
         }
         refresh()
+    }
+
+    /// The 20% alert's Turn On Low Power: Low Power for the battery, through the Energy Mode switch's own route (the
+    /// first time asks for the admin password once). On a Mac without energy modes, Battery settings opens instead.
+    private func turnOnLowPower() {
+        chargeTask?.cancel()
+        charge = nil
+        refresh()
+        let modes = PowerModeController.shared
+        guard modes.mode != nil else {
+            NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.Battery-Settings.extension")!)
+            return
+        }
+        modes.set(.low, onAC: false)
+        Task { [weak self] in
+            // Wait for the switch to finish (the password prompt can take a while), then say how it went.
+            while modes.busy { try? await Task.sleep(for: .milliseconds(200)) }
+            guard let self else { return }
+            let ok = modes.mode == .low
+            showProgress(ConnectionProgress(name: "Low Power", hotspot: false,
+                                            state: ok ? .done : .failed(modes.error ?? "Couldn't turn on Low Power"),
+                                            icon: "battery.25percent", tint: .isletYellow,
+                                            doneText: "Low Power Mode on"))
+        }
     }
 
     /// The charger event that's showing, with news that came after it (the time to full); its timer carries on.

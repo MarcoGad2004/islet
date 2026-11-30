@@ -16,5 +16,7 @@ extension Color {
     static let isletCyan = Color(hex: 0x64D2FF)
     static let isletRed = Color(hex: 0xFF453A)
     static let isletRedText = Color(hex: 0xFF6961)
+    /// Low Power Mode (as macOS's battery shows it) and, in 2.0, a slow charger.
+    static let isletYellow = Color(hex: 0xFFD60A)
     static let isletRing = Color(hex: 0x2C2C2E)
 }

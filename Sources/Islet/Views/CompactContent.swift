@@ -78,6 +78,16 @@ struct CompactContentView: View {
                                    height: NotificationText.barBody(n, notchWidth: nw), alignment: .leading).offset(y: -1)
                             .id(n.id).transition(.opacity.animation(.easeOut(duration: 0.2)))
                     }
+                    if levelBody, case .charge(let c) = content, c.offersLowPower {
+                        // The 20% alert: Turn On Low Power under the wings (the whole island is the button).
+                        HStack(spacing: 8) {
+                            Text("Low battery").font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.isletRedText)
+                            Spacer(minLength: 4)
+                            lowPowerPill
+                        }
+                        .frame(width: nw + IslandLayout.wingsExtra - 2 * IslandLayout.levelSideInset,
+                               height: IslandLayout.levelBodyHeight).offset(y: -1)
+                    }
                     if levelBody, case .event(let e) = content {
                         // Personal Hotspot: the phone's name under the wings.
                         Text(e.title).font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.isletText)
@@ -206,8 +216,12 @@ struct CompactContentView: View {
         case .charge(let c):
             HStack(spacing: 10) {
                 chargeIcon(c)
-                Text(chargeLabel(c)).font(.system(size: 13, weight: .semibold)).foregroundStyle(c.kind == .low ? Color.isletRedText : Color.isletText)
+                // With the button there's no room for the words too; the red battery and number say it.
+                if !c.offersLowPower {
+                    Text(chargeLabel(c)).font(.system(size: 13, weight: .semibold)).foregroundStyle(c.kind == .low ? Color.isletRedText : Color.isletText)
+                }
                 Spacer(minLength: 4)
+                if c.offersLowPower { lowPowerPill }
                 ChargeNumber(event: c)
             }
         case .level(let l):
@@ -346,6 +360,13 @@ struct CompactContentView: View {
 
     /// The battery filling with the bolt springing in on top (or draining, for low battery); see ChargeAnimation.
     private func chargeIcon(_ c: ChargeEvent) -> some View { ChargeBattery(event: c) }
+
+    /// The 20% alert's button, in Low Power's yellow.
+    private var lowPowerPill: some View {
+        Text("Turn On Low Power").font(.system(size: 11, weight: .semibold)).foregroundStyle(Color.isletYellow)
+            .padding(.horizontal, 9).frame(height: 22).background(Capsule().fill(Color.isletYellow.opacity(0.18)))
+            .fixedSize()
+    }
 
     private func chargeLabel(_ c: ChargeEvent) -> String {
         switch c.kind {

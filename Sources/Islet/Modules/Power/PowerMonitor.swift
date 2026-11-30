@@ -324,7 +324,11 @@ final class PowerMonitor {
         } else if !new.onAC && !new.charging {
             // Low battery only when not charging: once at 20% and once at 10%.
             for threshold in [20, 10] where old.percent > threshold && new.percent <= threshold {
-                onEvent?(ChargeEvent(kind: .low, percent: new.percent))
+                // At 20%, offer Low Power Mode when it's off (2.0); there's no point offering what's already on.
+                let offer = threshold == 20 && !ProcessInfo.processInfo.isLowPowerModeEnabled
+                // Read the Energy Mode now, so a click on the button knows this Mac has one.
+                if offer { PowerModeController.shared.refresh() }
+                onEvent?(ChargeEvent(kind: .low, percent: new.percent, offersLowPower: offer))
                 break
             }
         }
