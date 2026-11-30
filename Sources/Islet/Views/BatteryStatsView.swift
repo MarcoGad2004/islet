@@ -29,8 +29,6 @@ struct BatteryStatsView: View {
                 EnergyModeRow(controller: .shared, onAC: s.onAC, stacked: true).padding(.top, 12)
             }
             divider
-            EnergyAppsSection(apps: power.energyApps.significant)
-            divider
             VStack(spacing: 7) {
                 row("Power Source", s.onAC ? (d.adapterName.map { "Power Adapter · \($0)" } ?? "Power Adapter") : "Battery Power")
                 row("Cycle Count", d.cycles.map { "\($0)" } ?? "–")
@@ -39,6 +37,8 @@ struct BatteryStatsView: View {
                 // The Energy Mode switch above shows it when this Mac has energy modes.
                 if d.lowPower && PowerModeController.shared.mode == nil { row("Low Power Mode", "On") }
             }
+            divider
+            EnergyAppsSection(apps: power.energyApps.significant)
             divider
             UsageSection(history: power.history, state: s)
             divider
