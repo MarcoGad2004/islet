@@ -24,8 +24,9 @@ enum MenuBarBattery {
     static let percentKey = "batteryIconPercent"
     static var showsPercent: Bool { UserDefaults.standard.object(forKey: percentKey) as? Bool ?? true }
 
-    /// macOS colours its battery icon red at this charge and below while on battery.
-    static let lowPercent = 10
+    /// Red at this charge and below while on battery: 20%, like every other battery in the app and the low-battery
+    /// alert (owner, 2026-11-30; macOS's own icon waits until 10%).
+    static let lowPercent = 20
 
     /// The icon after macOS's own (the 2027 design): a pale solid body with the charge filling it from the left, a bolt
     /// while charging, a plug when plugged in and not charging. The fill is green while the battery is actually charging
