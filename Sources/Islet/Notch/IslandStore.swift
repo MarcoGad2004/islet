@@ -193,6 +193,7 @@ final class IslandStore {
             return (levels?.keyboardAvailable == true ? IslandLayout.expandedDisplayBodyHeight : IslandLayout.expandedBodyHeight) + xdr
         case .battery?: return IslandLayout.expandedBatteryBodyHeight
         case .update?: return updater.map { UpdatePage.bodyHeight($0.releaseNotes) } ?? IslandLayout.expandedBodyHeight
+        case nil: return IslandLayout.controlsBodyHeight
         default: return IslandLayout.expandedBodyHeight
         }
     }
