@@ -144,7 +144,7 @@ final class BatteryStatsTests: XCTestCase {
         limited.currentMAh = 3000; limited.fullMAh = 6000; limited.voltage = 12; limited.batteryWatts = 36
         let toLimit = BatteryStatsView.chargeRows(state(50, ac: true, charging: true), limited, unplugged: nil)
         XCTAssertEqual(toLimit.map(\.0), ["Time to 85%", "Charge Limit"])
-        XCTAssertEqual(toLimit[0].1, BatteryStatsView.duration(42)) // 36 Wh to 61.2 Wh at 36 W
+        XCTAssertEqual(toLimit[0].1, BatteryStatsView.duration(48)) // 36 to 57.6 Wh (80%) at 36 W, then to 61.2 Wh at half that
     }
 
     func testIconIsTemplateUnlessColoured() {

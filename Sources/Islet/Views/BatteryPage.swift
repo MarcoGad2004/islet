@@ -106,8 +106,18 @@ struct BatteryPage: View {
         guard let now = d.storedWh, let full = d.fullWh, let w = d.batteryWatts, w > 0.5 else { return nil }
         let goal = full * Double(target) / 100
         guard goal > now else { return nil }
-        return Int(((goal - now) / w * 60).rounded())
+        // Charging slows near the top (the charger holds the voltage and the current tapers): above `taperFrom` the
+        // energy is counted at half the power. Without it the estimate came out about 40% under macOS's at 100%
+        // (2026-11-30). The power now is taken as the power below the taper, unless it's already in it.
+        let knee = full * taperFrom
+        let base = now >= knee ? w * 2 : w
+        let before = max(0, min(goal, knee) - now), after = goal - max(now, knee)
+        let hours = before / base + max(0, after) / (base / 2)
+        return Int((hours * 60).rounded())
     }
+
+    /// Where charging starts to slow, as a share of full.
+    static let taperFrom = 0.8
 
     private static func tint(_ s: PowerMonitor.State) -> Color {
         if s.charging || s.charged { return .isletGreen }
