@@ -382,7 +382,7 @@ final class PowerMonitor {
         // the battery): then it's a full charge.
         let limit = d.chargeLimit.flatMap { s.charging && s.percent >= $0 ? nil : $0 }
         // macOS's time to full when it has one (it's to 100%, so not with a limit), else Islet's own estimate.
-        let minutes: Int? = if let limit { BatteryPage.minutesToFull(d, target: limit, macOS: s.minutesToFull) } else { s.minutesToFull ?? BatteryPage.minutesToFull(d, target: 100) }
+        let minutes: Int? = if let limit { BatteryPage.minutesToFull(d, target: limit) } else { s.minutesToFull ?? BatteryPage.minutesToFull(d, target: 100) }
         // Slow: a phone-sized charger, or the battery still draining with the charger in (it can't keep up).
         let draining = (d.batteryWatts ?? 0) < -1 && s.percent < (limit ?? 100) - 1
         return ChargerSummary(watts: watts, limit: limit, minutes: minutes, slow: watts < ChargerSummary.slowWatts || draining)

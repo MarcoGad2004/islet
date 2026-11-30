@@ -110,16 +110,16 @@ final class BatteryStatsTests: XCTestCase {
         XCTAssertEqual(c.leftText, "Slow charger · 60 W")
     }
 
-    /// Right after plug-in the current is still ramping: the charger's spare power sets a floor; macOS's own time to
-    /// full, once it has one, sets the pace.
+    /// Right after plug-in the current is still ramping: the charger's spare power sets a floor.
     func testMinutesToLimit() {
         var d = PowerMonitor.Details()
         d.currentMAh = 1200; d.fullMAh = 6000; d.voltage = 12 // 14.4 of 72 Wh
         d.batteryWatts = 10; d.adapterWatts = 60; d.systemWatts = 10
         // 43.2 Wh to the 80% knee + 3.6 Wh at half power = 50.4 Wh-equivalent at 44 W (60 x 0.9 - 10).
         XCTAssertEqual(BatteryPage.minutesToFull(d, target: 85), 69)
-        // macOS says 60 min to 100%: 72 Wh-equivalent an hour, so 85% is 42 min away.
-        XCTAssertEqual(BatteryPage.minutesToFull(d, target: 85, macOS: 60), 42)
+        // Steady at 47 W into the battery: that's used.
+        d.batteryWatts = 47
+        XCTAssertEqual(BatteryPage.minutesToFull(d, target: 85), 64)
     }
 
     func testUnplugTime() {
