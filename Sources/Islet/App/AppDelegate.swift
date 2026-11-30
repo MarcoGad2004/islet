@@ -3,6 +3,12 @@ import SwiftUI
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    /// The connected network's signal in words, for the Wi-Fi event's hover line.
+    static func signalWords(_ rssi: Int?) -> String? {
+        guard let rssi else { return nil }
+        return rssi > -60 ? "Strong signal" : rssi > -72 ? "Good signal" : "Weak signal"
+    }
+
     private let notch = NotchController()
     private lazy var faceUnlock = FaceUnlockCoordinator(island: notch.store)
     private let power = PowerMonitor()
@@ -374,7 +380,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         focus.start()
         wifi.onConnected = { [weak store] ssid, hotspot in
             store?.showEvent(hotspot ? IslandEvent(kind: .hotspot, icon: "personalhotspot", title: ssid, detail: "Hotspot")
-                                     : IslandEvent(kind: .wifi, icon: "wifi", title: ssid, detail: "Connected"))
+                                     : IslandEvent(kind: .wifi, icon: "wifi", title: ssid, detail: "Connected",
+                                                   more: Self.signalWords(store?.wifi?.current?.rssi)))
         }
         wifi.onProgress = { [weak store] p in
             if let p { store?.showProgress(p) }

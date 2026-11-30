@@ -192,6 +192,8 @@ struct IslandEvent: Equatable {
     var detail: String
     /// A Focus's own colour; the kind's colour when nil.
     var tint: Color? = nil
+    /// Hover for more (2.0): a line under the wings while the pointer is on it ("Strong signal").
+    var more: String? = nil
     var seconds: Double { 3 }
 }
 

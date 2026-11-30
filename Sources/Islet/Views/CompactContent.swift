@@ -89,9 +89,12 @@ struct CompactContentView: View {
                                height: IslandLayout.levelBodyHeight).offset(y: -1)
                     }
                     if levelBody, case .event(let e) = content {
-                        // Personal Hotspot: the phone's name under the wings.
-                        Text(e.title).font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.isletText)
+                        // Personal Hotspot: the phone's name under the wings. Hovered with more: the name and the line.
+                        (Text(e.title).foregroundStyle(Color.isletText)
+                            + Text(e.kind != .hotspot && e.more != nil ? "  \(e.more!)" : "").foregroundStyle(IsletColor.secondary))
+                            .font(.system(size: 13, weight: .semibold))
                             .lineLimit(1).minimumScaleFactor(0.8)
+                            .transition(.materialize(delay: IsletMotion.contentDelayBody))
                             .frame(width: nw + IslandLayout.wingsExtra - 2 * IslandLayout.levelSideInset,
                                    height: IslandLayout.levelBodyHeight).offset(y: -1)
                     }
@@ -182,6 +185,11 @@ struct CompactContentView: View {
             }
         case .progress(let p):
             progressMark(p).frame(maxWidth: .infinity, alignment: .trailing).padding(.trailing, IslandLayout.levelSideInset)
+        case .event(let e) where levelBody && e.kind != .hotspot:
+            // Hovered for more: the word in the wing, the name and line in the body.
+            Image(systemName: "checkmark.circle.fill").font(.system(size: 14, weight: .semibold)).foregroundStyle(IsletColor.green)
+                .frame(maxWidth: .infinity, alignment: .trailing).padding(.trailing, IslandLayout.levelSideInset)
+                .transition(.materialize())
         case .event(let e) where levelBody:
             // The wing is too narrow for a word: the phone's cellular link, with the name in the body below.
             PopIcon(name: "cellularbars", color: eventTint(e))

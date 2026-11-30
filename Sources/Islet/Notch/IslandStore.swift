@@ -252,6 +252,8 @@ final class IslandStore {
             if case .unlock = c { return wingsFit ? .lockWings : .chin }
             if case .progress = c { return wingsFit ? .levelWings : .chin } // the step goes in the body
             if case .event(let e) = c, e.kind == .hotspot { return wingsFit ? .levelWings : .chin } // the name goes in the body
+            // Hovered with more to say (2.0 "hover for more"): the wide bar with the name and the line in its body.
+            if case .event(let e) = c, pointerInside, e.more != nil, wingsFit { return .levelWings }
             if case .event = c { return eventWingsFit ? .eventWings : .chin } // names need the wide bar or the chin
             if case .charge(let ch) = c, ch.offersLowPower { return wingsFit ? .levelWings : .chin } // the button goes in the body
             if case .earbuds = c { return .earbuds }
@@ -504,6 +506,17 @@ final class IslandStore {
         if let s = shazam, !s.listening, !expanded {
             // Hovering the result keeps it; leaving gives it a little longer.
             if inside { shazamTask?.cancel() } else { armShazam(3) }
+        }
+        if let e = event, !expanded {
+            // Hovering keeps an event (and shows its more); leaving gives it two more seconds.
+            if inside { eventTask?.cancel() } else {
+                eventTask = Task { [weak self] in
+                    try? await Task.sleep(for: .seconds(2))
+                    guard !Task.isCancelled, self?.event == e else { return }
+                    self?.event = nil
+                    self?.refresh()
+                }
+            }
         }
         if !notifications.isEmpty, !expanded {
             // Hovering pauses them; leaving gives them a little longer.
