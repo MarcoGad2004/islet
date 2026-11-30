@@ -367,7 +367,9 @@ final class PowerMonitor {
     /// The plug-in event's second step, from the charger's details; nil when the charger's rating is unknown.
     static func chargerSummary(_ s: State, _ d: Details) -> ChargerSummary? {
         guard let watts = d.adapterWatts, watts > 0 else { return nil }
-        let limit = d.chargeLimit
+        // Charging at or past the limit means macOS is taking it to 100% this time (it does now and then to calibrate
+        // the battery): then it's a full charge.
+        let limit = d.chargeLimit.flatMap { s.charging && s.percent >= $0 ? nil : $0 }
         // macOS's time to full when it has one (it's to 100%, so not with a limit), else Islet's own estimate.
         let minutes: Int? = if let limit { BatteryPage.minutesToFull(d, target: limit) } else { s.minutesToFull ?? BatteryPage.minutesToFull(d, target: 100) }
         // Slow: a phone-sized charger, or the battery still draining with the charger in (it can't keep up).

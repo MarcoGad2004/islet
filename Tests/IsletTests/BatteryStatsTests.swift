@@ -97,9 +97,11 @@ final class BatteryStatsTests: XCTestCase {
         XCTAssertEqual(c.leftText, "60 W charger")
         XCTAssertEqual(c.rightText, "Reaches 85% in 47 min")
         c.limit = nil; c.minutes = 85
-        XCTAssertEqual(c.rightText, "Reaches 100% in 1 hr 25 min")
+        XCTAssertEqual(c.rightText, "Fully charges in 1 hr 25 min")
         c.minutes = 120
-        XCTAssertEqual(c.rightText, "Reaches 100% in 2 hr")
+        XCTAssertEqual(c.rightText, "Fully charges in 2 hr")
+        c.minutes = nil
+        XCTAssertEqual(c.rightText, "Charging to full")
         c.minutes = nil; c.limit = 85
         XCTAssertEqual(c.rightText, "Charging to 85%")
         c.slow = true

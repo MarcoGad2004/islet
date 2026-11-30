@@ -140,11 +140,12 @@ struct ChargeEvent: Equatable {
 
 /// What the plug-in event's second step says (2.0, mockup approved 2026-11-30): one line, figures that hold still.
 /// Left: the charger ("60 W charger"), "Optimized Charging" while it holds, or a yellow "Slow charger · 30 W". Right:
-/// "Reaches 85% in 47 min" (the limit, else 100%), or Optimized Charging's "Full by 7:15".
+/// "Reaches 85% in 47 min" to a limit, "Fully charges in 1 hr 10 min" to 100%, or Optimized Charging's "Full by 7:15".
 struct ChargerSummary: Equatable {
     /// The charger's rating, in watts.
     var watts: Int
-    /// The charge limit set in System Settings, when there is one.
+    /// The charge limit set in System Settings, when there is one and macOS is keeping to it (nil while it charges
+    /// past it to 100%, as it does now and then to calibrate the battery).
     var limit: Int?
     /// Minutes to full, or to the limit when there is one.
     var minutes: Int?
@@ -162,13 +163,15 @@ struct ChargerSummary: Equatable {
         return "\(watts) W charger"
     }
 
-    /// "Reaches 85% in 47 min", "Reaches 100% in 1 hr 25 min" (owner's wording, 2026-11-30); before there's a time,
-    /// "Charging to 85%".
+    /// "Reaches 85% in 47 min" to a limit, "Fully charges in 1 hr 25 min" to 100% (owner's wording, 2026-11-30);
+    /// before there's a time, "Charging to 85%" or "Charging to full".
     var rightText: String {
         if let by = optimizedFullBy { return "Full by \(by.formatted(date: .omitted, time: .shortened))" }
-        let target = limit ?? 100
-        guard let minutes else { return "Charging to \(target)%" }
-        return "Reaches \(target)% in \(Self.duration(minutes))"
+        guard let limit, limit < 100 else {
+            return minutes.map { "Fully charges in \(Self.duration($0))" } ?? "Charging to full"
+        }
+        guard let minutes else { return "Charging to \(limit)%" }
+        return "Reaches \(limit)% in \(Self.duration(minutes))"
     }
 
     /// Minutes under an hour, else hours and minutes: "47 min", "1 hr", "1 hr 25 min".
