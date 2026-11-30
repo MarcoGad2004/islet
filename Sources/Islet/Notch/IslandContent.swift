@@ -127,12 +127,48 @@ struct ChargeEvent: Equatable {
     /// The 20% alert on battery with Low Power Mode off: it carries a Turn On Low Power button (2.0), like the
     /// iPhone's, and stays a little longer so it can be reached.
     var offersLowPower = false
+    /// 2.0's second step: the charger's figures, once macOS has them. The island then bubbles down to show them.
+    var charger: ChargerSummary?
 
     var seconds: Double {
         switch kind {
         case .connected, .full: 3
         case .low: offersLowPower ? 6 : 4
         }
+    }
+}
+
+/// What the plug-in event's second step says (2.0, mockup approved 2026-11-30): one line, figures that hold still.
+/// Left: the charger ("96 W charger", "· Limit 80%" with a limit), "Optimized Charging" while it holds, or a yellow
+/// "Slow charger · 30 W". Right: the time to full or to the limit, or Optimized Charging's "Full by 7:15".
+struct ChargerSummary: Equatable {
+    /// The charger's rating, in watts.
+    var watts: Int
+    /// The charge limit set in System Settings, when there is one.
+    var limit: Int?
+    /// Minutes to full, or to the limit when there is one.
+    var minutes: Int?
+    /// It can't keep up with the Mac (the battery drains on it), or is a small phone-style charger.
+    var slow = false
+    /// Optimized Charging is holding the charge and expects to finish by then.
+    var optimizedFullBy: Date?
+
+    /// Under this a charger is called slow outright: a phone or tablet charger, not a Mac's.
+    static let slowWatts = 30
+
+    var leftText: String {
+        if optimizedFullBy != nil { return "Optimized Charging" }
+        if slow { return "Slow charger · \(watts) W" }
+        if let limit { return "\(watts) W charger · Limit \(limit)%" }
+        return "\(watts) W charger"
+    }
+
+    var rightText: String {
+        if let by = optimizedFullBy { return "Full by \(by.formatted(date: .omitted, time: .shortened))" }
+        guard let minutes else { return "Charging" }
+        let time = "\(minutes / 60):\(String(format: "%02d", minutes % 60))"
+        if let limit { return "\(time) to \(limit)%" }
+        return "\(time) to full"
     }
 }
 

@@ -18,6 +18,7 @@ struct CompactContentView: View {
     /// The chin's height: a notification's text makes it taller.
     private var chinHeight: CGFloat {
         if case .notification(let n) = content { return NotificationText.chinBody(n, more: store.notificationCount >= 3) }
+        if case .charge(let c) = content, c.charger != nil { return CGFloat(IslandLayout.chinHeight) + IslandLayout.levelBodyHeight }
         return IslandLayout.chinHeight
     }
 
@@ -87,6 +88,14 @@ struct CompactContentView: View {
                         }
                         .frame(width: nw + IslandLayout.wingsExtra - 2 * IslandLayout.levelSideInset,
                                height: IslandLayout.levelBodyHeight).offset(y: -1)
+                    }
+                    if levelBody, case .charge(let c) = content, let ch = c.charger {
+                        // The plug-in event's second step (2.0): the charger, and the time to full, under the wings.
+                        chargerLine(ch, size: 12)
+                            .frame(width: nw + IslandLayout.wingsExtra - 2 * IslandLayout.levelSideInset,
+                                   height: IslandLayout.levelBodyHeight).offset(y: -1)
+                            .transition(.asymmetric(insertion: .opacity.combined(with: .offset(y: -4)).animation(.easeOut(duration: 0.25).delay(0.12)),
+                                                    removal: .opacity.animation(.easeOut(duration: 0.1))))
                     }
                     if levelBody, case .event(let e) = content {
                         // Personal Hotspot: the phone's name under the wings.
@@ -212,6 +221,19 @@ struct CompactContentView: View {
                     MediaTitleLane(store: store, fontSize: 13, spacing: 100)
                     MediaSlot(store: store, forward: true) { SourceIcon(bundleID: m.bundleID, size: 20, playing: m.playing) }
                 }
+            }
+        case .charge(let c) where c.charger != nil:
+            // The plug-in event's second step (2.0): the row, with the charger's line under it.
+            VStack(spacing: 0) {
+                HStack(spacing: 10) {
+                    chargeIcon(c)
+                    Text(chargeLabel(c)).font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.isletText)
+                    Spacer(minLength: 4)
+                    ChargeNumber(event: c)
+                }
+                .frame(height: IslandLayout.chinHeight)
+                chargerLine(c.charger!, size: 12).frame(height: IslandLayout.levelBodyHeight, alignment: .top)
+                    .transition(.opacity.animation(.easeOut(duration: 0.25).delay(0.12)))
             }
         case .charge(let c):
             HStack(spacing: 10) {
@@ -360,6 +382,21 @@ struct CompactContentView: View {
 
     /// The battery filling with the bolt springing in on top (or draining, for low battery); see ChargeAnimation.
     private func chargeIcon(_ c: ChargeEvent) -> some View { ChargeBattery(event: c) }
+
+    /// The charger's line: what it is on the left (yellow when slow), the time on the right.
+    private func chargerLine(_ ch: ChargerSummary, size: CGFloat) -> some View {
+        let warn = ch.slow && ch.optimizedFullBy == nil
+        return HStack(spacing: 8) {
+            HStack(spacing: 4) {
+                if warn { Image(systemName: "exclamationmark.triangle.fill").font(.system(size: size - 1, weight: .semibold)) }
+                Text(ch.leftText)
+            }
+            .foregroundStyle(warn ? Color.isletYellow : Color.isletText)
+            Spacer(minLength: 4)
+            Text(ch.rightText).foregroundStyle(Color.isletSecondary)
+        }
+        .font(.system(size: size, weight: .semibold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.8)
+    }
 
     /// The 20% alert's button, in Low Power's yellow.
     private var lowPowerPill: some View {

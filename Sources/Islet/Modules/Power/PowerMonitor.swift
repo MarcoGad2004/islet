@@ -306,17 +306,20 @@ final class PowerMonitor {
                                     : ChargeEvent(kind: .connected, percent: new.percent, minutesToFull: new.minutesToFull)
             onEvent?(event)
             delayed?.cancel()
-            guard event.kind == .connected, event.minutesToFull == nil else { return }
+            guard event.kind == .connected else { return }
+            // 2.0's second step: once macOS has worked out the time to full (a second or two after plugging in), the
+            // charger's figures go with it and the island bubbles down to show them. With no figures, it stays one step.
             delayed = Task { [weak self] in
-                for wait in [0.6, 0.8, 1.0] {
+                for wait in [0.4, 0.6, 0.8, 1.0, 1.2] {
                     try? await Task.sleep(for: .seconds(wait))
                     guard let self, !Task.isCancelled, state.onAC else { return }
                     let s = Self.read()
                     state = s
-                    if let m = s.minutesToFull {
-                        onEventUpdate?(ChargeEvent(kind: .connected, percent: s.percent, minutesToFull: m))
-                        return
-                    }
+                    guard s.minutesToFull != nil else { continue }
+                    let d = Self.readDetails()
+                    onEventUpdate?(ChargeEvent(kind: .connected, percent: s.percent, minutesToFull: s.minutesToFull,
+                                               charger: Self.chargerSummary(s, d)))
+                    return
                 }
             }
         } else if new.onAC && new.charged && !old.charged {
@@ -332,6 +335,16 @@ final class PowerMonitor {
                 break
             }
         }
+    }
+
+    /// The plug-in event's second step, from the charger's details; nil when the charger's rating is unknown.
+    static func chargerSummary(_ s: State, _ d: Details) -> ChargerSummary? {
+        guard let watts = d.adapterWatts, watts > 0 else { return nil }
+        let limit = d.chargeLimit
+        let minutes: Int? = if let limit { BatteryPage.minutesToFull(d, target: limit) } else { BatteryPage.minutesToFull(d, target: 100) ?? s.minutesToFull }
+        // Slow: a phone-sized charger, or the battery still draining with the charger in (it can't keep up).
+        let draining = (d.batteryWatts ?? 0) < -1 && s.percent < (limit ?? 100) - 1
+        return ChargerSummary(watts: watts, limit: limit, minutes: minutes, slow: watts < ChargerSummary.slowWatts || draining)
     }
 
     private static func read() -> State {

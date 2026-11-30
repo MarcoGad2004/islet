@@ -136,6 +136,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 }
             }
         case "charge": notch.store.showCharge(ChargeEvent(kind: .connected, percent: 69, minutesToFull: 72))
+        case "charger", "slowcharger":
+            // The plug-in event's two steps, the second as macOS's figures would arrive.
+            let store = notch.store, slow = UserDefaults.standard.string(forKey: "IsletDebugShape") == "slowcharger"
+            store.showCharge(ChargeEvent(kind: .connected, percent: 76))
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(1.2))
+                store.updateCharge(ChargeEvent(kind: .connected, percent: 76, minutesToFull: slow ? 400 : 70,
+                                               charger: ChargerSummary(watts: slow ? 20 : 96, minutes: slow ? 400 : 70, slow: slow)))
+            }
         case "full": notch.store.showCharge(ChargeEvent(kind: .full, percent: 100))
         case "accessory": notch.store.showAccessory(AccessoryAlert(id: "demo", name: "Magic Mouse", symbol: "magicmouse", percent: 10))
         case "low": notch.store.showCharge(ChargeEvent(kind: .low, percent: 20, offersLowPower: true))
