@@ -830,8 +830,10 @@ Owner approved, 2026-11-21 (a search that comes out of the notch, in place of Sp
   letter in the field: the content cross-fades and the body springs to the search's size.
 - **Field** (52 tall): a magnifier (17 pt, `tertiary`) 20 pt in, then the text (19 regular, `text`; placeholder
   "Search" in `tertiary`). A hairline (white 8%, 20 pt in from each side) under it once there are results.
-- **Empty field**: a row of the 7 most recently opened apps (40 pt icons, names 10 pt `secondary` under them, one line),
-  the selected one on a glass pill. ← → move through them; ↓ from the field goes to them.
+- **Empty field**: "Recent Apps", a row of the 7 most recently opened apps (40 pt icons, names 10 pt `secondary` under
+  them, one line), then "Recent Files", the last 3 files or projects opened (Spotlight's record of the past two weeks
+  and what was opened from search; asked once per opening). ← → move along the apps, ↓ goes to the files and ↑ from the
+  first file back to the app it came from (2.0, owner approved 2026-11-30).
 - **Results** (as you type, no delay): sections in this order, each under a small caps label (10.5 semibold,
   `tertiary`, 22 tall), at most 3 rows each:
   - **Top hit**: the best match of any kind, 52 tall: icon 32, the name (15 semibold), its kind (11, `tertiary`).
@@ -866,6 +868,28 @@ Owner approved, 2026-11-21 (a search that comes out of the notch, in place of Sp
     for “text”" (opens the default browser on Settings > General "Search the web with": Google, DuckDuckGo, Bing,
     Ecosia or Kagi; Islet itself sends nothing).
   - Nothing found: "No results for “text”" (13, `secondary`) above More.
+  - **2.0 additions** (owner approved the prototype, 2026-11-30):
+    - **Typed controls**: "wifi", "wifi off", "turn off wifi", "bluetooth on", "dark mode", "light mode", "focus work",
+      "work focus", "dnd", "focus off", "volume 30", "mute", "brightness 80", "airpods", "low power on". The top hit is
+      the control as a Control Center circle (accent when it will be on), "Turn Wi-Fi Off" with "Controls · now on,
+      Home" under it, and on the right a small switch showing what it will be or the level it will set. Return ("↩ Do
+      It") closes search and does it, and the island shows the result (the level bar, or a short "Wi-Fi Off" style
+      result). What else matched follows. A Focus can only be turned on through Shortcuts (macOS has no other way): it
+      runs your Shortcut named "Work On", "Work Focus", "Turn On Work Focus" or "Focus Work" ("Do Not Disturb On" or
+      "DND On" without a name, "Focus Off" to turn it off); without one the row says so and Return opens Focus settings.
+    - **Stats**: "storage" (with "194 GB free of 494 GB" under it), "clean up", "cpu", "memory", "gpu", "stats" jump to
+      those Stats pages ("Open ›").
+    - **Answers**, offline, beside the calculator and drawn the same way: units ("10 km in mi", "72 F in C", "5 lb",
+      "1.5 cups in ml"; length, weight, volume, temperature, speed, data; with no unit asked, metric and imperial swap)
+      and dates ("days until Dec 25", "how many days to christmas", "days since jan 1", "march 3": "25 days from
+      today" with the full date above). A named day alone ("christmas") stays a search. Return copies.
+    - **Projects**: Xcode projects and workspaces, and Swift packages (a folder with Package.swift; checked-out
+      dependencies left out), are their own kind under "Projects" with a small chip ("Xcode project", "Swift package")
+      and rank above plain files. A workspace wins over the project beside it. Return opens it in Xcode.
+    - **Motion**: the selection pill is one shape that glides from row to row on Snappy; new rows materialize 20 ms
+      apart while rows that stay don't move; opening a result presses its row in (97%) and its icon bounces before
+      search closes.
+    - Nothing runs while search is closed; stale file searches stop as you type.
 - **Matching**: a word's start beats the middle of a word, which beats letters in order ("xcd" finds Xcode; only
   from three letters, and only starting at a word's start, so "mom" doesn't find "System Information"). Ties go to what was opened most recently. Islet remembers what you open from search (on this Mac only) and ranks it higher.
 - **Selection**: the first row is selected. The selected row sits on a glass pill (white 10%, hairline edge, radius
