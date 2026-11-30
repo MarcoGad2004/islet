@@ -256,6 +256,8 @@ final class IslandStore {
             if case .event(let e) = c, pointerInside, e.more != nil, wingsFit { return .levelWings }
             if case .event = c { return eventWingsFit ? .eventWings : .chin } // names need the wide bar or the chin
             if case .charge(let ch) = c, ch.offersLowPower { return wingsFit ? .levelWings : .chin } // the button goes in the body
+            // Plugged in and hovered (2.0): the charger's line in the body under the wings.
+            if case .charge(let ch) = c, ch.kind == .connected, pointerInside, wingsFit, chargerSummary != nil { return .levelWings }
             if case .earbuds = c { return .earbuds }
             if case .accessory = c { return .earbuds } // the same card
             if case .shazam = c { return .shazam } // sized in targetMetrics: the bar, the chin, or the song's card
@@ -507,6 +509,7 @@ final class IslandStore {
             // Hovering the result keeps it; leaving gives it a little longer.
             if inside { shazamTask?.cancel() } else { armShazam(3) }
         }
+        if charge != nil, !expanded { power?.watchDetails(inside, owner: "chargeHover") }
         if let e = event, !expanded {
             // Hovering keeps an event (and shows its more); leaving gives it two more seconds.
             if inside { eventTask?.cancel() } else {
@@ -1321,8 +1324,15 @@ final class IslandStore {
                 guard !Task.isCancelled else { return }
             }
             charge = nil
+            power?.watchDetails(false, owner: "chargeHover")
             refresh()
         }
+    }
+
+    /// The charger's line for the plug-in event's hover: watts, and when it will be charged.
+    var chargerSummary: ChargerSummary? {
+        guard let p = power else { return nil }
+        return PowerMonitor.chargerSummary(p.state, p.details)
     }
 
     /// The 20% alert's Turn On Low Power: Low Power for the battery, through the Energy Mode switch's own route (the

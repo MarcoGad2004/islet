@@ -88,6 +88,18 @@ struct CompactContentView: View {
                         .frame(width: nw + IslandLayout.wingsExtra - 2 * IslandLayout.levelSideInset,
                                height: IslandLayout.levelBodyHeight).offset(y: -1)
                     }
+                    if levelBody, case .charge(let c) = content, !c.offersLowPower, let sum = store.chargerSummary {
+                        // Hovered while plugged in: the charger, then when it'll be charged.
+                        HStack(spacing: 8) {
+                            Text(sum.leftText).foregroundStyle(sum.slow ? IsletColor.yellow : IsletColor.label)
+                            Spacer(minLength: 4)
+                            Text(sum.rightText).foregroundStyle(IsletColor.secondary)
+                        }
+                        .font(.system(size: 12, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8)
+                        .frame(width: nw + IslandLayout.wingsExtra - 2 * IslandLayout.levelSideInset,
+                               height: IslandLayout.levelBodyHeight).offset(y: -1)
+                        .transition(.materialize(delay: IsletMotion.contentDelayBody))
+                    }
                     if levelBody, case .event(let e) = content {
                         // Personal Hotspot: the phone's name under the wings. Hovered with more: the name and the line.
                         (Text(e.title).foregroundStyle(Color.isletText)
