@@ -1259,6 +1259,8 @@ enum ChartHistory {
             p.gpu = run.map(\.gpu).reduce(0, +) / n
             p.memoryFraction = run.map(\.memoryFraction).reduce(0, +) / n
             p.memoryPressure = run.last!.memoryPressure
+            p.down = run.map(\.down).reduce(0, +) / n
+            p.up = run.map(\.up).reduce(0, +) / n
             let watts = run.compactMap(\.watts)
             p.watts = watts.isEmpty ? nil : watts.reduce(0, +) / Double(watts.count)
             out.append(p)
