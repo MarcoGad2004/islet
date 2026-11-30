@@ -33,6 +33,14 @@ final class SpeedTestLifecycleTests: XCTestCase {
         XCTAssertEqual(t.state, .idle)
     }
 
+    func testStallGivesUp() async {
+        // No figures at all (a start that hangs): it stops well before the 40 s limit and says why.
+        let t = SpeedTest(tool: "/bin/sleep", arguments: ["5"], stallAfter: 0.3)
+        t.run()
+        await settle(t) { !$0.running }
+        XCTAssertEqual(t.state, .failed(SpeedTest.unreachable))
+    }
+
     func testNetworkChangeResetCancels() async {
         let t = SpeedTest(tool: "/bin/sleep", arguments: ["3"])
         t.run(); t.reset()

@@ -868,3 +868,21 @@ Bluetooth access):
 
 What remains is driving Control Center's Sound module through Accessibility, which means opening that menu on screen
 to read or change the mode.
+
+## Wi-Fi speed test accuracy (2026-11-30, macOS 27.2.1)
+
+Seven back-to-back runs of `networkQuality -s -I en0` under `script` on the same Wi-Fi: download 130–198 Mbps,
+upload 21–53 Mbps, idle latency 42–69 ms, whatever the run-time cap. Wi-Fi variance between runs is the main source
+of "inaccurate" results; the app reports what the tool measured.
+
+- `-M 24` stays. Uncapped runs took 38–42 s (past the app's 40 s watchdog): the download settles in 4–9 s, the upload
+  phase runs 25–32 s mostly to measure responsiveness. Capped runs gave no consistently lower figures (one gave 197/53).
+- `-c<file>` (attached; `-c <file>` with a space prints the usage) writes JSON while the terminal still gets the running
+  line. Fields used: `dl_throughput`, `ul_throughput` (bits/s), `base_rtt` (ms, the summary's "Idle Latency"),
+  `dl_responsiveness` (RPM). Also there: `test_endpoint`, phase durations, flows, per-probe latencies. On failure it has
+  only `error_code` / `error_domain` (e.g. NSURLErrorDomain -1100) and exits 1.
+- Latency under load is far above idle: 60,000 / RPM gave 84 ms busy downloading but 1.4 s busy uploading (bufferbloat)
+  against 47 ms idle. The result shows idle plus the download's busy figure.
+- `-M` doesn't bound a stalled start: with `-I utun99` the tool printed nothing for over 90 s even with `-M 5`. Islet gives
+  up after 15 s without a figure.
+- Terminating `script` also ends `networkQuality` (nothing left running).

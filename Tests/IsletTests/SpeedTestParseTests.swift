@@ -39,7 +39,41 @@ final class SpeedTestParseTests: XCTestCase {
     }
 
     func testSummary() {
-        XCTAssertEqual(SpeedTest.parseSummary(running + summary), .done(.init(download: 211.804, upload: 16.162, latency: 66.557)))
+        XCTAssertEqual(SpeedTest.parseSummary(running + summary),
+                       .done(.init(download: 211.804, upload: 16.162, latency: 66.557, busyLatency: 60_000 / 140)))
+    }
+
+    /// What `-c<file>` wrote on a real run (macOS 27.2.1), trimmed.
+    func testJSONResult() {
+        let json = #"{"base_rtt": 47.494, "dl_throughput": 193387824, "ul_throughput": 30559614, "dl_responsiveness": 716.37, "ul_responsiveness": 42.01, "test_endpoint": "x.aaplimg.com"}"#
+        XCTAssertEqual(SpeedTest.parseJSON(Data(json.utf8)),
+                       .done(.init(download: 193.387824, upload: 30.559614, latency: 47.494, busyLatency: 60_000 / 716.37)))
+        // No responsiveness: no busy figure.
+        let bare = #"{"base_rtt": 47, "dl_throughput": 1000000, "ul_throughput": 2000000}"#
+        XCTAssertEqual(SpeedTest.parseJSON(Data(bare.utf8)), .done(.init(download: 1, upload: 2, latency: 47)))
+    }
+
+    func testJSONErrors() {
+        func state(_ code: Int, _ domain: String = "NSURLErrorDomain") -> SpeedTest.State? {
+            SpeedTest.parseJSON(Data(#"{"error_code": \#(code), "error_domain": "\#(domain)", "draft_version": 8}"#.utf8))
+        }
+        XCTAssertEqual(state(-1009), .failed("Not connected to the internet."))
+        XCTAssertEqual(state(-1202), .failed("This network may need you to sign in."))
+        XCTAssertEqual(state(-1003), .failed(SpeedTest.unreachable))
+        XCTAssertEqual(state(-1100), .failed("The speed test failed (error -1100)."))
+        XCTAssertEqual(state(5, "Other"), .failed("Couldn't run the speed test."))
+        // Not the tool's JSON (or none): the printed summary decides.
+        XCTAssertNil(SpeedTest.parseJSON(Data("{}".utf8)))
+        XCTAssertNil(SpeedTest.parseJSON(Data()))
+    }
+
+    @MainActor func testSummaryText() {
+        let r = SpeedTest.Result(download: 193.4, upload: 30.56, latency: 47.4)
+        XCTAssertEqual(SpeedTest.summary(r), "↓ 193 Mbps  ↑ 30.6 Mbps  47 ms")
+        var busy = r; busy.busyLatency = 83.7
+        XCTAssertEqual(SpeedTest.summary(busy), "↓ 193 Mbps  ↑ 30.6 Mbps  47 ms  (busy 84 ms)")
+        busy.busyLatency = 1428
+        XCTAssertEqual(SpeedTest.summary(busy), "↓ 193 Mbps  ↑ 30.6 Mbps  47 ms  (busy 1.4 s)")
     }
 
     func testNoSummaryFailsCleanly() {

@@ -4,8 +4,8 @@ import SwiftUI
 
 /// A speed test run with macOS's own `networkQuality` tool (no account, no third party). It touches the network only
 /// when the user presses Run speed test in the Wi-Fi panel. It runs download then upload (`-s`) under a pseudo-terminal
-/// (`script`), because the tool only prints its running figures to a terminal; those become `live`, and the summary
-/// it prints at the end becomes the result.
+/// (`script`), because the tool only prints its running figures to a terminal; those become `live`. The result comes
+/// from the JSON it writes to a temporary file (`-c<file>`), or from the summary it prints if there is none.
 @MainActor @Observable
 final class SpeedTest {
     static let shared = SpeedTest()
@@ -13,7 +13,12 @@ final class SpeedTest {
     /// The tool and its arguments; tests point it at something harmless.
     @ObservationIgnored private let tool: String
     @ObservationIgnored private let toolArguments: [String]?
-    init(tool: String = "/usr/bin/networkQuality", arguments: [String]? = nil) { self.tool = tool; toolArguments = arguments }
+    /// How long a run may go without a figure before it is given up as stalled (a captive portal, DNS that never
+    /// answers): `-M` doesn't bound that, and the tool can wait for minutes.
+    @ObservationIgnored private let stallLimit: Double
+    init(tool: String = "/usr/bin/networkQuality", arguments: [String]? = nil, stallAfter: Double = 15) {
+        self.tool = tool; toolArguments = arguments; stallLimit = stallAfter
+    }
 
     struct Result: Equatable {
         /// Megabits per second.
@@ -21,6 +26,9 @@ final class SpeedTest {
         var upload: Double
         /// Idle round-trip time in milliseconds.
         var latency: Double
+        /// The round trip while the download loads the link (60,000 / its responsiveness in RPM), in ms; nil if the
+        /// tool gave none.
+        var busyLatency: Double? = nil
     }
 
     enum State: Equatable { case idle, running, done(Result), failed(String) }
@@ -55,7 +63,11 @@ final class SpeedTest {
     @ObservationIgnored private var process: Process?
     @ObservationIgnored private var cancelled = false
     @ObservationIgnored private var timedOut = false
+    @ObservationIgnored private var stalled = false
     @ObservationIgnored private var watchdog: Task<Void, Never>?
+    @ObservationIgnored private var stallWatch: Task<Void, Never>?
+    /// Where this run's JSON goes; deleted when it ends.
+    @ObservationIgnored private var jsonFile: URL?
 
     /// Longest a run may take before it is stopped. `-M 24` bounds the test itself, not a stalled start (captive portal, DNS).
     private static let limit: Double = 40
@@ -67,7 +79,13 @@ final class SpeedTest {
     static func mbps(_ v: Double) -> String { mbpsNumber(v) + " Mbps" }
     /// "71.9", or "212" from 100 up.
     static func mbpsNumber(_ v: Double) -> String { v >= 100 ? "\(Int(v.rounded()))" : String(format: "%.1f", v) }
-    static func summary(_ r: Result) -> String { "↓ \(mbps(r.download))  ↑ \(mbps(r.upload))  \(Int(r.latency.rounded())) ms" }
+    /// "84 ms", or "1.4 s" from a second up.
+    static func ms(_ v: Double) -> String { v >= 1000 ? String(format: "%.1f s", v / 1000) : "\(Int(v.rounded())) ms" }
+    /// "↓ 193 Mbps  ↑ 30.6 Mbps  47 ms  (busy 84 ms)": the idle ping, then the ping while the download loaded the link.
+    static func summary(_ r: Result) -> String {
+        let s = "↓ \(mbps(r.download))  ↑ \(mbps(r.upload))  \(ms(r.latency))"
+        return r.busyLatency.map { "\(s)  (busy \(ms($0)))" } ?? s
+    }
 
     /// What the notch says while it runs: the download climbing, then the upload beside the final download.
     static func liveText(_ l: Live?) -> String {
@@ -101,7 +119,8 @@ final class SpeedTest {
         }
         let p = Process()
         p.executableURL = URL(fileURLWithPath: toolArguments == nil ? "/usr/bin/script" : tool)
-        p.arguments = toolArguments ?? Self.arguments()
+        let json = toolArguments == nil ? FileManager.default.temporaryDirectory.appendingPathComponent("islet-speedtest-\(UUID().uuidString).json") : nil
+        p.arguments = toolArguments ?? Self.arguments(json: json!)
         let out = Pipe()
         p.standardOutput = out
         p.standardError = FileHandle.nullDevice
@@ -109,7 +128,7 @@ final class SpeedTest {
         // Launched here, not later on another thread, so Stop always has a running process to end.
         do { try p.run() } catch { state = .failed("Couldn't run the speed test."); return }
         state = .running
-        process = p; cancelled = false; timedOut = false
+        process = p; cancelled = false; timedOut = false; stalled = false; jsonFile = json
         observeEnds()
         let handle = out.fileHandleForReading
         nonisolated(unsafe) let proc = p
@@ -135,6 +154,13 @@ final class SpeedTest {
             try? await Task.sleep(for: .seconds(Self.limit))
             guard !Task.isCancelled, let self, self.process === p, p.isRunning else { return }
             self.timedOut = true
+            p.terminate()
+        }
+        stallWatch?.cancel()
+        stallWatch = Task { [weak self, stallLimit] in
+            try? await Task.sleep(for: .seconds(stallLimit))
+            guard !Task.isCancelled, let self, self.process === p, p.isRunning, (self.live?.download ?? 0) == 0 else { return }
+            self.stalled = true
             p.terminate()
         }
     }
@@ -170,8 +196,10 @@ final class SpeedTest {
     /// `script` gives networkQuality a terminal, so it prints its figures as it goes. `-s`: download, then upload
     /// (one at a time, so each has its own figure and colour). `-I <interface>`: measure the Wi-Fi link the panel is
     /// about, not whatever route is the default.
-    private static func arguments() -> [String] {
-        var a = ["-q", "/dev/null", "/usr/bin/networkQuality", "-s", "-M", "24"]
+    /// `-c<file>` (attached: the tool takes no space there) writes the result as JSON, while the terminal still gets
+    /// the running line.
+    private static func arguments(json: URL) -> [String] {
+        var a = ["-q", "/dev/null", "/usr/bin/networkQuality", "-s", "-M", "24", "-c" + json.path]
         if let name = CWWiFiClient.shared().interface()?.interfaceName { a += ["-I", name] }
         return a
     }
@@ -192,10 +220,48 @@ final class SpeedTest {
         guard process === p else { return }
         process = nil
         watchdog?.cancel(); watchdog = nil
+        stallWatch?.cancel(); stallWatch = nil
         endObservers.forEach { $0.0.removeObserver($0.1) }; endObservers = []
+        let json = jsonFile.flatMap { try? Data(contentsOf: $0) }
+        if let jsonFile { try? FileManager.default.removeItem(at: jsonFile) }
+        jsonFile = nil
         if cancelled { state = .idle; return }
+        if stalled { state = .failed(Self.unreachable); return }
         if timedOut { state = .failed("The speed test timed out."); return }
-        state = Self.parseSummary(String(decoding: data, as: UTF8.self))
+        state = json.flatMap(Self.parseJSON) ?? Self.parseSummary(String(decoding: data, as: UTF8.self))
+    }
+
+    nonisolated static let unreachable = "Couldn't reach Apple's test server."
+
+    /// The JSON `-c` writes: throughput in bits per second, `base_rtt` (the idle latency) in ms, responsiveness in
+    /// RPM; or `error_code` and `error_domain` when it failed. nil if it is neither (then the printed summary is used).
+    nonisolated static func parseJSON(_ data: Data) -> State? {
+        guard let o = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return nil }
+        func num(_ k: String) -> Double? { (o[k] as? NSNumber)?.doubleValue }
+        if let dl = num("dl_throughput"), let ul = num("ul_throughput") {
+            let rpm = num("dl_responsiveness") ?? 0
+            return .done(Result(download: dl / 1_000_000, upload: ul / 1_000_000, latency: num("base_rtt") ?? 0,
+                                busyLatency: rpm > 0 ? 60_000 / rpm : nil))
+        }
+        if let code = num("error_code") { return .failed(message(code: Int(code), domain: o["error_domain"] as? String)) }
+        return nil
+    }
+
+    /// What a failure means, from the tool's error.
+    nonisolated static func message(code: Int, domain: String?) -> String {
+        guard domain == NSURLErrorDomain else { return "Couldn't run the speed test." }
+        switch code {
+        case NSURLErrorNotConnectedToInternet, NSURLErrorDataNotAllowed, NSURLErrorInternationalRoamingOff:
+            return "Not connected to the internet."
+        // A captive portal answers for the test server with its own sign-in page and certificate.
+        case NSURLErrorSecureConnectionFailed, NSURLErrorServerCertificateHasBadDate, NSURLErrorServerCertificateUntrusted,
+             NSURLErrorServerCertificateHasUnknownRoot, NSURLErrorServerCertificateNotYetValid, NSURLErrorAppTransportSecurityRequiresSecureConnection:
+            return "This network may need you to sign in."
+        case NSURLErrorTimedOut, NSURLErrorCannotFindHost, NSURLErrorCannotConnectToHost, NSURLErrorNetworkConnectionLost,
+             NSURLErrorDNSLookupFailed, NSURLErrorResourceUnavailable:
+            return unreachable
+        default: return "The speed test failed (error \(code))."
+        }
     }
 
     /// The newest "Downlink: 71.2 Mbps, 186 RPM - Uplink: 0.000 Mbps, 0 RPM" in what the tool printed (it redraws
@@ -213,7 +279,7 @@ final class SpeedTest {
     }
 
     /// The summary the tool ends with: "Uplink capacity: 16.162 Mbps", "Downlink capacity: 211.804 Mbps",
-    /// "Idle Latency: 66.557 milliseconds | 901 RPM".
+    /// "Idle Latency: 66.557 milliseconds | 901 RPM", and the download's RPM from "Downlink Responsiveness: … | 140 RPM)".
     nonisolated static func parseSummary(_ text: String) -> State {
         guard let dl = number(after: "Downlink capacity: ", in: Substring(text)),
               let ul = number(after: "Uplink capacity: ", in: Substring(text)) else {
@@ -221,7 +287,10 @@ final class SpeedTest {
             return .failed("Couldn't run the speed test.")
         }
         let rtt = number(after: "Idle Latency: ", in: Substring(text)) ?? 0
-        return .done(Result(download: dl, upload: ul, latency: rtt))
+        let rpm = text.range(of: "Downlink Responsiveness: ", options: .backwards)
+            // To the line's end (`isNewline`: "\r\n" is one Character).
+            .flatMap { number(after: "| ", in: text[$0.upperBound...].prefix { !$0.isNewline }) } ?? 0
+        return .done(Result(download: dl, upload: ul, latency: rtt, busyLatency: rpm > 0 ? 60_000 / rpm : nil))
     }
 
     private nonisolated static func number(after label: String, in text: Substring) -> Double? {

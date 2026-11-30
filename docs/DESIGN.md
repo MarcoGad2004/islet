@@ -510,7 +510,10 @@ DISPLAY & SOUND           ⚡85% ☾  [♪ Song title  ▶]  ⚙
     figures rolling in its line (the speedometer blue for the download, purple for the upload), and a 3 pt glowing bar
     fills along its bottom edge inside the corners, like a speed test's gauge: blue through the first half (download),
     purple through the second (upload), easing toward the end of each half over about 10 s and cross-fading colour
-    (0.4 s) as the upload starts. The result shows as before.
+    (0.4 s) as the upload starts. The result reads "↓ 193 Mbps  ↑ 30.6 Mbps  47 ms  (busy 84 ms)": the idle ping, then
+    the ping while the download loaded the link (owner, 2026-11-30), so it matches the ping the run showed. A failure
+    says why ("Not connected to the internet.", "Couldn't reach Apple's test server.", "This network may need you to
+    sign in."); a run with no figures after 15 s is given up as unreachable.
   - Bluetooth detail: on/off and only the accessories one connects on purpose (headphones, speakers, keyboards, mice,
     controllers; not phones, tablets, watches or Macs), tap to connect or disconnect, a link to Bluetooth settings.
   - Mirroring detail: available displays and AirPlay targets where reachable, otherwise it opens the system picker.
