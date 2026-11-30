@@ -213,7 +213,8 @@ final class EarbudsWatcher: NSObject, CBCentralManagerDelegate, @unchecked Senda
             let nc = NSWorkspace.shared.notificationCenter
             func on(_ name: Notification.Name, _ change: @escaping @Sendable (EarbudsWatcher) -> Void) -> NSObjectProtocol {
                 nc.addObserver(forName: name, object: nil, queue: nil) { [weak self] _ in
-                    self?.queue.async { guard let self else { return }; change(self); self.update() }
+                    guard let self else { return }
+                    self.queue.async { change(self); self.update() }
                 }
             }
             observers = [
