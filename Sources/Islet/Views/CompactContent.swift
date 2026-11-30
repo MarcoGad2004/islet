@@ -222,29 +222,24 @@ struct CompactContentView: View {
                     MediaSlot(store: store, forward: true) { SourceIcon(bundleID: m.bundleID, size: 20, playing: m.playing) }
                 }
             }
-        case .charge(let c) where c.charger != nil:
-            // The plug-in event's second step (2.0): the row, with the charger's line under it.
+        case .charge(let c):
+            // With 2.0's second step, the charger's line grows under the same row (nothing remounts or replays).
             VStack(spacing: 0) {
                 HStack(spacing: 10) {
                     chargeIcon(c)
-                    Text(chargeLabel(c)).font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.isletText)
+                    // With the button there's no room for the words too; the red battery and number say it.
+                    if !c.offersLowPower {
+                        Text(chargeLabel(c)).font(.system(size: 13, weight: .semibold)).foregroundStyle(c.kind == .low ? Color.isletRedText : Color.isletText)
+                    }
                     Spacer(minLength: 4)
+                    if c.offersLowPower { lowPowerPill }
                     ChargeNumber(event: c)
                 }
                 .frame(height: IslandLayout.chinHeight)
-                chargerLine(c.charger!, size: 12).frame(height: IslandLayout.levelBodyHeight, alignment: .top)
-                    .transition(.opacity.animation(.easeOut(duration: 0.25).delay(0.12)))
-            }
-        case .charge(let c):
-            HStack(spacing: 10) {
-                chargeIcon(c)
-                // With the button there's no room for the words too; the red battery and number say it.
-                if !c.offersLowPower {
-                    Text(chargeLabel(c)).font(.system(size: 13, weight: .semibold)).foregroundStyle(c.kind == .low ? Color.isletRedText : Color.isletText)
+                if let ch = c.charger {
+                    chargerLine(ch, size: 12).frame(height: IslandLayout.levelBodyHeight, alignment: .top)
+                        .transition(.opacity.animation(.easeOut(duration: 0.25).delay(0.12)))
                 }
-                Spacer(minLength: 4)
-                if c.offersLowPower { lowPowerPill }
-                ChargeNumber(event: c)
             }
         case .level(let l):
             HStack(spacing: 10) {
@@ -410,7 +405,8 @@ struct CompactContentView: View {
         case .full: return "Fully charged"
         case .low: return "Low battery"
         case .connected:
-            guard let m = c.minutesToFull else { return "Charging" }
+            // With the charger's line under it, the time is there: not twice.
+            guard let m = c.minutesToFull, c.charger == nil else { return "Charging" }
             return "Charging · \(m / 60):\(String(format: "%02d", m % 60)) to full"
         }
     }
