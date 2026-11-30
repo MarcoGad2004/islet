@@ -18,6 +18,10 @@ struct CPUSample: Sendable, Equatable {
     var efficiency: Double { Self.mean(cores.prefix(efficiencyCount)) }
     var performance: Double { Self.mean(cores.dropFirst(efficiencyCount)) }
 
+    /// Each core group's part of the whole CPU, for the ring's two arcs (they add up to the average of all cores).
+    var efficiencyShare: Double { cores.isEmpty ? 0 : cores.prefix(efficiencyCount).reduce(0, +) / Double(cores.count) }
+    var performanceShare: Double { cores.isEmpty ? 0 : cores.dropFirst(efficiencyCount).reduce(0, +) / Double(cores.count) }
+
     private static func mean(_ xs: some Collection<Double>) -> Double { xs.isEmpty ? 0 : xs.reduce(0, +) / Double(xs.count) }
 }
 

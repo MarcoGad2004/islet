@@ -54,7 +54,7 @@ struct StorageScanner: Sendable {
     // MARK: Scanning
 
     /// Measures every row (Developer rows only where their tool has left something). `cancelled` is checked often.
-    func scan(cancelled: @Sendable () -> Bool = { false }) -> CleanupReport {
+    func scan(cancelled: @escaping @Sendable () -> Bool = { false }) -> CleanupReport {
         var report = CleanupReport()
         let builders: [(CleanupKind, () -> CleanupRow?)] = [
             (.appCaches, appCaches), (.logs, logs), (.oldDownloads, oldDownloads),

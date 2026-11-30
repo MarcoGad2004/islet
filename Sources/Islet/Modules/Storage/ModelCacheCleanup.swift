@@ -31,6 +31,8 @@ enum ModelCacheCleanup {
     /// Call first thing at launch. The folder is renamed out of Core ML's way at once (one rename, instant) and the
     /// renamed copy is deleted in the background, so launch doesn't wait on hundreds of megabytes.
     static func runAtLaunch(defaults: UserDefaults = .standard) {
+        // Not when the tests run inside the app: they'd clear the installed copy's cache.
+        guard NSClassFromString("XCTestCase") == nil else { return }
         let signature = buildSignature
         guard defaults.string(forKey: signatureKey) != signature else { return }
         defaults.set(signature, forKey: signatureKey)
