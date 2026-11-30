@@ -41,7 +41,7 @@ struct CompactContentView: View {
                             Text(p.state == .done && p.actionLabel != nil ? "\(p.text) · \(p.actionLabel!) ›" : p.text)
                                 .font(.system(size: 12, weight: .semibold)).foregroundStyle(progressTextColor(p))
                                 .lineLimit(1).minimumScaleFactor(0.75)
-                                .monospacedDigit().contentTransition(rolls(p) ? .numericText() : .opacity).animation(.easeInOut(duration: 0.2), value: p.text)
+                                .monospacedDigit().contentTransition(rolls(p) ? .identity : .opacity).animation(rolls(p) ? nil : .easeInOut(duration: 0.2), value: p.text)
                             Spacer(minLength: 4)
                             UpdateBar(fraction: f, done: p.state == .done, failed: isFailed(p), width: 84)
                         }
@@ -59,7 +59,7 @@ struct CompactContentView: View {
                         Text(p.state == .done && p.actionLabel != nil ? "\(p.text) · \(p.actionLabel!) ›" : p.text)
                             .font(.system(size: 12, weight: .semibold)).foregroundStyle(progressTextColor(p))
                             .lineLimit(1).minimumScaleFactor(0.75)
-                            .monospacedDigit().contentTransition(rolls(p) ? .numericText() : .opacity).animation(.easeInOut(duration: 0.2), value: p.text)
+                            .monospacedDigit().contentTransition(rolls(p) ? .identity : .opacity).animation(rolls(p) ? nil : .easeInOut(duration: 0.2), value: p.text)
                             .frame(width: nw + IslandLayout.wingsExtra - 2 * IslandLayout.levelSideInset,
                                    height: IslandLayout.levelBodyHeight).offset(y: -1)
                     }
@@ -251,7 +251,7 @@ struct CompactContentView: View {
                 } else {
                     Text(p.text).font(.system(size: 13, weight: .semibold)).foregroundStyle(progressTextColor(p))
                         .lineLimit(1).minimumScaleFactor(0.8)
-                        .monospacedDigit().contentTransition(rolls(p) ? .numericText() : .opacity).animation(.easeInOut(duration: 0.2), value: p.text)
+                        .monospacedDigit().contentTransition(rolls(p) ? .identity : .opacity).animation(rolls(p) ? nil : .easeInOut(duration: 0.2), value: p.text)
                 }
                 Spacer(minLength: 4)
                 if let f = p.fraction {
@@ -288,7 +288,7 @@ struct CompactContentView: View {
         if store.notificationCount >= 3 {
             Text("\(store.notificationCount - 1) more").font(.system(size: 11, weight: .semibold)).monospacedDigit()
                 .foregroundStyle(Color.isletSecondary).lineLimit(1).fixedSize()
-                .contentTransition(.numericText()).animation(.easeOut(duration: 0.2), value: store.notificationCount)
+                .contentTransition(.identity)
                 .transition(.opacity.combined(with: .offset(y: -4)).animation(.easeOut(duration: 0.25)))
         }
     }
@@ -435,7 +435,7 @@ struct SpeedFiguresText: View {
         removal: .opacity)
 
     private func number(_ text: String, _ value: Double) -> some View {
-        Text(text).contentTransition(.numericText(value: value)).animation(.easeInOut(duration: 0.2), value: value)
+        Text(text) // numbers swap without rolling (2.0: saves rendering work)
     }
 }
 

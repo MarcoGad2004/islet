@@ -215,7 +215,7 @@ struct NotificationIcon: View {
                     .background(Capsule().fill(Color(hex: 0x3A3A3C)))
                     .overlay(Capsule().stroke(Color.black, lineWidth: 2))
                     .offset(x: 6, y: 5)
-                    .contentTransition(.numericText())
+                    .contentTransition(.identity)
                     .animation(.easeOut(duration: 0.2), value: count)
             }
         }
@@ -389,7 +389,7 @@ struct NotificationPill: View {
                         Text("\(store.notificationCount)").font(.system(size: 11, weight: .semibold)).monospacedDigit()
                             .foregroundStyle(Color.isletText).padding(.horizontal, 6).frame(minWidth: 20, minHeight: 18)
                             .background(Capsule().fill(Color.isletRing))
-                            .contentTransition(.numericText())
+                            .contentTransition(.identity)
                     }
                     Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold)).foregroundStyle(Color.isletTertiary)
                 }

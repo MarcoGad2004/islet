@@ -71,7 +71,7 @@ struct DetailRow<Icon: View, Trailing: View>: View {
                         } else if let note {
                             Text(note).font(.system(size: 11, weight: .semibold).monospacedDigit()).foregroundStyle(noteColor)
                                 .lineLimit(1).minimumScaleFactor(0.85)
-                                .contentTransition(.numericText())
+                                .contentTransition(.identity)
                                 .transition(.opacity)
                         }
                         Spacer(minLength: 6)

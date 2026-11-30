@@ -289,7 +289,7 @@ struct ControlStage: View {
             HStack(spacing: 4) {
                 Image(systemName: "message.fill").font(.system(size: 10, weight: .semibold)).foregroundStyle(Color(hex: 0x0A84FF))
                 Text("\(n)").font(.system(size: 11, weight: .semibold)).monospacedDigit().foregroundStyle(Color.isletText)
-                    .contentTransition(.numericText())
+                    .contentTransition(.identity)
             }
             .padding(.horizontal, 8).frame(height: 22)
             .background(IsletCard(shape: Capsule()))

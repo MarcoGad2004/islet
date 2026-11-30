@@ -17,7 +17,7 @@ struct BatteryStatsView: View {
                 Text("Battery").font(.system(size: 15, weight: .bold))
                 Spacer()
                 Text("\(s.percent)%").font(.system(size: 15, weight: .bold)).monospacedDigit()
-                    .contentTransition(.numericText())
+                    .contentTransition(.identity)
             }
             .foregroundStyle(IsletInk.primary)
             .padding(.bottom, 8)
@@ -445,7 +445,7 @@ struct PowerFlow: View {
             Text(title).font(.system(size: 10, weight: .medium)).foregroundStyle(IsletInk.tertiary)
             Text(value).font(.system(size: 12, weight: .semibold)).monospacedDigit()
                 .foregroundStyle(lit ? IsletInk.primary : IsletInk.tertiary)
-                .contentTransition(.numericText())
+                .contentTransition(.identity)
         }
         .frame(width: 84)
         .animation(.easeOut(duration: 0.3), value: value)

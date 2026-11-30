@@ -301,9 +301,7 @@ struct RollingNumber: View {
         let n = Int((value * 100).rounded())
         Text(off ? "Off" : "\(n)\(suffix)")
             .font(.system(size: size, weight: .semibold)).monospacedDigit()
-            .contentTransition(.numericText(value: off ? -1 : Double(n)))
-            .animation(.levelGlide, value: n)
-            .animation(.levelGlide, value: off)
+            .contentTransition(.identity)
     }
 }
 

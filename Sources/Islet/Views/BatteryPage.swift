@@ -240,7 +240,7 @@ private struct StatTile: View {
             Text(label).font(.system(size: 9, weight: .semibold)).tracking(0.7).foregroundStyle(Color.isletTertiary)
             Text(value).font(.system(size: 18, weight: .semibold, design: .rounded)).monospacedDigit()
                 .foregroundStyle(Color.isletText).lineLimit(1).minimumScaleFactor(0.7)
-                .contentTransition(.numericText())
+                .contentTransition(.identity)
             Text(detail).font(.system(size: 10)).foregroundStyle(Color.isletSecondary).lineLimit(1).minimumScaleFactor(0.8)
         }
         .padding(.horizontal, 12)

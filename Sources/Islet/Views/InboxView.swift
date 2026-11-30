@@ -35,7 +35,7 @@ struct InboxView: View {
             .buttonStyle(.isletPress)
             if messages.unreadCount > 0 {
                 Text("\(messages.unreadCount) unread").font(.system(size: 11, weight: .semibold)).foregroundStyle(Color(hex: 0x0A84FF))
-                    .contentTransition(.numericText())
+                    .contentTransition(.identity)
             }
             Spacer()
             Button {
