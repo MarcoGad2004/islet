@@ -24,9 +24,10 @@ enum StorageTools {
         let deadline = DispatchTime.now() + timeout
         let reader = DispatchQueue(label: "storage.tool.read")
         let done = DispatchSemaphore(value: 0)
-        nonisolated(unsafe) var data = Data()
+        final class Box: @unchecked Sendable { var data = Data() }
+        let box = Box()
         reader.async {
-            data = out.fileHandleForReading.readDataToEndOfFile()
+            box.data = out.fileHandleForReading.readDataToEndOfFile()
             done.signal()
         }
         if done.wait(timeout: deadline) == .timedOut {
@@ -34,7 +35,7 @@ enum StorageTools {
             return nil
         }
         p.waitUntilExit()
-        return Run(status: p.terminationStatus, output: data)
+        return Run(status: p.terminationStatus, output: box.data)
     }
 
     // MARK: Xcode

@@ -56,7 +56,7 @@ final class StorageCenter {
     }
 
     func pageClosed() {
-        mountObservers.forEach(NSWorkspace.shared.notificationCenter.removeObserver)
+        for observer in mountObservers { NSWorkspace.shared.notificationCenter.removeObserver(observer) }
         mountObservers.removeAll()
     }
 

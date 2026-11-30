@@ -137,7 +137,7 @@ struct StatRing: View {
             }
         }
         .padding(lineWidth / 2)
-        .readingMotion(segments.map(\.0))
+        .readingMotion(segments.map { $0.0 })
     }
 
     private var arcs: [(from: Double, to: Double, colour: Color)] {
@@ -357,7 +357,7 @@ struct Chip: View {
                 Text(title).font(.system(size: 11, weight: .semibold))
                 if chevron { Image(systemName: "chevron.right").font(.system(size: 8, weight: .bold)) }
             }
-            .foregroundStyle(tint.map { _ in Color(hex: 0x9ECBFF) } ?? IsletColor.label)
+            .foregroundStyle(tint == nil ? IsletColor.label : tint == IsletColor.red ? IsletColor.redText : Color(hex: 0x9ECBFF))
             .padding(.horizontal, 9).frame(height: 22)
             .background(Capsule().fill(tint?.opacity(0.22) ?? IsletColor.fill))
             .contentShape(Capsule())

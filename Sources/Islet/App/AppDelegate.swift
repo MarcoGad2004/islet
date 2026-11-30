@@ -490,6 +490,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         watchStatusIcon()
 
         let stats = MacStatsStatusItem()
+        stats.openControls = { [weak self] in self?.openControlCenter() }
         stats.onMenu = { [weak self] item in
             guard let menu = self?.statusMenu else { return }
             item.menu = menu

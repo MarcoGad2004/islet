@@ -99,7 +99,7 @@ enum StorageFiles {
     static func isDataless(_ url: URL) -> Bool {
         var s = stat()
         guard lstat(url.path, &s) == 0 else { return false }
-        return s.st_flags & UInt32(SF_DATALESS) != 0
+        return s.st_flags & 0x4000_0000 != 0 // SF_DATALESS
     }
 
     // MARK: Removing

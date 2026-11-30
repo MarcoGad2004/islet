@@ -333,6 +333,10 @@ enum MacStatsMenuBar {
 final class MacStatsStatusItem {
     /// Right-click or Control/Option-click: the app's menu. A plain click opens the stats panel.
     var onMenu: ((NSStatusItem) -> Void)?
+    /// The panel's Controls chip: the island's Controls (the panel closes first).
+    var openControls: (() -> Void)?
+    private var closePanel: (() -> Void)?
+    private var controlsObserver: NSObjectProtocol?
 
     private var item: NSStatusItem?
     private var holds: [MacStatsMenuBarContent.Part: LevelHold] = [:]
@@ -340,7 +344,16 @@ final class MacStatsStatusItem {
     private var defaultsObserver: NSObjectProtocol?
     private let panelState = MacStatsPanelState()
     private lazy var panel: MenuBarPanel = {
-        let panel = MenuBarPanel { [panelState] _ in AnyView(MacStatsView(stats: .shared, state: panelState)) }
+        let panel = MenuBarPanel { [weak self, panelState] close in
+            self?.closePanel = close
+            return AnyView(MacStatsView(stats: .shared, state: panelState))
+        }
+        controlsObserver = NotificationCenter.default.addObserver(forName: StatsPanelActions.openControls, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.closePanel?()
+                self?.openControls?()
+            }
+        }
         // Each opening starts on the overview.
         panel.willShow = { [weak self] in
             self?.panelState.page = .overview

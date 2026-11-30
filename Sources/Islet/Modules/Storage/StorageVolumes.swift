@@ -46,13 +46,14 @@ struct StartupDisk: Sendable, Equatable {
         var list = attrlist()
         list.bitmapcount = u_short(ATTR_BIT_MAP_COUNT)
         list.volattr = attrgroup_t(ATTR_VOL_INFO) | attrgroup_t(ATTR_VOL_SPACEUSED)
-        struct Reply { var length: UInt32; var used: off_t }
-        var reply = Reply(length: 0, used: 0)
-        let status = withUnsafeMutableBytes(of: &reply) { buffer in
-            getattrlist(path, &list, buffer.baseAddress, buffer.count, 0)
+        // The reply: a UInt32 length, then the off_t packed straight after it (4-byte alignment, not Swift's 8).
+        var buffer = [UInt8](repeating: 0, count: 16)
+        let status = buffer.withUnsafeMutableBytes { raw in
+            getattrlist(path, &list, raw.baseAddress, raw.count, 0)
         }
-        guard status == 0, reply.used > 0 else { return nil }
-        return Int64(reply.used)
+        guard status == 0 else { return nil }
+        let used = buffer.withUnsafeBytes { $0.loadUnaligned(fromByteOffset: 4, as: Int64.self) }
+        return used > 0 ? used : nil
     }
 }
 
