@@ -186,7 +186,8 @@ struct CopyCodeButton: View {
 }
 
 /// The app's icon, with a count from the second notification on. iPhone notifications (the app usually isn't on the
-/// Mac) get an iPhone glyph instead.
+/// Mac) get the iPhone app's icon from the App Store (`IPhoneAppIcons`, 2.0), or an iPhone glyph until it's found or
+/// when it can't be.
 struct NotificationIcon: View {
     let item: NotificationItem
     var size: CGFloat = 34
@@ -194,8 +195,9 @@ struct NotificationIcon: View {
 
     var body: some View {
         Group {
-            if let icon = item.icon {
+            if let icon = item.icon ?? (item.fromIPhone ? IPhoneAppIcons.shared.icon(for: item.app) : nil) {
                 Image(nsImage: icon).resizable().interpolation(.high).aspectRatio(contentMode: .fit)
+                    .padding(item.icon == nil ? size * 0.06 : 0) // App Store artwork has no margin; Mac icons do
             } else {
                 RoundedRectangle(cornerRadius: size * 0.26, style: .continuous).fill(Color(hex: 0x3A3A3C))
                     .overlay(Image(systemName: item.fromIPhone ? "iphone" : "bell.fill")

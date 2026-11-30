@@ -186,8 +186,16 @@ struct CompactContentView: View {
             // The wing is too narrow for a word: the phone's cellular link, with the name in the body below.
             PopIcon(name: "cellularbars", color: eventTint(e))
                 .frame(maxWidth: .infinity, alignment: .trailing).padding(.trailing, IslandLayout.levelSideInset)
-        case .notification:
-            moreLabel
+        case .notification(let n):
+            HStack(spacing: 6) {
+                // From the iPhone with the app's own icon in the left wing: an iPhone glyph says where it came from.
+                if n.fromIPhone, n.icon == nil, IPhoneAppIcons.shared.icon(for: n.app) != nil {
+                    Image(systemName: "iphone").font(.system(size: 13, weight: .semibold)).foregroundStyle(IsletColor.secondary)
+                        .transition(.materialize())
+                }
+                moreLabel
+            }
+            .animation(IsletSpring.bouncy.animation, value: IPhoneAppIcons.shared.icons.count)
         case .event(let e):
             Text(e.kind == .focusOff ? "\(e.title) off" : e.title)
                 .font(.system(size: 13, weight: .semibold)).foregroundStyle(e.kind == .focusOff ? Color.isletSecondary : Color.isletText)
