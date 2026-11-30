@@ -108,21 +108,17 @@ struct NotificationActions: View {
         let reply = store.canReply(item)
         if let code = item.code { CopyCodeButton(code: code, height: height) }
         if item.isMessages {
-            // A message's banner has "Mark as Read"; here that gives way to Islet's own (DESIGN.md "Messages"): Open in
-            // Messages, and View, the conversation in the notch.
-            banner(Self.withoutMarkAsRead(item.actions), primaryLast: false)
-            Button { store.openInMessages(item) } label: { pillLabel("Open in Messages", primary: !reply) }.buttonStyle(.isletPress)
+            // 2.0: the notch is read only, so a message offers only Islet's own two (DESIGN.md "Messages"): the
+            // conversation in the notch, and Open, in Messages. The banner's Reply and Mark as Read are left out.
+            if reply {
+                Button { store.openConversation(item) } label: { pillLabel("Show conversation", primary: true) }
+                    .buttonStyle(.isletPress)
+            }
+            Button { store.openInMessages(item) } label: { pillLabel(reply ? "Open" : "Open in Messages", primary: !reply) }
+                .buttonStyle(.isletPress)
         } else {
-            banner(item.actions, primaryLast: !reply)
+            banner(item.actions, primaryLast: true)
         }
-        if reply {
-            // Islet's own: the conversation, in the notch.
-            Button { store.openConversation(item) } label: { pillLabel("View", primary: true) }.buttonStyle(.isletPress)
-        }
-    }
-
-    static func withoutMarkAsRead(_ actions: [String]) -> [String] {
-        actions.filter { $0.caseInsensitiveCompare("Mark as Read") != .orderedSame }
     }
 
     @ViewBuilder private func banner(_ actions: [String], primaryLast: Bool) -> some View {
@@ -329,7 +325,7 @@ private struct NotificationRow: View {
                 HStack(spacing: 8) {
                     Spacer(minLength: 0)
                     NotificationActions(store: store, item: item, height: NotificationList.buttonsHeight)
-                    if !store.canReply(item) {
+                    if !item.isMessages {
                         // The last pill is the main action: Open, unless the banner has its own.
                         Button { store.openNotificationInApp(item) } label: {
                             let primary = item.actions.isEmpty
