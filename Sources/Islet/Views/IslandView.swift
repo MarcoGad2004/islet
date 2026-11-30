@@ -111,6 +111,9 @@ struct IslandView: View {
                     if case .earbuds(let e)? = content {
                         EarbudsView(store: store, reading: e)
                             .transition(.opacity.animation(.easeOut(duration: 0.22).delay(0.1)))
+                    } else if case .accessory(let a)? = content {
+                        AccessoryAlertView(store: store, alert: a)
+                            .transition(.opacity.animation(.easeOut(duration: 0.22).delay(0.1)))
                     }
                 case .shazam:
                     if case .shazam(let s)? = content {

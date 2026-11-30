@@ -137,6 +137,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         case "charge": notch.store.showCharge(ChargeEvent(kind: .connected, percent: 69, minutesToFull: 72))
         case "full": notch.store.showCharge(ChargeEvent(kind: .full, percent: 100))
+        case "accessory": notch.store.showAccessory(AccessoryAlert(id: "demo", name: "Magic Mouse", symbol: "magicmouse", percent: 10))
         case "low": notch.store.showCharge(ChargeEvent(kind: .low, percent: 20, offersLowPower: true))
         case "volume": notch.store.showLevel(LevelState(kind: .volume, value: 0.5))
         case "spike": runSpike()
@@ -368,6 +369,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         wifi.start()
         // Devices connecting are left to macOS, which shows its own card for them (owner, 2026-11-24).
         bluetooth.onEarbudsChange = { [weak earbuds] in earbuds?.setPaired($0) }
+        bluetooth.onLowBattery = { [weak store] in store?.showAccessory($0) }
         bluetooth.start()
         // The case of AirPods added in Settings, opened beside the Mac (RESEARCH.md Q28). Listens only while the feature is on.
         earbuds.onChange = { [weak store, weak bluetooth] reading in

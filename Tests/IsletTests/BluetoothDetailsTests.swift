@@ -23,4 +23,15 @@ final class BluetoothDetailsTests: XCTestCase {
         XCTAssertNil(d["f4:34:f0:16:3c:56"]?.battery)
         XCTAssertNil(BluetoothController.parseDetails(Data("nonsense".utf8)))
     }
+
+    /// 2.0's accessory low-battery card: once going under 20%, once under 10%, and on connecting only at 10% or less.
+    func testLowBatteryThresholds() {
+        XCTAssertEqual(BluetoothController.lowThreshold(old: 21, new: 20), 20)
+        XCTAssertNil(BluetoothController.lowThreshold(old: 20, new: 19))
+        XCTAssertEqual(BluetoothController.lowThreshold(old: 12, new: 10), 10)
+        XCTAssertEqual(BluetoothController.lowThreshold(old: 25, new: 8), 10)
+        XCTAssertNil(BluetoothController.lowThreshold(old: 9, new: 30)) // charged back up
+        XCTAssertNil(BluetoothController.lowThreshold(old: nil, new: 15))
+        XCTAssertEqual(BluetoothController.lowThreshold(old: nil, new: 7), 10)
+    }
 }

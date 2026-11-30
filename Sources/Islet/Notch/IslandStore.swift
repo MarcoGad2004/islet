@@ -50,6 +50,8 @@ final class IslandStore {
     @ObservationIgnored private var earbudsDismissed = false
     @ObservationIgnored private var earbudsTask: Task<Void, Never>?
     static let earbudsSeconds: Double = 25
+    private(set) var accessory: AccessoryAlert?
+    @ObservationIgnored private var accessoryTask: Task<Void, Never>?
     /// Shazam listening or showing what it found (DESIGN.md "Shazam").
     private(set) var shazam: ShazamState?
     @ObservationIgnored private let shazamListener = ShazamListener()
@@ -204,6 +206,7 @@ final class IslandStore {
         if let notification { return .notification(notification) }
         if let shazam { return .shazam(shazam) }
         if let earbuds { return .earbuds(earbuds) }
+        if let accessory { return .accessory(accessory) }
         if let progress { return .progress(progress) }
         if let event { return .event(event) }
         if let charge { return .charge(charge) }
@@ -249,6 +252,7 @@ final class IslandStore {
             if case .event = c { return eventWingsFit ? .eventWings : .chin } // names need the wide bar or the chin
             if case .charge(let ch) = c, ch.offersLowPower { return wingsFit ? .levelWings : .chin } // the button goes in the body
             if case .earbuds = c { return .earbuds }
+            if case .accessory = c { return .earbuds } // the same card
             if case .shazam = c { return .shazam } // sized in targetMetrics: the bar, the chin, or the song's card
             // Hovered: the card. Otherwise the wide bar with the text in its body, or the chin.
             if case .notification = c { return pointerInside ? .notification : (wingsFit ? .levelWings : .chin) }
@@ -525,6 +529,7 @@ final class IslandStore {
     func click() {
         if case .shazam? = content, !expanded { shazamClicked(); return }
         if earbuds != nil, !expanded, notification == nil { dismissEarbuds(); return }
+        if accessory != nil, earbuds == nil, !expanded, notification == nil { dismissAccessory(); return }
         if let n = notification, !expanded {
             // A Messages one opens as its conversation; if it can't be found, in Messages as usual.
             openConversation(n) { [weak self] in self?.removeNotification(n, .shown) }
@@ -704,6 +709,7 @@ final class IslandStore {
         if skip != nil { return }
         if case .shazam? = content, !expanded { endShazam(); return }
         if earbuds != nil, !expanded, notifications.isEmpty { dismissEarbuds(); return }
+        if accessory != nil, !expanded, notifications.isEmpty { dismissAccessory(); return }
         if !notifications.isEmpty, !expanded { endAllNotifications(.closed); return }
         if expanded { collapse(); return }
         if mediaVisible && charge == nil && level == nil && event == nil && unlockStart == nil {
@@ -1385,6 +1391,25 @@ final class IslandStore {
             }
         }
         earbuds = reading
+        refresh()
+    }
+
+    /// An accessory's battery is low: its card shows for a few seconds; a click or a swipe up sends it away.
+    func showAccessory(_ alert: AccessoryAlert) {
+        recomputeLayout()
+        accessory = alert
+        accessoryTask?.cancel()
+        accessoryTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(alert.seconds))
+            guard !Task.isCancelled else { return }
+            self?.dismissAccessory()
+        }
+        refresh()
+    }
+
+    func dismissAccessory() {
+        accessoryTask?.cancel()
+        accessory = nil
         refresh()
     }
 

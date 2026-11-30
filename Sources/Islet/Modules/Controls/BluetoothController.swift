@@ -39,6 +39,12 @@ final class BluetoothController: NSObject {
     /// The AirPods among them, to know whose case is whose (`PairedEarbuds.sender`).
     private(set) var earbuds: [PairedEarbuds] = []
     @ObservationIgnored var onEarbudsChange: (([PairedEarbuds]) -> Void)?
+    /// A connected accessory's charge fell to 20% or 10% (2.0): the notch's low-battery card.
+    @ObservationIgnored var onLowBattery: ((AccessoryAlert) -> Void)?
+    /// The last charge seen for each connected device, by address, to notice it crossing 20% and 10%.
+    @ObservationIgnored private var lastLevels: [String: Int] = [:]
+    /// While an accessory is connected, its charge is read every few minutes so a low battery is noticed.
+    @ObservationIgnored private var batteryTicker: Task<Void, Never>?
     private(set) var busy: Set<String> = []
     /// Devices being connected, which can be cancelled, by address (`busy` also has those disconnecting).
     private(set) var connecting: [String: ConnectAttempt] = [:]
@@ -84,7 +90,18 @@ final class BluetoothController: NSObject {
         }
         refresh()
         note = IOBluetoothDevice.register(forConnectNotifications: self, selector: #selector(connectCallback(_:device:)))
+        batteryTicker?.cancel()
+        batteryTicker = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(Self.batteryCheckInterval))
+                guard let self, !Task.isCancelled else { return }
+                if devices.contains(where: \.connected) { refresh() }
+            }
+        }
     }
+
+    /// How often a connected accessory's charge is read for the low-battery card: System Information takes about 60 ms.
+    static let batteryCheckInterval: TimeInterval = 5 * 60
 
     func refresh() {
         guard CBManager.authorization == .allowedAlways else { return }
@@ -166,6 +183,28 @@ final class BluetoothController: NSObject {
             return d
         }.sorted { ($0.connected ? 0 : 1, $0.name) < ($1.connected ? 0 : 1, $1.name) }
         updateEarbuds()
+        checkLowBatteries()
+    }
+
+    /// A connected accessory going under 20% or 10% shows the low-battery card once for each (2.0). One that connects
+    /// already low says so once, at 10% or less; a device that disconnects starts afresh.
+    private func checkLowBatteries() {
+        var seen: [String: Int] = [:]
+        for d in devices where d.connected {
+            guard let level = d.battery?.main else { continue }
+            seen[d.id] = level
+            if Self.lowThreshold(old: lastLevels[d.id], new: level) != nil {
+                onLowBattery?(AccessoryAlert(id: d.id, name: d.name, symbol: d.icon, percent: level))
+            }
+        }
+        lastLevels = seen
+    }
+
+    /// The threshold a charge just crossed (20 or 10), if any. With nothing seen before, only 10% or less counts.
+    nonisolated static func lowThreshold(old: Int?, new: Int) -> Int? {
+        guard let old else { return new <= 10 ? 10 : nil }
+        for t in [10, 20] where old > t && new <= t { return t }
+        return nil
     }
 
     /// "38-C4-3A-16-FF-CD" and "38:c4:3a:16:ff:cd" alike.

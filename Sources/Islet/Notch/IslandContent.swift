@@ -16,6 +16,8 @@ enum IslandContent {
     case shazam(ShazamState)
     /// An AirPods case opened next to the Mac: the card with the earbuds and the case (DESIGN.md "AirPods case").
     case earbuds(EarbudsReading)
+    /// A Bluetooth accessory's battery running low (2.0): a card like the AirPods case's.
+    case accessory(AccessoryAlert)
     case media
 
     /// Identity for cross-fades: content of the same kind updates in place.
@@ -30,6 +32,7 @@ enum IslandContent {
         case .notification: "notification" // a new one fades across inside the card, not by remounting
         case .shazam: "shazam" // listening turns into the result in place, so its pieces can move
         case .earbuds: "earbuds"
+        case .accessory: "accessory"
         case .media: "media"
         }
     }
@@ -103,6 +106,17 @@ struct XDRCue: Equatable {
     static let holdSeconds = 1.0
     /// The nudge: how long the bar shows 100 before the hint takes its place.
     static let hintDelay = 0.7
+}
+
+/// A connected accessory (AirPods, a mouse, a keyboard) at 20% or 10% (2.0).
+struct AccessoryAlert: Equatable, Sendable {
+    /// The device's address.
+    var id: String
+    var name: String
+    /// Its SF Symbol, as the Bluetooth list draws it.
+    var symbol: String
+    var percent: Int
+    var seconds: Double { 5 }
 }
 
 struct ChargeEvent: Equatable {
