@@ -79,7 +79,7 @@ struct BatteryPage: View {
     /// left and the power flowing), else what the charger is powering, else the energy stored.
     @ViewBuilder private func lastTile(_ s: PowerMonitor.State, _ d: PowerMonitor.Details) -> some View {
         let target = d.chargeLimit ?? 100
-        if s.charging, let m = Self.minutesToFull(d, target: target) ?? s.minutesToFull {
+        if s.charging, let m = Self.minutesToFull(d, target: target, macOS: s.minutesToFull) ?? s.minutesToFull {
             // To the charge limit when there is one (macOS's own estimate is to 100%).
             StatTile(label: target < 100 ? "UNTIL \(target)%" : "UNTIL FULL", value: Self.duration(m),
                      detail: target < 100 ? "Charge limit" : "At this rate")
@@ -101,19 +101,33 @@ struct BatteryPage: View {
         return Int((wh / w * 60).rounded())
     }
 
-    /// Energy still to go in, up to `target` percent, over what's flowing into the battery now.
-    static func minutesToFull(_ d: PowerMonitor.Details, target: Int) -> Int? {
-        guard let now = d.storedWh, let full = d.fullWh, let w = d.batteryWatts, w > 0.5 else { return nil }
-        let goal = full * Double(target) / 100
-        guard goal > now else { return nil }
-        // Charging slows near the top (the charger holds the voltage and the current tapers): above `taperFrom` the
-        // energy is counted at half the power. Without it the estimate came out about 40% under macOS's at 100%
-        // (2026-11-30). The power now is taken as the power below the taper, unless it's already in it.
+    /// Energy still to go in, up to `target` percent, over the power the battery charges at.
+    ///
+    /// Charging slows near the top (the charger holds the voltage and the current tapers): above `taperFrom` the
+    /// energy is counted at half the power. The power below the taper comes from, best first:
+    /// - macOS's own time to full (`macOS`, minutes to 100%) when it has one: the power that makes this model agree
+    ///   with it, so a time to a limit matches macOS's figure;
+    /// - else what flows into the battery now, but no less than what the charger can spare over the Mac's own draw
+    ///   (capped at a 0.7C charge): right after plug-in the current is still ramping up, and taken alone it gave
+    ///   "3.5 hours" for 20 to 85% on a 60 W charger where macOS said about 1 hour (2026-11-30).
+    static func minutesToFull(_ d: PowerMonitor.Details, target: Int, macOS: Int? = nil) -> Int? {
+        guard let now = d.storedWh, let full = d.fullWh, full > 0 else { return nil }
         let knee = full * taperFrom
-        let base = now >= knee ? w * 2 : w
-        let before = max(0, min(goal, knee) - now), after = goal - max(now, knee)
-        let hours = before / base + max(0, after) / (base / 2)
-        return Int((hours * 60).rounded())
+        // Energy to go, weighted: the part above the knee counts double (it goes in at half the power).
+        func units(_ goal: Double) -> Double { max(0, min(goal, knee) - now) + 2 * max(0, goal - max(now, knee)) }
+        let goal = full * Double(target) / 100
+        let need = units(goal)
+        guard need > 0 else { return nil }
+        var base: Double?
+        if let macOS, macOS > 0, units(full) > 0 { base = units(full) / (Double(macOS) / 60) }
+        if base == nil {
+            let measured = d.batteryWatts.map { now >= knee ? $0 * 2 : $0 } ?? 0
+            let spare = d.adapterWatts.map { min(Double($0) * 0.9 - (d.systemWatts ?? 0), full * 0.7) } ?? 0
+            let b = max(measured, spare)
+            if b > 0.5 { base = b }
+        }
+        guard let base else { return nil }
+        return Int((need / base * 60).rounded())
     }
 
     /// Where charging starts to slow, as a share of full.

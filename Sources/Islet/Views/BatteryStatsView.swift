@@ -95,9 +95,9 @@ struct BatteryStatsView: View {
             rows.append(("Status", "Holding at \(limit)%"))
         } else if s.charging, let limit = d.chargeLimit {
             // To the limit, not to 100% (macOS's own estimate is to full).
-            rows.append(("Time to \(limit)%", BatteryPage.minutesToFull(d, target: limit).map(duration) ?? "Calculating…"))
+            rows.append(("Time to \(limit)%", BatteryPage.minutesToFull(d, target: limit, macOS: s.minutesToFull).map(duration) ?? "Calculating…"))
         } else if s.charging {
-            rows.append(("Time to Full", (BatteryPage.minutesToFull(d, target: 100) ?? s.minutesToFull).map(duration) ?? "Calculating…"))
+            rows.append(("Time to Full", (s.minutesToFull ?? BatteryPage.minutesToFull(d, target: 100)).map(duration) ?? "Calculating…"))
         } else if s.onAC {
             rows.append(("Status", "Not Charging"))
         } else {
