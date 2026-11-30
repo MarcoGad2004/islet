@@ -312,7 +312,7 @@ proc_sent() {
     queue=$(echo $kids); [ -n "$queue" ] && all="$all$queue "
   done
   nettop -P -L 1 -n -x -J bytes_out 2> /dev/null \
-    | awk -F, -v p="$all" 'NR > 1 { n = $1; sub(/.*\./, "", n); if (index(p, " " n " ")) s += $2 } END { print s + 0 }' || echo 0
+    | awk -F, -v p="$all" 'NR > 1 { n = $1; sub(/.*\./, "", n); if (index(p, " " n " ")) s += $2 } END { print s + 0 }' || true   # awk prints the 0 itself when nettop fails
 }
 # A speed meter: meter_start <7|10> on the network interface (7 = received, 10 = sent), or meter_start p <pid> for
 # what one upload has sent; then meter_tick sets M_DONE (bytes since the start) and M_RATE (bytes per second, smoothed).

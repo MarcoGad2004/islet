@@ -5,6 +5,8 @@ heading, so add the section (as `## <version> (unreleased)`) before releasing. I
 
 ## 1.7.6 (unreleased)
 
+See what's new before you update, bigger controls for videos and podcasts, your Mac's exact specs, connections you can cancel, and an AirPods card only for the AirPods you add.
+
 **New**
 
 - **Bigger Now Playing controls for videos, podcasts and other non-music players.** In a browser or any player other than Music and Spotify, the name now runs the whole width beside the cover and wraps to a second line instead of being cut off. Play and pause moved down between back and forward, and all three are now wide labelled buttons (Back, Pause, Forward) that are much easier to hit. Players with their own previous and next track keep those beside the name. Music and Spotify are unchanged.
