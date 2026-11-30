@@ -542,7 +542,7 @@ struct ControlStage: View {
             // Under a two-line name both sit a little lower.
             let lineY: CGFloat = modes ? 96 : 100
             Scrubber(media: m) { monitor.seek(to: $0) }
-                .slot(CGRect(x: 68, y: lineY, width: W - 68, height: 18), visible: isMedia && !m.isBrowser)
+                .slot(CGRect(x: 68, y: lineY - 3, width: W - 68, height: 24), visible: isMedia && !m.isBrowser)
             siteLine(m, monitor)
                 .slot(CGRect(x: 68, y: lineY, width: W - 68, height: 18), visible: isMedia && m.isBrowser)
 
