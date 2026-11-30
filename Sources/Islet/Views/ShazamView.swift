@@ -168,7 +168,7 @@ struct ShazamView: View {
                 .frame(width: 26, height: 26).background(IsletCard(shape: Circle()))
                 .contentShape(Circle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.isletPress)
         .help(help)
     }
 
@@ -354,7 +354,7 @@ private struct CopyLine: View {
             }
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.isletPress)
         .onHover { hover = $0 }
         .help("Copy")
     }

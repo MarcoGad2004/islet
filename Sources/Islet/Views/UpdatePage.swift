@@ -32,7 +32,7 @@ struct UpdatePage: View {
                         .background(Capsule().fill(Color(hex: 0x0A84FF)))
                         .contentShape(Capsule())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.isletPress)
                 .fixedSize()
             }
             .frame(height: 48)
@@ -68,7 +68,7 @@ struct UpdatePage: View {
                             .background(IsletCard(shape: Capsule()))
                             .contentShape(Capsule())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.isletPress)
                 }
             }
             .padding(.leading, 8).padding(.bottom, 4)

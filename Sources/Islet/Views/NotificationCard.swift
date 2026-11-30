@@ -111,13 +111,13 @@ struct NotificationActions: View {
             // A message's banner has "Mark as Read"; here that gives way to Islet's own (DESIGN.md "Messages"): Open in
             // Messages, and View, the conversation in the notch.
             banner(Self.withoutMarkAsRead(item.actions), primaryLast: false)
-            Button { store.openInMessages(item) } label: { pillLabel("Open in Messages", primary: !reply) }.buttonStyle(.plain)
+            Button { store.openInMessages(item) } label: { pillLabel("Open in Messages", primary: !reply) }.buttonStyle(.isletPress)
         } else {
             banner(item.actions, primaryLast: !reply)
         }
         if reply {
             // Islet's own: the conversation, in the notch.
-            Button { store.openConversation(item) } label: { pillLabel("View", primary: true) }.buttonStyle(.plain)
+            Button { store.openConversation(item) } label: { pillLabel("View", primary: true) }.buttonStyle(.isletPress)
         }
     }
 
@@ -140,7 +140,7 @@ struct NotificationActions: View {
                 Button { store.removeNotification(item, .action(name)) } label: {
                     pillLabel(name, primary: primaryLast && i == actions.count - 1)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.isletPress)
             }
         }
     }
@@ -184,7 +184,7 @@ struct CopyCodeButton: View {
             .contentShape(Capsule())
             .animation(.easeOut(duration: 0.15), value: copied)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.isletPress)
         .help("Copy the code")
     }
 }
@@ -263,7 +263,7 @@ struct NotificationList: View {
                     Image(systemName: "chevron.left").font(.system(size: 11, weight: .bold)).foregroundStyle(Color.isletText)
                         .frame(width: 24, height: 24).background(Circle().fill(Color.isletRing))
                 }
-                .buttonStyle(.plain).help("Back")
+                .buttonStyle(.isletPress).help("Back")
                 Text("JUST NOW · \(store.notificationCount)").font(.system(size: 11, weight: .semibold)).tracking(0.6)
                     .foregroundStyle(Color.isletTertiary).monospacedDigit()
                 Spacer()
@@ -271,7 +271,7 @@ struct NotificationList: View {
                     Text("Clear all").font(.system(size: 11, weight: .semibold)).foregroundStyle(Color.isletText)
                         .padding(.horizontal, 10).frame(height: 24).background(Capsule().fill(Color.isletRing))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.isletPress)
             }
             .padding(.horizontal, 10)
             .frame(height: Self.headerHeight)
@@ -318,12 +318,12 @@ private struct NotificationRow: View {
                     }
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.isletPress)
                 Button { store.removeNotification(item, .closed) } label: {
                     Image(systemName: "xmark").font(.system(size: 9, weight: .bold)).foregroundStyle(Color.isletText)
                         .frame(width: 24, height: 24).background(Circle().fill(Color.isletRing))
                 }
-                .buttonStyle(.plain).accessibilityLabel("Close")
+                .buttonStyle(.isletPress).accessibilityLabel("Close")
             }
             if open {
                 HStack(spacing: 8) {
@@ -338,7 +338,7 @@ private struct NotificationRow: View {
                                 .background(Capsule().fill(primary ? Color.isletText : Color.isletRing))
                                 .contentShape(Capsule())
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.isletPress)
                     }
                 }
                 .padding(.top, 10)
@@ -399,7 +399,7 @@ struct NotificationPill: View {
                 .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color.white.opacity(hover ? 0.05 : 0)))
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.isletPress)
             .onHover { hover = $0 }
             .animation(.easeOut(duration: 0.2), value: store.notificationCount)
         }

@@ -27,7 +27,7 @@ struct ConversationView: View {
                 Image(systemName: "chevron.left").font(.system(size: 12, weight: .bold)).foregroundStyle(Color.isletText)
                     .frame(width: 28, height: 28).background(Circle().fill(Color.isletRing))
             }
-            .buttonStyle(.plain).help("All conversations").accessibilityLabel("Back")
+            .buttonStyle(.isletPress).help("All conversations").accessibilityLabel("Back")
             ChatAvatar(photo: store.messages?.photo(forChat: conversation.chatID), initial: conversation.initial,
                        chatID: conversation.chatID, size: 32)
             VStack(alignment: .leading, spacing: 1) {
@@ -54,7 +54,7 @@ struct ConversationView: View {
             .background(Capsule().fill(tint))
             .contentShape(Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.isletPress)
     }
 
     private func openInMessages() {

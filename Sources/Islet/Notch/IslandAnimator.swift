@@ -39,7 +39,11 @@ final class FrameClock: NSObject {
 final class IslandAnimator {
     private(set) var metrics: IslandMetrics
 
-    private struct Spring { var response: Double; var damping: Double }
+    private struct Spring {
+        var response: Double; var damping: Double
+        init(response: Double, damping: Double) { self.response = response; self.damping = damping }
+        init(_ s: IsletSpring) { response = s.response; damping = s.damping }
+    }
     private struct Channel {
         var value = 0.0, velocity = 0.0, target = 0.0
         var spring = Spring(response: 0.3, damping: 1)
@@ -166,6 +170,12 @@ final class IslandAnimator {
             // it (or the reverse), all on the same spring so nothing lags behind.
             let morph = Spring(response: 0.42, damping: 0.8)
             specs = [(morph, 0), (morph, 0), (morph, 0), (morph, 0), (morph, 0), (morph, 0), (morph, 0)]
+        } else if growsBody && target.bh <= 70 {
+            // The chin (and quick info's chin) opening: one continuous glide (owner, 2026-11-30). The body drops and
+            // widens together on the Drop spring, the width trailing by 40 ms, and the corners round as it goes,
+            // instead of dropping at the notch's width, stopping, then bubbling out.
+            let glide = Spring(IsletSpring.drop)
+            specs = [(glide, 0.04), (glide, 0), (glide, 0.04), (glide, 0), (glide, 0), (glide, 0), (glide, 0.04)]
         } else if growsBody {
             // Flow down first, bubble out sideways from 0.2 s, corners from 0.12 s, inner curves from 0.22 s.
             let down = Spring(response: 0.32, damping: 1)
@@ -185,10 +195,18 @@ final class IslandAnimator {
             goal.br = target.br + 4
             goal.ic = 0
             then = target
-            let swell = Spring(response: 0.3, damping: 0.8)
-            let inward = Spring(response: 0.18, damping: 1)
-            let up = Spring(response: 0.26, damping: 1)
-            specs = [(swell, 0), (swell, 0), (inward, 0), (up, 0.06), (inward, 0), (up, 0.06), (inward, 0)]
+            if current.bh <= 70 {
+                // The chin closing: the same glide in reverse (owner, 2026-11-30). The body pulls in while it rises,
+                // on one smooth motion into the pill, rather than pulling in first and then rolling up.
+                let smooth = Spring(IsletSpring.smooth)
+                let up = Spring(response: 0.32, damping: 1)
+                specs = [(smooth, 0), (smooth, 0), (smooth, 0), (up, 0), (smooth, 0), (smooth, 0), (smooth, 0)]
+            } else {
+                let swell = Spring(response: 0.3, damping: 0.8)
+                let inward = Spring(response: 0.18, damping: 1)
+                let up = Spring(response: 0.26, damping: 1)
+                specs = [(swell, 0), (swell, 0), (inward, 0), (up, 0.06), (inward, 0), (up, 0.06), (inward, 0)]
+            }
         } else if shrinksBody {
             // Reverse, as two separate steps so they never fight: the width pulls in to the notch's (settled by
             // 0.22 s), then the body rolls straight up behind the stem.
@@ -212,7 +230,7 @@ final class IslandAnimator {
             specs = [(inward, 0), (swell, 0), (inward, 0), (swell, 0), (swell, 0), (swell, 0), (swell, 0)]
         } else if widthChange > 40 {
             // Wings spring out with the soft overshoot (~0.55 s).
-            let width = Spring(response: 0.5, damping: 0.62)
+            let width = Spring(IsletSpring.island)
             let other = Spring(response: 0.35, damping: 0.9)
             specs = [(width, 0), (other, 0), (width, 0), (other, 0), (other, 0), (other, 0), (other, 0)]
         } else if widthChange > 2 || target.sh - current.sh > 2 {

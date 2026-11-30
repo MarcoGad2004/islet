@@ -7,22 +7,18 @@ struct IslandView: View {
     /// Quick info's pieces and the panel's share it, so they glide from one to the other (DESIGN.md "Quick info").
     @Namespace private var quickInfo
 
-    /// Content fades in after the shape has mostly settled: 0.12 s for wings, 0.36 s for body shapes.
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    /// Content materializes (DESIGN.md "Design language"): from 90% with a clearing blur on Bouncy, starting while the
+    /// shape is still opening rather than after it settles. Callers pass 1.7.6's delays; a body's 0.36 s becomes 0.14 s.
     private func fade(_ delay: Double = 0.36) -> AnyTransition {
-        .asymmetric(
-            insertion: .opacity.combined(with: .scale(scale: 0.96)).animation(.easeOut(duration: 0.3).delay(delay)),
-            removal: .opacity.animation(.easeOut(duration: 0.12)))
+        .materialize(delay: delay >= 0.3 ? IsletMotion.contentDelayBody : delay, reduceMotion: reduceMotion)
     }
 
-    /// Wings content leaving: it draws in toward the notch with the wings as it fades, instead of vanishing in place
-    /// while the shape is still moving.
+    /// Wings content: arrives the same way; leaving, it draws in toward the notch with the wings (to 82%) as it fades
+    /// on Exit, so nothing is left over the glass strip or the desktop while the shape pulls in past it.
     private func wingsFade(_ delay: Double) -> AnyTransition {
-        .asymmetric(
-            insertion: .opacity.combined(with: .scale(scale: 0.96)).animation(.easeOut(duration: 0.3).delay(delay)),
-            // The fade leads (gone in 0.1 s) so nothing is left over the glass strip or the desktop while the shape is
-            // still pulling in past it (a song's name under the wide bar on a swipe up); the draw-in follows the wings.
-            removal: AnyTransition.opacity.animation(.easeOut(duration: 0.1))
-                .combined(with: AnyTransition.scale(scale: 0.82).animation(.easeIn(duration: 0.2))))
+        .materialize(delay: delay <= 0.12 ? IsletMotion.contentDelayWings : delay, exitScale: 0.82, reduceMotion: reduceMotion)
     }
 
     /// The level moving from the row under the unlock to its own place: one spring for every piece.
@@ -112,17 +108,17 @@ struct IslandView: View {
                 case .earbuds:
                     if case .earbuds(let e)? = content {
                         EarbudsView(store: store, reading: e)
-                            .transition(.opacity.animation(.easeOut(duration: 0.22).delay(0.1)))
+                            .transition(.materialize(delay: 0.1, reduceMotion: reduceMotion))
                     } else if case .accessory(let a)? = content {
                         AccessoryAlertView(store: store, alert: a)
-                            .transition(.opacity.animation(.easeOut(duration: 0.22).delay(0.1)))
+                            .transition(.materialize(delay: 0.1, reduceMotion: reduceMotion))
                     }
                 case .shazam:
                     if case .shazam(let s)? = content {
                         // Pulled in, the mark is already where it listens: nothing fades in.
                         ShazamView(store: store, state: s)
                             .transition(.asymmetric(
-                                insertion: s.pulled ? .identity : .opacity.animation(.easeOut(duration: 0.22).delay(0.08)),
+                                insertion: s.pulled ? .identity : .materialize(delay: 0.08, reduceMotion: reduceMotion),
                                 removal: .opacity.combined(with: .scale(scale: 0.85)).animation(.easeOut(duration: 0.14))))
                     }
                 case .quickBar, .quickChin:

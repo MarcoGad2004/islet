@@ -56,7 +56,7 @@ struct BatteryStatsView: View {
                     .background(IsletCard(shape: Capsule()))
                     .contentShape(Capsule())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.isletPress)
                 .help("Open Dynamic Peninsula's control center")
                 Spacer()
                 SettingsLink(title: "Battery Settings…", pane: SystemSettings.battery)

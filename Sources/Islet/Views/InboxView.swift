@@ -32,7 +32,7 @@ struct InboxView: View {
                     Text("MESSAGES").font(.system(size: 11, weight: .semibold)).tracking(0.8)
                 }.foregroundStyle(Color.isletSecondary).frame(height: 26)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.isletPress)
             if messages.unreadCount > 0 {
                 Text("\(messages.unreadCount) unread").font(.system(size: 11, weight: .semibold)).foregroundStyle(Color(hex: 0x0A84FF))
                     .contentTransition(.numericText())
@@ -49,7 +49,7 @@ struct InboxView: View {
                 .foregroundStyle(Color.isletText).padding(.horizontal, 10).frame(height: 26)
                 .background(Capsule().fill(Color.isletRing))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.isletPress)
         }
         .frame(height: 30)
     }
@@ -79,7 +79,7 @@ struct InboxView: View {
             .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(new ? Color.white.opacity(0.06) : .clear))
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.isletPress)
     }
 
     /// "11:31 AM" today, "Yesterday", a weekday this week, else "12 Nov".

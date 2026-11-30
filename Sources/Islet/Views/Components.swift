@@ -1,11 +1,15 @@
 import SwiftUI
 
-/// Album artwork (or the placeholder) that cross-fades on track change and dims when paused.
+/// Album artwork (or the placeholder) that cross-fades on track change and dims when paused. In the compact island
+/// (`compact`) a pause also settles it back to 86% with a pause symbol popping onto it, and play swells it back past
+/// full size for a beat (DESIGN.md "Design language", owner 2026-11-30).
 struct ArtworkView: View {
     var image: NSImage?
     var size: CGFloat
     var radius: CGFloat
     var playing = true
+    var compact = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         ZStack {
@@ -19,9 +23,22 @@ struct ArtworkView: View {
         }
         .frame(width: size, height: size)
         .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
-        .opacity(playing ? 1 : 0.5)
+        .opacity(playing ? 1 : compact ? 0.55 : 0.5)
+        .overlay {
+            if compact && !playing {
+                Image(systemName: "pause.fill")
+                    .font(.system(size: size * 0.42, weight: .bold))
+                    .foregroundStyle(.white)
+                    .shadow(color: .black.opacity(0.5), radius: 2)
+                    .transition(reduceMotion ? .opacity : .asymmetric(
+                        insertion: .scale(scale: 0.3).combined(with: .opacity).animation(IsletMotion.pop),
+                        removal: .scale(scale: 0.6).combined(with: .opacity).animation(IsletSpring.exit.animation)))
+            }
+        }
+        .scaleEffect(compact && !playing && !reduceMotion ? 0.86 : 1)
         .animation(.easeInOut(duration: 0.3), value: image?.hash)
-        .animation(.easeOut(duration: 0.4), value: playing)
+        .animation(reduceMotion ? .easeOut(duration: 0.2) : playing ? IsletMotion.release : IsletSpring.snappy.animation,
+                   value: playing)
     }
 }
 

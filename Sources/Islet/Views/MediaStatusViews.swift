@@ -64,7 +64,7 @@ struct StatusPill<Icon: View>: View {
             .background(Capsule().fill(fill.opacity(hover ? 1.4 : 1)))
             .contentShape(Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.isletPress)
         .help(help)
         .onHover { hover = $0 }
         .animation(.easeOut(duration: 0.15), value: look)
@@ -208,7 +208,7 @@ private struct MediaWideButton: View {
             }
             .contentShape(shape)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.isletPress)
         .onHover { hover = $0 }
         .animation(.easeOut(duration: 0.15), value: hover)
         .help(help)
@@ -236,7 +236,7 @@ private struct MediaRowButton: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.isletPress)
         .onHover { hover = $0 }
         .animation(.easeOut(duration: 0.15), value: on)
         .help(caption)

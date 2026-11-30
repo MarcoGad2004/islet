@@ -30,7 +30,7 @@ struct BatteryPage: View {
                         .padding(.horizontal, 9).frame(height: 22).background(IsletCard(shape: Capsule()))
                         .contentShape(Capsule())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.isletPress)
                     .help("Charging stops at \(limit)%. Change it in Battery settings.")
                 }
             }
@@ -219,7 +219,7 @@ struct EnergyModeRow: View {
                     .background { if selected { IsletCard(shape: Capsule()) } }
                     .contentShape(Capsule())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.isletPress)
             }
         }
         .padding(3)

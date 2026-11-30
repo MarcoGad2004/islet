@@ -12,7 +12,7 @@ struct SettingsLink: View {
                 .padding(.horizontal, 10).frame(height: 22)
                 .background(IsletCard(shape: Capsule()))
                 .contentShape(Capsule())
-        }.buttonStyle(.plain)
+        }.buttonStyle(.isletPress)
     }
 }
 
@@ -87,7 +87,7 @@ struct DetailRow<Icon: View, Trailing: View>: View {
             }
             .contentShape(shape)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.isletPress)
         .onHover { hover = $0 }
         .animation(.easeOut(duration: 0.15), value: hover)
     }
@@ -115,6 +115,7 @@ struct SourceIcon: View {
     var bundleID: String
     var size: CGFloat
     var playing: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @MainActor private static var cache: [String: NSImage] = [:]
 
@@ -128,7 +129,9 @@ struct SourceIcon: View {
         }
         .frame(width: size, height: size)
         .opacity(playing ? 1 : 0.45)
-        .animation(.easeOut(duration: 0.3), value: playing)
+        .scaleEffect(playing || reduceMotion ? 1 : 0.9)
+        .animation(reduceMotion ? .easeOut(duration: 0.2) : playing ? IsletSpring.bouncy.animation : IsletSpring.snappy.animation,
+                   value: playing)
     }
 
     @MainActor static func icon(_ id: String) -> NSImage? {
@@ -170,7 +173,7 @@ struct DisplayToggleRow: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(IsletCard(shape: RoundedRectangle(cornerRadius: 14, style: .continuous)))
             .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-        }.buttonStyle(.plain)
+        }.buttonStyle(.isletPress)
     }
 }
 
@@ -239,7 +242,7 @@ private struct ConnectingMark: View {
         HStack(spacing: 8) {
             ProgressView().controlSize(.small)
             Button("Cancel", action: cancel)
-                .buttonStyle(.plain).font(.system(size: 10, weight: .semibold)).foregroundStyle(Color.isletText)
+                .buttonStyle(.isletPress).font(.system(size: 10, weight: .semibold)).foregroundStyle(Color.isletText)
                 .padding(.horizontal, 9).frame(height: 20).background(Capsule().fill(Color.white.opacity(0.12)))
         }
     }
@@ -272,7 +275,7 @@ struct WiFiContent: View {
                         }
                         .foregroundStyle(Color.isletSecondary).frame(width: 20, height: 20).contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain).disabled(wifi.scanning).help("Refresh the list")
+                    .buttonStyle(.isletPress).disabled(wifi.scanning).help("Refresh the list")
                 }
                 if let e = wifi.error { Text(e).font(.system(size: 11)).foregroundStyle(Color.isletRedText).lineLimit(1) }
                 else if wifi.powerOn && wifi.locationAllowed {
@@ -305,7 +308,7 @@ struct WiFiContent: View {
             HStack(spacing: 6) {
                 ProgressView().controlSize(.mini)
                 Button("Stop") { t.cancel() }
-                    .buttonStyle(.plain).font(.system(size: 10, weight: .semibold)).foregroundStyle(Color.isletText)
+                    .buttonStyle(.isletPress).font(.system(size: 10, weight: .semibold)).foregroundStyle(Color.isletText)
                     .padding(.horizontal, 9).frame(height: 20).background(Capsule().fill(Color.white.opacity(0.12)))
             }
         case .done: speedButton("Test speed again")
@@ -340,7 +343,7 @@ struct WiFiContent: View {
 
     private func speedButton(_ title: String) -> some View {
         Button(title) { SpeedTest.shared.run() }
-            .buttonStyle(.plain).font(.system(size: 10, weight: .semibold)).foregroundStyle(Color.isletText)
+            .buttonStyle(.isletPress).font(.system(size: 10, weight: .semibold)).foregroundStyle(Color.isletText)
             .padding(.horizontal, 9).frame(height: 20).background(Capsule().fill(Color.white.opacity(0.12)))
     }
 
@@ -412,7 +415,7 @@ struct WiFiContent: View {
                 else if connected {
                     // The speed test's button is on the line below, under this one (`accessory`).
                     Button("Disconnect") { Task { await wifi.disconnect() } }
-                        .buttonStyle(.plain).font(.system(size: 10, weight: .semibold)).foregroundStyle(Color.isletText)
+                        .buttonStyle(.isletPress).font(.system(size: 10, weight: .semibold)).foregroundStyle(Color.isletText)
                         .padding(.horizontal, 9).frame(height: 20).background(Capsule().fill(Color.white.opacity(0.12)))
                 }
                 else if let phone { HotspotDetail(phone: phone) }
@@ -469,7 +472,7 @@ struct WiFiContent: View {
                     Image(systemName: showPassword ? "eye.slash" : "eye").font(.system(size: 11, weight: .medium))
                         .foregroundStyle(Color.isletSecondary).frame(width: 22, height: 20).contentShape(Rectangle())
                 }
-                .buttonStyle(.plain).help(showPassword ? "Hide the password" : "Show the password")
+                .buttonStyle(.isletPress).help(showPassword ? "Hide the password" : "Show the password")
                 Button("Join") { join(n) }.controlSize(.small).disabled(!ready(n) || wifi.joining != nil)
                 if wifi.joining == n.ssid { ProgressView().controlSize(.small) }
                 // While it's joining, Cancel stops that and leaves what was typed; otherwise it goes back to the list.

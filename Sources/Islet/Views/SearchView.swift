@@ -375,7 +375,7 @@ private struct ContactButtons: View {
                         .background(IsletCard(shape: Circle()))
                         .contentShape(Circle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.isletPress)
                 .help(a.verb)
             }
         }

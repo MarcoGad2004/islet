@@ -149,7 +149,7 @@ struct ControlStage: View {
                             .contentTransition(.opacity)
                     }.foregroundStyle(Color.isletSecondary).frame(height: 26)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.isletPress)
                 if mode == .wifi || mode == .bluetooth { detailSwitch(mode) }
             }
             .opacity(mode == .controls ? 0 : 1)
@@ -239,7 +239,7 @@ struct ControlStage: View {
             .background(Capsule().fill(Color(hex: 0x0A84FF)))
             .contentShape(Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.isletPress)
         .accessibilityLabel("Update \(version)")
         .help("Dynamic Peninsula \(version) is available. Click to see what's new.")
         .transition(.scale(scale: 0.6).combined(with: .opacity))
@@ -279,7 +279,7 @@ struct ControlStage: View {
         .background(IsletCard(shape: Capsule()).opacity(rest))
         .contentShape(Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.isletPress)
         .help(s.charged ? "Fully charged" : s.charging ? "Charging" : s.onAC ? "Plugged in" : "On battery")
     }
 
@@ -295,7 +295,7 @@ struct ControlStage: View {
             .background(IsletCard(shape: Capsule()))
             .contentShape(Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.isletPress)
         .help(n == 1 ? "1 chat with unread messages" : "\(n) chats with unread messages")
         .transition(.opacity.combined(with: .scale(scale: 0.8)))
     }
@@ -308,7 +308,7 @@ struct ControlStage: View {
                 .frame(width: 22, height: 22).background(IsletCard(shape: Circle()))
                 .contentShape(Circle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.isletPress)
         .help("Shazam: name the song playing nearby")
     }
 
@@ -492,7 +492,7 @@ struct ControlStage: View {
             Button { monitor.togglePlayPause() } label: {
                 Image(systemName: m.playing ? "pause.fill" : "play.fill").font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.isletText)
                     .frame(width: 26, height: 22).background(IsletCard(shape: Capsule()))
-            }.buttonStyle(.plain).slot(CGRect(x: flush ? W - 26 : 406, y: 2 + headerY, width: 26, height: 22), visible: !isMedia)
+            }.buttonStyle(.isletPress).slot(CGRect(x: flush ? W - 26 : 406, y: 2 + headerY, width: 26, height: 22), visible: !isMedia)
                 .opacity(headerFade)
 
             // Music and Spotify: previous, play and next beside the name. Other players have play in the button row
@@ -506,7 +506,7 @@ struct ControlStage: View {
                     Button { monitor.togglePlayPause() } label: {
                         Image(systemName: m.playing ? "pause.fill" : "play.fill").font(.system(size: 17)).foregroundStyle(Color.black)
                             .frame(width: 38, height: 38).background(Circle().fill(Color.white))
-                    }.buttonStyle(.plain)
+                    }.buttonStyle(.isletPress)
                 }
                 if !m.isBrowser { transport("forward.fill", 17) { monitor.next() } }
             }
@@ -546,7 +546,7 @@ struct ControlStage: View {
 
     private func transport(_ name: String, _ size: CGFloat, action: @escaping () -> Void) -> some View {
         Button(action: action) { Image(systemName: name).font(.system(size: size)).foregroundStyle(Color.isletText).frame(width: 34, height: 38) }
-            .buttonStyle(.plain)
+            .buttonStyle(.isletPress)
     }
 }
 
@@ -588,7 +588,7 @@ struct TileFace: View {
                     glyph.foregroundStyle(.white)
                 }.frame(width: 28, height: 28)
                 .modifier(PieceOrRest(piece: iconPiece, ns: ns, rest: rest))
-            }.buttonStyle(.plain)
+            }.buttonStyle(.isletPress)
             VStack(alignment: .center, spacing: 0) {
                 Text(title).font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.isletText).lineLimit(1)
                     .opacity(rest)
@@ -625,7 +625,7 @@ struct SliderCard: View {
         HStack(spacing: large ? 12 : 10) {
             Button(action: iconAction) {
                 Image(systemName: icon).font(.system(size: large ? 15 : 13, weight: .semibold)).frame(width: large ? 22 : 20)
-            }.buttonStyle(.plain)
+            }.buttonStyle(.isletPress)
             ValueSlider(value: value, height: large ? 14 : 8, enabled: enabled, onChange: set, onTap: large ? nil : expand, extra: extra)
             if extra > 0 {
                 XDRBadge(large: large).transition(.scale(scale: 0.5).combined(with: .opacity))
@@ -677,7 +677,7 @@ struct XDRCard: View {
                     .padding(.horizontal, 10).frame(height: 24)
                     .background(Capsule().fill(Color(hex: 0x3A3A3C)))
                     .contentShape(Capsule())
-            }.buttonStyle(.plain)
+            }.buttonStyle(.isletPress)
         }
         .padding(.horizontal, 12)
         .frame(maxWidth: .infinity, maxHeight: .infinity)

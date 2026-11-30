@@ -96,6 +96,6 @@ struct SettingsGear: View {
             Image(systemName: "gearshape.fill").font(.system(size: 13, weight: .medium))
                 .foregroundStyle(Color.isletSecondary).frame(width: 26, height: 26)
         }
-        .buttonStyle(.plain).help("Settings")
+        .buttonStyle(.isletPress).help("Settings")
     }
 }
