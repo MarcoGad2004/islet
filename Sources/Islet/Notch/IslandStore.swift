@@ -193,6 +193,7 @@ final class IslandStore {
             return (levels?.keyboardAvailable == true ? IslandLayout.expandedDisplayBodyHeight : IslandLayout.expandedBodyHeight) + xdr
         case .battery?: return IslandLayout.expandedBatteryBodyHeight
         case .update?: return updater.map { UpdatePage.bodyHeight($0.releaseNotes) } ?? IslandLayout.expandedBodyHeight
+        case nil: return IslandLayout.controlsBodyHeight
         default: return IslandLayout.expandedBodyHeight
         }
     }
@@ -251,8 +252,12 @@ final class IslandStore {
             if case .unlock = c { return wingsFit ? .lockWings : .chin }
             if case .progress = c { return wingsFit ? .levelWings : .chin } // the step goes in the body
             if case .event(let e) = c, e.kind == .hotspot { return wingsFit ? .levelWings : .chin } // the name goes in the body
+            // Hovered with more to say (2.0 "hover for more"): the wide bar with the name and the line in its body.
+            if case .event(let e) = c, pointerInside, e.more != nil, wingsFit { return .levelWings }
             if case .event = c { return eventWingsFit ? .eventWings : .chin } // names need the wide bar or the chin
             if case .charge(let ch) = c, ch.offersLowPower { return wingsFit ? .levelWings : .chin } // the button goes in the body
+            // Plugged in and hovered (2.0): the charger's line in the body under the wings.
+            if case .charge(let ch) = c, ch.kind == .connected, pointerInside, wingsFit, chargerSummary != nil { return .levelWings }
             if case .earbuds = c { return .earbuds }
             if case .accessory = c { return .earbuds } // the same card
             if case .shazam = c { return .shazam } // sized in targetMetrics: the bar, the chin, or the song's card
@@ -441,6 +446,10 @@ final class IslandStore {
     /// the shape's own motion, so it answers straight away even mid-morph. The closed notch has its own peek shape,
     /// and the panel, scan and enrolment don't swell.
     private var hoverSwell: IslandMetrics {
+        // The launch: the notch breathes out once (`playLaunch`).
+        if launching, geometry?.mode == .notch {
+            return IslandMetrics(sw: 16, sh: 5, bw: 16, bh: 0, tr: 0, br: 3, ic: 0)
+        }
         guard pointerInside, !paused, geometry?.mode == .notch else { return .zero }
         let w = IslandLayout.hoverSwellWidth, h = IslandLayout.hoverSwellHeight
         switch presentation {
@@ -455,6 +464,32 @@ final class IslandStore {
             return IslandMetrics(sw: 0, sh: 0, bw: w + 2, bh: h + 1, tr: 0, br: 2, ic: 0)
         default:
             return .zero
+        }
+    }
+
+    // MARK: Launch (2.0)
+
+    static let launchKey = "launchAnimation"
+    /// The notch breathing out while the app starts.
+    private(set) var launching = false
+    /// When the thread of light along the island's edge started, while it runs (`LaunchThread`).
+    private(set) var launchGlow: Date?
+
+    /// The app is ready: the notch breathes out on Bouncy and back on Island while a thread of light runs from under the
+    /// camera round both bottom corners and up the sides (~0.7 s). Not after an update (that says "Updated to"), not
+    /// with the panel or anything else showing, and not when turned off in Settings.
+    func playLaunch() {
+        guard UserDefaults.standard.object(forKey: Self.launchKey) as? Bool ?? true,
+              geometry?.mode == .notch, !expanded, content == nil else { return }
+        launching = true
+        launchGlow = Date()
+        refresh()
+        Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(380))
+            self?.launching = false
+            self?.refresh()
+            try? await Task.sleep(for: .milliseconds(700))
+            self?.launchGlow = nil
         }
     }
 
@@ -503,6 +538,18 @@ final class IslandStore {
         if let s = shazam, !s.listening, !expanded {
             // Hovering the result keeps it; leaving gives it a little longer.
             if inside { shazamTask?.cancel() } else { armShazam(3) }
+        }
+        if charge != nil, !expanded { power?.watchDetails(inside, owner: "chargeHover") }
+        if let e = event, !expanded {
+            // Hovering keeps an event (and shows its more); leaving gives it two more seconds.
+            if inside { eventTask?.cancel() } else {
+                eventTask = Task { [weak self] in
+                    try? await Task.sleep(for: .seconds(2))
+                    guard !Task.isCancelled, self?.event == e else { return }
+                    self?.event = nil
+                    self?.refresh()
+                }
+            }
         }
         if !notifications.isEmpty, !expanded {
             // Hovering pauses them; leaving gives them a little longer.
@@ -1308,8 +1355,15 @@ final class IslandStore {
                 guard !Task.isCancelled else { return }
             }
             charge = nil
+            power?.watchDetails(false, owner: "chargeHover")
             refresh()
         }
+    }
+
+    /// The charger's line for the plug-in event's hover: watts, and when it will be charged.
+    var chargerSummary: ChargerSummary? {
+        guard let p = power else { return nil }
+        return PowerMonitor.chargerSummary(p.state, p.details)
     }
 
     /// The 20% alert's Turn On Low Power: Low Power for the battery, through the Energy Mode switch's own route (the

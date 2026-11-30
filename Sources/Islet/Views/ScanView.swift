@@ -36,7 +36,7 @@ struct ScanView: View {
                     CheckMark()
                         .opacity(model.flown ? 1 : 0)
                         .scaleEffect(model.flown ? 1 : 0.5)
-                        .animation(.spring(response: 0.3, dampingFraction: 0.6).delay(model.flown ? 0.28 : 0), value: model.flown)
+                        .animation(IsletMotion.pop.delay(model.flown ? 0.28 : 0), value: model.flown)
                 }
                 .offset(x: -IslandLayout.checkInset)
                 .frame(width: 60, height: barH)
@@ -55,13 +55,13 @@ struct ScanView: View {
                               checked: matched)
                         .modifier(ShakeEffect(shakes: CGFloat(model.shakes)))
                         .opacity(model.flown ? 0 : 1)
-                        .animation(.easeIn(duration: 0.18).delay(model.flown ? 0.32 : 0), value: model.flown)
+                        .animation(IsletSpring.exit.animation.delay(model.flown ? 0.32 : 0), value: model.flown)
                 }
                 .frame(width: ringSize, height: ringSize)
                 .scaleEffect(model.flown ? 0.43 : 1)
                 .offset(model.flown ? fly : .zero)
-                .animation(.spring(response: 0.5, dampingFraction: 0.78), value: model.flown)
-                .animation(.easeOut(duration: 0.25), value: model.phase)
+                .animation(IsletSpring.glide.animation, value: model.flown)
+                .animation(IsletSpring.smooth.animation, value: model.phase)
 
                 Text(model.label)
                     .font(.system(size: 13, weight: .semibold))
@@ -70,15 +70,17 @@ struct ScanView: View {
                     .foregroundStyle(matched ? Color.isletGreen : rejected ? Color.isletRedText : Color.isletSecondary)
                     .contentTransition(.opacity)
                     .opacity(model.flown ? 0 : 1)
-                    .animation(.easeInOut(duration: 0.2), value: model.label)
-                    .animation(.easeOut(duration: 0.15), value: model.flown)
+                    .animation(IsletSpring.smooth.animation, value: model.label)
+                    .animation(IsletSpring.exit.animation, value: model.flown)
             }
             .padding(.top, barH + bodyTop)
+            .scaleEffect(bodyShown ? 1 : 0.9, anchor: .top)
+            .blur(radius: bodyShown ? 0 : 6)
             .opacity(bodyShown ? 1 : 0)
             .animation(.linear(duration: 0.45), value: model.shakes)
         }
         .frame(width: nw + IslandLayout.wingsExtra, height: barH + IslandLayout.scanHeight, alignment: .top)
-        .onAppear { withAnimation(.easeOut(duration: 0.3).delay(0.12)) { bodyShown = true } }
+        .onAppear { withAnimation(IsletSpring.bouncy.animation.delay(IsletMotion.contentDelayBody)) { bodyShown = true } }
     }
 }
 

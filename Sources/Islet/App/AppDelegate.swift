@@ -3,6 +3,12 @@ import SwiftUI
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    /// The connected network's signal in words, for the Wi-Fi event's hover line.
+    static func signalWords(_ rssi: Int?) -> String? {
+        guard let rssi else { return nil }
+        return rssi > -60 ? "Strong signal" : rssi > -72 ? "Good signal" : "Weak signal"
+    }
+
     private let notch = NotchController()
     private lazy var faceUnlock = FaceUnlockCoordinator(island: notch.store)
     private let power = PowerMonitor()
@@ -38,6 +44,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var openCase: EarbudsReading?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // Hosting unit tests (`xcodebuild test`): start nothing, so this copy never touches the installed app's helpers,
+        // the notch, the menu bar or the system's banners.
+        if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil { return }
         // The AirPods card diagnostics 1.6's test builds wrote: nothing writes it any more.
         try? FileManager.default.removeItem(at: FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent("Library/Logs/Islet-airpods-card.log"))
@@ -60,6 +69,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         settings.runSetup = { [weak self] in self?.onboarding.show() }
         if OnboardingWindowController.needed { onboarding.show() }
+        else if !UserDefaults.standard.bool(forKey: "IsletHandoff") {
+            // Ready: the launch animation, once the notch has its place (not after an update, which has its own).
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .milliseconds(600))
+                self?.notch.store.playLaunch()
+            }
+        }
         applyMenuBarVisibility()
         // Watch only this key. (Setting `isVisible` itself writes to UserDefaults, so observing every change recursed.)
         menuBarObserver = UserDefaults.standard.observe(\.showMenuBarIcon, options: [.new]) { [weak self] _, _ in
@@ -374,7 +390,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         focus.start()
         wifi.onConnected = { [weak store] ssid, hotspot in
             store?.showEvent(hotspot ? IslandEvent(kind: .hotspot, icon: "personalhotspot", title: ssid, detail: "Hotspot")
-                                     : IslandEvent(kind: .wifi, icon: "wifi", title: ssid, detail: "Connected"))
+                                     : IslandEvent(kind: .wifi, icon: "wifi", title: ssid, detail: "Connected",
+                                                   more: Self.signalWords(store?.wifi?.current?.rssi)))
         }
         wifi.onProgress = { [weak store] p in
             if let p { store?.showProgress(p) }
