@@ -19,39 +19,51 @@ struct InboxView: View {
                     }
                 }
             }
+            footer
         }
         .padding(EdgeInsets(top: 10, leading: 16, bottom: 12, trailing: 16))
-        .animation(.easeOut(duration: 0.25), value: messages.inbox)
+        .animation(IsletSpring.smooth.animation, value: messages.inbox)
     }
 
+    /// 2.0: the back button and name on the left, the unread count on the right; Open Messages at the foot.
     private var header: some View {
         HStack(spacing: 8) {
             Button { store.closeInbox() } label: {
-                HStack(spacing: 5) {
-                    Image(systemName: "chevron.left").font(.system(size: 11, weight: .bold))
-                    Text("MESSAGES").font(.system(size: 11, weight: .semibold)).tracking(0.8)
-                }.foregroundStyle(Color.isletSecondary).frame(height: 26)
+                HStack(spacing: 8) {
+                    Image(systemName: "chevron.left").font(.system(size: 10, weight: .bold))
+                        .frame(width: 22, height: 22).background(Circle().fill(IsletColor.fill))
+                    Text("Messages").font(IsletFont.title)
+                }.foregroundStyle(IsletColor.label).frame(height: 26)
             }
             .buttonStyle(.isletPress)
+            Spacer()
             if messages.unreadCount > 0 {
-                Text("\(messages.unreadCount) unread").font(.system(size: 11, weight: .semibold)).foregroundStyle(Color(hex: 0x0A84FF))
+                Text("\(messages.unreadCount) unread").font(IsletFont.caption).fontWeight(.semibold).foregroundStyle(Color(hex: 0x6CB4FF))
+                    .padding(.horizontal, 9).frame(height: 22)
+                    .background(Capsule().fill(IsletColor.blue.opacity(0.22)))
                     .contentTransition(.identity)
+            } else {
+                Text("All read").font(IsletFont.body).foregroundStyle(IsletColor.secondary)
             }
+        }
+        .frame(height: 30)
+    }
+
+    private var footer: some View {
+        HStack {
+            Text("Replies happen in Messages").font(IsletFont.caption).foregroundStyle(IsletColor.secondary)
             Spacer()
             Button {
                 store.collapse()
                 NSWorkspace.shared.open(URL(fileURLWithPath: "/System/Applications/Messages.app"))
             } label: {
-                HStack(spacing: 5) {
-                    Text("Open Messages").font(.system(size: 11, weight: .semibold))
-                    Image(systemName: "arrow.up.right").font(.system(size: 9, weight: .bold))
-                }
-                .foregroundStyle(Color.isletText).padding(.horizontal, 10).frame(height: 26)
-                .background(Capsule().fill(Color.isletRing))
+                Text("Open Messages").font(IsletFont.caption).fontWeight(.semibold)
+                    .foregroundStyle(IsletColor.label).padding(.horizontal, 10).frame(height: 24)
+                    .background(Capsule().fill(IsletColor.fill))
+                    .contentShape(Capsule())
             }
             .buttonStyle(.isletPress)
         }
-        .frame(height: 30)
     }
 
     private func row(_ c: MessagesStore.ChatSummary) -> some View {
