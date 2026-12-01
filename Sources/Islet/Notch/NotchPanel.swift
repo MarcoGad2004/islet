@@ -49,6 +49,8 @@ final class IslandHostingView: NSHostingView<IslandView> {
     private var fired = false
     private var samples: [(t: TimeInterval, x: CGFloat)] = []
     private let threshold: CGFloat = 40
+    /// This gesture's "began" landed on the island. A scroll that started elsewhere and drifted onto it never counts.
+    private var began = false
 
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
@@ -62,6 +64,7 @@ final class IslandHostingView: NSHostingView<IslandView> {
         guard event.momentumPhase.isEmpty else { return }
         if event.phase.contains(.began) {
             reset()
+            began = true
             let p = convert(event.locationInWindow, from: nil)
             let q = CGPoint(x: p.x, y: isFlipped ? p.y : bounds.height - p.y)
             list = listAt?(q)
@@ -71,9 +74,14 @@ final class IslandHostingView: NSHostingView<IslandView> {
         let inverted = event.isDirectionInvertedFromDevice
         let fx = inverted ? event.scrollingDeltaX : -event.scrollingDeltaX
         let fy = inverted ? event.scrollingDeltaY : -event.scrollingDeltaY
+        guard began else { return }
         if event.phase.contains(.began) || event.phase.contains(.changed) {
             accX += fx; accY += fy
-            if axis == .undecided && hypot(accX, accY) >= 5 {
+            // The direction is picked once one axis clearly leads (1.5 times the other, ~34° off the axis at most),
+            // so a slightly diagonal swipe down doesn't start a skip. Still unclear by 24 pt: the larger one wins.
+            let travel = hypot(accX, accY)
+            let clear = abs(accX) >= 1.5 * abs(accY) || abs(accY) >= 1.5 * abs(accX)
+            if axis == .undecided && travel >= 8 && (clear || travel >= 24) {
                 if abs(accX) > abs(accY) {
                     axis = (onSideBegan?() ?? false) ? .horizontal : .ignored
                 } else {
@@ -121,7 +129,7 @@ final class IslandHostingView: NSHostingView<IslandView> {
         return (last.x - first.x) / CGFloat(last.t - first.t)
     }
 
-    private func reset() { axis = .undecided; accX = 0; accY = 0; fired = false; samples = []; list = nil }
+    private func reset() { axis = .undecided; accX = 0; accY = 0; fired = false; samples = []; list = nil; began = false }
 }
 
 /// Owns the panel and the pointer/click/screen monitors that feed the store.

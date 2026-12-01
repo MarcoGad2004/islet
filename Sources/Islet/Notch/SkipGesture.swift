@@ -24,6 +24,8 @@ struct SkipState: Equatable {
     var fromTitle: String
     /// Counts landings, so the skip icon plays its push each time.
     var pushes = 0
+    /// The trackpad has ticked as the pull caught.
+    var caught = false
 
     var armed: Bool { progress >= 0.5 }
     var landedFade: Double? { if case .landed(let f) = phase { f } else { nil } }

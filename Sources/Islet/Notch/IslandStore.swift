@@ -566,6 +566,8 @@ final class IslandStore {
             // Search is driven from the keyboard, and a conversation is being read and typed in (its right-click menu
             // and the emoji picker sit outside the panel): both stay when the pointer leaves.
             leaveTask = Task { [weak self] in
+                // A slider or the timeline dragged out past the edge: the second starts once the button is let go.
+                while NSEvent.pressedMouseButtons & 1 != 0, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(100)) }
                 try? await Task.sleep(for: .seconds(1))
                 guard !Task.isCancelled else { return }
                 self?.collapse()
@@ -822,8 +824,15 @@ final class IslandStore {
         if dx < 0 { s.dir = 1 } else if dx > 0 { s.dir = -1 }
         let wasArmed = s.armed
         s.progress = 1 - 1 / (1 + abs(dx) / Self.skipDistance)
-        // A light tap on the trackpad as it crosses half way, either way.
-        if s.armed != wasArmed { NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now) }
+        // The same feel as every tracked swipe: a light tick as it catches, a firm click crossing the commit point,
+        // a light tick going back over it.
+        if !s.caught, s.progress > 0.1 {
+            s.caught = true
+            NSHapticFeedbackManager.defaultPerformer.perform(.generic, performanceTime: .now)
+        }
+        if s.armed != wasArmed {
+            NSHapticFeedbackManager.defaultPerformer.perform(s.armed ? .levelChange : .alignment, performanceTime: .now)
+        }
         skip = s
         updateSkipDepth()
     }

@@ -297,7 +297,7 @@ The scan shape flows down at notch width (no bubble-out; it stays notch-wide).
   - The fingers drive it directly, against resistance (owner, 2026-11-20: "you have to pull them in and out"): progress
     = 1 - 1 / (1 + travel / 135 pt), so it trails the fingers more the further it goes and the commit point (half way)
     takes 135 pt (95 until 1.7.1; owner, 2026-11-24: a longer swipe before it completes). The icon sits in a ring that fills as you pull; at the line it turns into a solid white disc with the
-    icon in black (with a pop and a trackpad tap). Only that counts: let go before it and it always springs back, however
+    icon in black (with a pop and a firm trackpad click; 2.0: a light tick as the pull catches and going back over the line, the same as every tracked swipe). Only that counts: let go before it and it always springs back, however
     fast the fingers were going (owner, 2026-11-20). The names sit 110 pt apart in the wide bar, 100 in the chin. Half way lights the icon and taps the
     trackpad. The lift comes from the scroll event's phase (momentum never counts), and a spring takes over from where
     the fingers left it at their speed through the resistance: past the line,
@@ -613,6 +613,10 @@ With the pointer over the island:
   of the list); a scroll that reaches the end rubber-bands, and closing takes lifting and swiping again. The coast after
   the fingers lift never counts. Sideways swipes do nothing in the panel. The collapse arrow, a click outside and Esc
   always close it.
+- **Intent** (2.0, 2026-12-01): a gesture counts only if it starts on the island (a scroll that began elsewhere and
+  drifts onto it never does). Its direction is picked once one axis clearly leads (1.5 times the other, after 8 pt; still
+  unclear at 24 pt, the larger wins), so a slightly diagonal swipe down doesn't skip. A slider or the timeline dragged
+  out past the open panel's edge doesn't start the 1 s close until the button is let go.
 
 ### Menu bar width check
 
