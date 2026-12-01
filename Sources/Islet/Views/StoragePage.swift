@@ -40,7 +40,7 @@ private struct DiskCard: View {
                 StatsNumber(value: Double(disk.available) / 1e9, format: { "\(Int($0.rounded())) GB" })
                     .font(IsletFont.numbers(IsletFont.display)).foregroundStyle(IsletColor.label)
                     .animation(.spring(response: 0.6, dampingFraction: 0.9), value: disk.available)
-                Text(" free of \(StorageFormat.bytes(disk.total))").font(IsletFont.body).foregroundStyle(IsletColor.secondary)
+                Text(" available of \(StorageFormat.bytes(disk.total))").font(IsletFont.body).foregroundStyle(IsletColor.secondary)
             }
             StorageBar(disk: disk, height: 10).padding(.top, 10)
             Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 6) {
@@ -60,9 +60,11 @@ private struct DiskCard: View {
     private func part(_ colour: Color, _ name: String, _ bytes: Int64) -> some View {
         HStack {
             LegendDot(colour: colour, text: name)
-            Spacer(minLength: 6)
+            Spacer(minLength: 4)
             Text(StorageFormat.bytes(bytes)).font(IsletFont.numbers(IsletFont.caption)).foregroundStyle(IsletColor.label)
         }
+        .fixedSize(horizontal: false, vertical: true)
+        .lineLimit(1)
     }
 }
 
@@ -93,7 +95,7 @@ private struct CleanUpCard: View {
             }
             .padding(.bottom, 4)
 
-            if let report {
+            if let report, !report.rows.isEmpty || !center.scanning {
                 ForEach(report.rows(in: .everyone)) { row in CleanupRowView(row: row, open: open) }
                 trashRow(report)
                 let dev = report.rows(in: .developer).filter { $0.bytes > 0 }
@@ -198,7 +200,8 @@ private struct RowLayout<Trailing: View>: View {
             HStack(spacing: 10) {
                 VStack(alignment: .leading, spacing: 1) {
                     HStack(spacing: 6) {
-                        Text(title).font(.system(size: 12, weight: .semibold)).foregroundStyle(IsletColor.label).lineLimit(1)
+                        Text(title).font(.system(size: 12, weight: .semibold)).foregroundStyle(IsletColor.label)
+                            .lineLimit(2).fixedSize(horizontal: false, vertical: true)
                         if let size { Text(StorageFormat.bytes(size)).font(IsletFont.numbers(IsletFont.caption)).foregroundStyle(IsletColor.secondary) }
                     }
                     Text(detail).font(.system(size: 10.5, weight: .medium)).foregroundStyle(IsletColor.secondary)

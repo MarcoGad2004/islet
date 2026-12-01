@@ -218,7 +218,7 @@ struct StorageCard: View {
                 HStack {
                     Text("Storage").font(IsletFont.headline).foregroundStyle(IsletColor.label)
                     Spacer()
-                    Text("\(StorageFormat.bytes(disk.available)) free of \(StorageFormat.bytes(disk.total))")
+                    Text("\(StorageFormat.bytes(disk.available)) available of \(StorageFormat.bytes(disk.total))")
                         .font(IsletFont.numbers(IsletFont.caption)).foregroundStyle(IsletColor.secondary)
                     Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold)).foregroundStyle(IsletColor.tertiary)
                 }
@@ -269,7 +269,7 @@ struct LegendDot: View {
     var body: some View {
         HStack(spacing: 4) {
             Circle().fill(colour).frame(width: 7, height: 7)
-            Text(text).font(.system(size: 10.5, weight: .medium)).foregroundStyle(IsletColor.secondary)
+            Text(text).font(.system(size: 10.5, weight: .medium)).foregroundStyle(IsletColor.secondary).fixedSize()
         }
     }
 }

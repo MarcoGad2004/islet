@@ -65,8 +65,18 @@ final class StorageCenter {
         scanTask?.cancel()
         scanning = true
         let scanner = makeScanner()
+        // Rows already measured stay until their new size arrives; the first time, each row appears as it's measured.
+        if report == nil { report = CleanupReport() }
         scanTask = Task.detached(priority: .utility) {
-            let report = scanner.scan(cancelled: { Task.isCancelled })
+            let report = scanner.scan(cancelled: { Task.isCancelled }, onRow: { row in
+                Task { @MainActor in
+                    let center = StorageCenter.shared
+                    guard center.scanning, var r = center.report else { return }
+                    r.rows.removeAll { $0.kind == row.kind }
+                    r.rows.append(row)
+                    center.report = r
+                }
+            })
             await MainActor.run {
                 guard !Task.isCancelled else { return }
                 let center = StorageCenter.shared

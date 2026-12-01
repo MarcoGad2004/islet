@@ -58,20 +58,42 @@ struct StorageScanner: Sendable {
     // MARK: Scanning
 
     /// Measures every row (Developer rows only where their tool has left something). `cancelled` is checked often.
-    func scan(cancelled: @escaping @Sendable () -> Bool = { false }) -> CleanupReport {
-        var report = CleanupReport()
-        let builders: [(CleanupKind, () -> CleanupRow?)] = [
-            (.appCaches, appCaches), (.logs, logs), (.oldDownloads, oldDownloads),
-            (.unusedApps, unusedApps), (.largeFiles, { largeFiles(cancelled: cancelled) }),
-            (.xcodeBuildData, xcodeBuildData), (.deviceSupport, deviceSupport), (.packageCaches, packageCachesRow),
-            (.simulators, simulators), (.androidEmulators, androidEmulators), (.archives, archives),
-        ]
+    /// Rows are measured side by side (four at a time) and each is handed to `onRow` as soon as it's ready, so the
+    /// page fills in row by row: one slow place (a big home folder to search, or macOS asking permission for
+    /// Downloads) doesn't hold up the rest.
+    func scan(cancelled: @escaping @Sendable () -> Bool = { false },
+              onRow: @escaping @Sendable (CleanupRow) -> Void = { _ in }) -> CleanupReport {
         let developer = Self.developerCleanupOn
-        for (kind, build) in builders {
-            if cancelled() { break }
-            if kind.group == .developer, !developer { continue }
-            if let row = build() { report.rows.append(row) }
+        let scanner = self
+        let builders: [(CleanupKind, @Sendable () -> CleanupRow?)] = [
+            (.appCaches, { scanner.appCaches() }), (.logs, { scanner.logs() }), (.oldDownloads, { scanner.oldDownloads() }),
+            (.unusedApps, { scanner.unusedApps() }), (.largeFiles, { scanner.largeFiles(cancelled: cancelled) }),
+            (.xcodeBuildData, { scanner.xcodeBuildData() }), (.deviceSupport, { scanner.deviceSupport() }),
+            (.packageCaches, { scanner.packageCachesRow() }), (.simulators, { scanner.simulators() }),
+            (.androidEmulators, { scanner.androidEmulators() }), (.archives, { scanner.archives() }),
+        ].filter { developer || $0.0.group != .developer }
+        final class Collected: @unchecked Sendable {
+            let lock = NSLock()
+            var rows: [CleanupRow] = []
+            var next = 0
         }
+        let collected = Collected()
+        DispatchQueue.concurrentPerform(iterations: min(4, builders.count)) { _ in
+            while true {
+                collected.lock.lock()
+                let i = collected.next
+                collected.next += 1
+                collected.lock.unlock()
+                guard i < builders.count, !cancelled() else { return }
+                guard let row = builders[i].1() else { continue }
+                collected.lock.lock()
+                collected.rows.append(row)
+                collected.lock.unlock()
+                onRow(row)
+            }
+        }
+        var report = CleanupReport()
+        report.rows = collected.rows
         let trash = home.appendingPathComponent(".Trash")
         if FileManager.default.isReadableFile(atPath: trash.path), (try? FileManager.default.contentsOfDirectory(atPath: trash.path)) != nil {
             report.trashBytes = StorageFiles.allocatedSize(of: trash, cancelled: cancelled)
@@ -206,47 +228,90 @@ struct StorageScanner: Sendable {
     func largeFiles(cancelled: () -> Bool) -> CleanupRow? {
         let minimum: Int64 = 1_000_000_000
         let cutoff = now.addingTimeInterval(-91 * 86400)
-        let skipNames: Set<String> = ["Library", ".Trash", "node_modules", ".git", "Photos Library.photoslibrary", "Music", "Pictures/Photos Library.photoslibrary"]
-        let skipExtensions: Set<String> = ["photoslibrary", "musiclibrary", "tvlibrary", "photolibrary"]
-        let fm = FileManager.default
-        let keys: [URLResourceKey] = [.isDirectoryKey, .isPackageKey, .isSymbolicLinkKey, .totalFileAllocatedSizeKey, .contentModificationDateKey]
         var roots: [URL] = [home]
         // Virtual machine apps that keep their machines inside Library.
         roots += [library.appendingPathComponent("Containers/com.utmapp.UTM/Data/Documents"),
                   library.appendingPathComponent("Parallels")].filter { StorageFiles.exists($0) }
+        // Spotlight already knows every file's size: asking it takes a second where walking the home folder takes
+        // minutes. Without Spotlight (turned off, or still indexing), walk instead, for 30 seconds at most.
+        let found = Self.spotlightFiles(atLeast: minimum, in: roots) ?? walkForLargeFiles(roots, minimum: minimum, cancelled: cancelled)
+        var seenPackages = Set<String>()
         var items: [CleanupItem] = []
-        var n = 0
-        for root in roots {
-            guard let walker = fm.enumerator(at: root, includingPropertiesForKeys: keys, options: [.skipsHiddenFiles],
-                                             errorHandler: { _, _ in true }) else { continue }
-            for case let url as URL in walker {
-                n += 1
-                if n % 2000 == 0, cancelled() { return nil }
-                if root == home, walker.level == 1, skipNames.contains(url.lastPathComponent) { walker.skipDescendants(); continue }
-                if skipNames.contains(url.lastPathComponent) || skipExtensions.contains(url.pathExtension.lowercased()) {
-                    walker.skipDescendants(); continue
-                }
-                guard let v = try? url.resourceValues(forKeys: Set(keys)), v.isSymbolicLink != true else { continue }
-                let bytes: Int64
-                if v.isDirectory == true {
-                    // A package (a .vmwarevm, a .utm, an app) counts as one thing.
-                    guard v.isPackage == true else { continue }
-                    walker.skipDescendants()
-                    bytes = StorageFiles.allocatedSize(of: url, cancelled: cancelled)
-                } else {
-                    bytes = Int64(v.totalFileAllocatedSize ?? 0)
-                }
-                guard bytes >= minimum, url.pathExtension != "app" else { continue }
-                let used = Self.lastUsed(url) ?? v.contentModificationDate
-                guard (used ?? .distantPast) < cutoff else { continue }
-                let place = url.deletingLastPathComponent().path.replacingOccurrences(of: home.path, with: "~")
-                items.append(CleanupItem(id: url.path, name: url.lastPathComponent, bytes: bytes,
-                                         detail: "\(used.map { "Last opened \(StorageFormat.when($0, now: now))" } ?? "Never opened") · \(place)",
-                                         url: url, lastUsed: used))
-            }
+        for file in found {
+            if cancelled() { return nil }
+            guard let candidate = largeFileCandidate(file), seenPackages.insert(candidate.path).inserted else { continue }
+            guard !StorageFiles.isDataless(candidate) else { continue }
+            let bytes = StorageFiles.allocatedSize(of: candidate, cancelled: cancelled)
+            guard bytes >= minimum else { continue }
+            let used = Self.lastUsed(candidate) ?? (try? candidate.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
+            guard (used ?? .distantPast) < cutoff else { continue }
+            let place = candidate.deletingLastPathComponent().path.replacingOccurrences(of: home.path, with: "~")
+            items.append(CleanupItem(id: candidate.path, name: candidate.lastPathComponent, bytes: bytes,
+                                     detail: "\(used.map { "Last opened \(StorageFormat.when($0, now: now))" } ?? "Never opened") · \(place)",
+                                     url: candidate, lastUsed: used))
         }
         items.sort { $0.bytes > $1.bytes }
         return CleanupRow(kind: .largeFiles, bytes: items.reduce(0) { $0 + $1.bytes }, detail: "Over 1 GB, not opened in 3 months", items: items)
+    }
+
+    /// What a big file found in the home folder should be listed as: itself, or the package it's inside (a .vmwarevm's
+    /// disk counts as the whole machine). Nil for places that aren't the user's to clear here: Library (except the
+    /// virtual machine folders), hidden folders, apps, the Trash, Photos and Music libraries, other Developer rows.
+    func largeFileCandidate(_ file: URL) -> URL? {
+        let path = file.standardizedFileURL.path
+        guard path.hasPrefix(home.path + "/") else { return nil }
+        let parts = path.dropFirst(home.path.count + 1).split(separator: "/").map(String.init)
+        guard let first = parts.first else { return nil }
+        let vmRoots = ["Library/Containers/com.utmapp.UTM/Data/Documents", "Library/Parallels"]
+        if first == "Library", !vmRoots.contains(where: { path.hasPrefix(home.path + "/" + $0 + "/") }) { return nil }
+        let managed: Set<String> = ["photoslibrary", "musiclibrary", "tvlibrary", "photolibrary", "app", "xcarchive", "avd"]
+        let skipped: Set<String> = ["node_modules", ".Trash"]
+        var outermostPackage: URL?
+        var url = home
+        for part in parts.dropLast() {
+            url.appendPathComponent(part)
+            if part.hasPrefix(".") || skipped.contains(part) { return nil }
+            if managed.contains(url.pathExtension.lowercased()) { return nil }
+            if outermostPackage == nil, (try? url.resourceValues(forKeys: [.isPackageKey]))?.isPackage == true { outermostPackage = url }
+        }
+        if file.lastPathComponent.hasPrefix(".") { return nil }
+        return outermostPackage ?? file
+    }
+
+    /// Files of at least `bytes` in `roots`, from the Spotlight index. Nil when Spotlight can't answer.
+    static func spotlightFiles(atLeast bytes: Int64, in roots: [URL]) -> [URL]? {
+        guard let query = MDQueryCreate(kCFAllocatorDefault, "kMDItemFSSize >= \(bytes)" as CFString, nil, nil) else { return nil }
+        MDQuerySetSearchScope(query, roots.map(\.path) as CFArray, 0)
+        guard MDQueryExecute(query, CFOptionFlags(kMDQuerySynchronous.rawValue)) else { return nil }
+        var out: [URL] = []
+        for i in 0..<MDQueryGetResultCount(query) {
+            guard let raw = MDQueryGetResultAtIndex(query, i) else { continue }
+            let item = Unmanaged<MDItem>.fromOpaque(raw).takeUnretainedValue()
+            if let path = MDItemCopyAttribute(item, kMDItemPath) as? String { out.append(URL(fileURLWithPath: path)) }
+        }
+        return out
+    }
+
+    /// The slow way, when Spotlight can't answer: walk the roots (not Library, not hidden folders) for at most 30 s.
+    private func walkForLargeFiles(_ roots: [URL], minimum: Int64, cancelled: () -> Bool) -> [URL] {
+        let deadline = Date().addingTimeInterval(30)
+        var out: [URL] = []
+        var n = 0
+        let keys: Set<URLResourceKey> = [.isRegularFileKey, .totalFileAllocatedSizeKey]
+        for root in roots {
+            guard let walker = FileManager.default.enumerator(at: root, includingPropertiesForKeys: Array(keys), options: [.skipsHiddenFiles],
+                                                              errorHandler: { _, _ in true }) else { continue }
+            for case let url as URL in walker {
+                n += 1
+                if n % 2000 == 0, cancelled() || Date() > deadline { return out }
+                if root == home, walker.level == 1, url.lastPathComponent == "Library" { walker.skipDescendants(); continue }
+                if url.lastPathComponent == "node_modules" { walker.skipDescendants(); continue }
+                guard let v = try? url.resourceValues(forKeys: keys), v.isRegularFile == true,
+                      Int64(v.totalFileAllocatedSize ?? 0) >= minimum else { continue }
+                out.append(url)
+            }
+        }
+        return out
     }
 
     // MARK: Developer

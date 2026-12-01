@@ -24,25 +24,26 @@ enum StorageFiles {
         return allocatedSize(of: url, seen: &seen, cancelled: cancelled)
     }
 
+    /// Walks with `fts` (stat only, no Foundation objects per file: several times faster than a directory enumerator
+    /// on folders like DerivedData or a simulator's hundred thousand files). Physical, so symlinks aren't followed, and
+    /// `FTS_XDEV`, so it never crosses onto another volume.
     static func allocatedSize(of url: URL, seen: inout Set<FileIdentity>, cancelled: () -> Bool = { false }) -> Int64 {
-        guard let top = try? url.resourceValues(forKeys: keys), top.isSymbolicLink != true else { return 0 }
-        if top.isDirectory != true { return fileSize(url, top, seen: &seen) }
-        let volume = top.volumeIdentifier.map { "\($0)" }
-        guard let walker = FileManager.default.enumerator(at: url, includingPropertiesForKeys: Array(keys), options: [],
-                                                          errorHandler: { _, _ in true }) else { return 0 }
+        guard let root = strdup(url.path) else { return 0 }
+        defer { free(root) }
+        var paths: [UnsafeMutablePointer<CChar>?] = [root, nil]
+        guard let fts = fts_open(&paths, FTS_PHYSICAL | FTS_XDEV | FTS_NOCHDIR, nil) else { return 0 }
+        defer { fts_close(fts) }
         var total: Int64 = 0
         var n = 0
-        for case let child as URL in walker {
+        while let entry = fts_read(fts) {
             n += 1
-            if n % 2000 == 0, cancelled() { break }
-            guard let v = try? child.resourceValues(forKeys: keys) else { continue }
-            if v.isSymbolicLink == true { continue }
-            if v.isDirectory == true {
-                // Another volume mounted inside (rare in a home folder): don't count or walk it.
-                if let volume, let here = v.volumeIdentifier.map({ "\($0)" }), here != volume { walker.skipDescendants() }
-                continue
+            if n % 4096 == 0, cancelled() { break }
+            let info = Int32(entry.pointee.fts_info)
+            guard info == FTS_F || info == FTS_DEFAULT, let st = entry.pointee.fts_statp?.pointee else { continue }
+            if st.st_nlink > 1 {
+                guard seen.insert(FileIdentity(device: st.st_dev, inode: st.st_ino)).inserted else { continue }
             }
-            total += fileSize(child, v, seen: &seen)
+            total += Int64(st.st_blocks) * 512
         }
         return total
     }
@@ -58,6 +59,10 @@ enum StorageFiles {
     struct FileIdentity: Hashable, Sendable {
         let device: Int32
         let inode: UInt64
+        init(device: Int32, inode: UInt64) {
+            self.device = device
+            self.inode = inode
+        }
         init?(_ url: URL) {
             var s = stat()
             guard lstat(url.path, &s) == 0 else { return nil }
