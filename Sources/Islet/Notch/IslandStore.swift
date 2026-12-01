@@ -67,13 +67,13 @@ final class IslandStore {
     /// Two fingers up or down over Shazam listening: stopping it follows them (DESIGN.md "Shazam", "Stopping it").
     private(set) var shazamDrag: ShazamDrag?
     @ObservationIgnored private var dragSpring: ValueSpring?
-    static let shazamDragDistance: Double = 60
+    static let shazamDragDistance: Double = 90
     /// A two-finger swipe up or down following the fingers (2.0): the island stretches open or folds in as they move,
     /// and it acts only on lift, past half way or flicked (DESIGN.md "Gestures", "Tracked up and down").
     private(set) var liveSwipe: LiveSwipe?
     @ObservationIgnored private var liveSpring: ValueSpring?
     /// Finger travel to the commit point (half way): progress = 1 - 1 / (1 + travel / swipeDistance).
-    static let swipeDistance: Double = 50
+    static let swipeDistance: Double = 85
     private(set) var progress: ConnectionProgress?
     @ObservationIgnored private var progressTask: Task<Void, Never>?
     @ObservationIgnored private var progressAction: (() -> Void)?
@@ -1010,8 +1010,10 @@ final class IslandStore {
         guard w.dir != 0, w.progress > 0 else { clearLiveSwipe(); return }
         // Progress per second (+ further in), through the band's resistance at this point.
         let pv = (w.dir == 1 ? velocity : -velocity) * (1 - w.progress) * (1 - w.progress) / Self.swipeDistance
-        // A flick: short but quick (about 300 pt/s or more at the start), the way iOS lets a flick finish a swipe.
-        let flicked = pv >= 4 && w.progress >= 0.12
+        // A flick: a quarter of the way in (about 28 pt) and still moving that way at 500 pt/s or more when lifted,
+        // the way iOS lets a flick finish a swipe. Shorter than that never counts (owner, 2026-12-01: longer swipes).
+        let along = w.dir == 1 ? velocity : -velocity
+        let flicked = along >= 500 && w.progress >= 0.25
         if (w.armed && pv > -2) || flicked {
             if !w.armed { NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now) }
             liveSwipe = nil

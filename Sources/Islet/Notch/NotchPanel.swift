@@ -49,7 +49,7 @@ final class IslandHostingView: NSHostingView<IslandView> {
     private var accY: CGFloat = 0
     private var fired = false
     private var samples: [(t: TimeInterval, x: CGFloat)] = []
-    private let threshold: CGFloat = 40
+    private let threshold: CGFloat = 70
     /// This gesture's "began" landed on the island. A scroll that started elsewhere and drifted onto it never counts.
     private var began = false
 

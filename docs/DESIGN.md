@@ -616,11 +616,11 @@ With the pointer over the island:
 - **Tracked up and down** (2.0, owner 2026-12-01): a swipe up or down follows the fingers instead of firing once at
   40 pt. Down, the island stretches toward opening (the body drops 14 pt and widens 18 pt by the commit point); up, it
   folds toward the notch (wings and body narrow, the body shortens). Both pull against a band: progress = 1 − 1 / (1 +
-  travel / 50 pt), commit point half way (50 pt), a light tick as it catches, a firm click crossing the line and a
+  travel / 85 pt), commit point half way (85 pt; 50 until owner 2026-12-01: longer swipes), a light tick as it catches, a firm click crossing the line and a
   light tick going back over it. Nothing happens until the fingers lift: past the line (and not thrown back), or a
-  flick that way (about 300 pt/s, from 7 pt of travel, with a firm click), it acts and moves on from where the fingers
+  flick that way (still moving 500 pt/s or more on lift, after at least a quarter of the way, about 28 pt; with a firm click), it acts and moves on from where the fingers
   left the shape; otherwise it springs back on Swell. Only a swipe that would do something there is followed;
-  over a list it is still the one-shot rule above. Shazam listening keeps its own drag. Skip keeps its rule (only past
+  over a list it is still the one-shot rule above (now at 70 pt of travel). Shazam listening keeps its own drag. Skip keeps its rule (only past
   the line counts, however fast). Every release spring is Swell (back out) or Glide's damping (landing).
 - **Intent** (2.0, 2026-12-01): a gesture counts only if it starts on the island (a scroll that began elsewhere and
   drifts onto it never does). Its direction is picked once one axis clearly leads (1.5 times the other, after 8 pt; still
@@ -1051,7 +1051,7 @@ Owner request, 2026-11-23: name the song playing nearby from the notch.
   five-bar equaliser (cyan to blue) dances in the right wing; "Listening…" in the body with a light sweeping across
   it. A click stops it, or dragging it away (below).
 - **Stopping it** (owner, 2026-11-23): two fingers up or down over Shazam while it listens follow the fingers
-  instead of the usual one-shot swipe, against a band (progress = 1 − 1 / (1 + travel / 60 pt); commit point half
+  instead of the usual one-shot swipe, against a band (progress = 1 − 1 / (1 + travel / 90 pt; 60 until 2026-12-01); commit point half
   way). Up pushes it back into the notch: the island narrows (up to 46 pt) and its body draws up. Down stretches it
   off the bottom like taffy: the body grows longer and narrower. Either way the content follows a little (up 6 pt,
   down 10 pt), shrinks to 86% and fades to about half, the ripples fade, the equaliser flattens and the mark loses its
