@@ -8,9 +8,9 @@ final class SearchControls {
     weak var store: IslandStore?
     /// Your Shortcuts, for a Focus (macOS can't set one any other way).
     var shortcuts: () -> [SearchItem] = { [] }
-    /// Opens a Stats page. Set by the Stats feature; until then storage opens System Settings and the rest Activity
-    /// Monitor.
-    var openStats: ((SearchCommand.StatsJump) -> Void)?
+    /// Opens a Stats page; false when it can't (Stats turned off). Set by the app delegate (`openStats(_:)`); without
+    /// it, or when it says no, storage opens System Settings and the rest Activity Monitor.
+    var openStats: ((SearchCommand.StatsJump) -> Bool)?
 
     // MARK: The row
 
@@ -175,7 +175,7 @@ final class SearchControls {
             let on = want ?? !ProcessInfo.processInfo.isLowPowerModeEnabled
             store.setLowPower(on)
         case .stats(let page):
-            if let openStats { openStats(page); return }
+            if openStats?(page) == true { return }
             switch page {
             case .storage, .cleanUp: NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.settings.Storage")!)
             default: NSWorkspace.shared.open(URL(fileURLWithPath: "/System/Applications/Utilities/Activity Monitor.app"))
