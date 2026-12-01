@@ -651,6 +651,7 @@ final class IslandStore {
     func openSearch(initial: String = "") {
         guard !locked, !paused, !lockScreen, geometry != nil else { return }
         search.close = { [weak self] in self?.collapse() }
+        search.controls.store = self
         // A contact's Message: their conversation in the notch, when there is one.
         search.openConversation = { [weak self] handles, otherwise in
             guard let self, UserDefaults.standard.object(forKey: MessagesStore.enabledKey) as? Bool ?? true,
@@ -709,12 +710,12 @@ final class IslandStore {
 
     private func searchKey(_ key: KeyPress) -> Bool {
         switch key.code {
-        case KeyPress.down: if key.command { search.jumpSection(1) } else { search.move(1) }; return true
-        case KeyPress.up: if key.command { search.jumpSection(-1) } else { search.move(-1) }; return true
+        case KeyPress.down: if key.command { search.jumpSection(1) } else { search.moveVertical(1) }; return true
+        case KeyPress.up: if key.command { search.jumpSection(-1) } else { search.moveVertical(-1) }; return true
         case KeyPress.left, KeyPress.right:
             // Along the recent apps; with text, the cursor in the field.
             guard search.isEmpty else { return false }
-            search.move(key.code == KeyPress.right ? 1 : -1); return true
+            search.moveAcross(key.code == KeyPress.right ? 1 : -1); return true
         case KeyPress.returnKey, KeyPress.enter: search.activate(reveal: key.command); return true
         case KeyPress.escape:
             if search.isEmpty { collapse() } else { search.text = "" }
@@ -1371,21 +1372,28 @@ final class IslandStore {
         chargeTask?.cancel()
         charge = nil
         refresh()
+        setLowPower(true, onAC: false)
+    }
+
+    /// Low Power on or off (Automatic) for `onAC`'s source (the one in use when nil), then the island says how it went.
+    /// Also typed into search ("low power on").
+    func setLowPower(_ on: Bool, onAC: Bool? = nil) {
         let modes = PowerModeController.shared
         guard modes.mode != nil else {
             NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.Battery-Settings.extension")!)
             return
         }
-        modes.set(.low, onAC: false)
+        let want: PowerModeController.Mode = on ? .low : .automatic
+        modes.set(want, onAC: onAC ?? power?.state.onAC ?? false)
         Task { [weak self] in
             // Wait for the switch to finish (the password prompt can take a while), then say how it went.
             while modes.busy { try? await Task.sleep(for: .milliseconds(200)) }
             guard let self else { return }
-            let ok = modes.mode == .low
+            let ok = modes.mode == want
             showProgress(ConnectionProgress(name: "Low Power", hotspot: false,
-                                            state: ok ? .done : .failed(modes.error ?? "Couldn't turn on Low Power"),
+                                            state: ok ? .done : .failed(modes.error ?? "Couldn't turn \(on ? "on" : "off") Low Power"),
                                             icon: "battery.25percent", tint: .isletYellow,
-                                            doneText: "Low Power Mode on"))
+                                            doneText: on ? "Low Power Mode on" : "Low Power Mode off"))
         }
     }
 

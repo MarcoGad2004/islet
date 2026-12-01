@@ -11,6 +11,9 @@ struct SearchView: View {
     @Environment(\.isletGlass) private var glass
     @State private var fieldShown = false
     @State private var restShown = false
+    /// The selection pill is one shape that slides from row to row (DESIGN.md "Search", 2.0 motion).
+    @Namespace private var pill
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private typealias M = SearchModel.Metrics
     static let width: CGFloat = 500
@@ -58,29 +61,42 @@ struct SearchView: View {
                 ForEach(model.sections) { section in
                     switch section.style {
                     case .recents:
+                        if let title = section.title { label(title) }
                         recents(section.items)
                     case .none:
                         Text("No results for “\(model.text.trimmingCharacters(in: .whitespaces))”")
                             .font(.system(size: 13)).foregroundStyle(Color.isletSecondary).lineLimit(1)
                             .padding(.horizontal, 20).frame(maxWidth: .infinity, alignment: .leading).frame(height: M.none)
                     default:
-                        if let title = section.title {
-                            Text(title.uppercased()).font(.system(size: 10.5, weight: .semibold)).tracking(0.6)
-                                .foregroundStyle(Color.isletTertiary)
-                                .padding(.horizontal, 20).padding(.bottom, 4)
-                                .frame(maxWidth: .infinity, alignment: .bottomLeading).frame(height: M.label)
-                        }
+                        if let title = section.title { label(title).transition(arrival(section.items.first)) }
                         ForEach(section.items) { item in
                             SearchRow(item: item, style: section.style, selected: model.selected?.id == item.id, glass: glass,
-                                      index: model.index, model: model) { model.activate(item) }
+                                      index: model.index, model: model, pill: pill) { model.activate(item) }
                                 .id(item.id)
+                                .transition(arrival(item))
                         }
                     }
                 }
             }
-            .padding(.top, model.isEmpty ? 0 : 4)
-            .padding(.bottom, model.isEmpty ? 0 : 6)
+            .padding(.top, 4)
+            .padding(.bottom, 6)
+            // The pill glides to the selected row on Snappy; new rows arrive 20 ms apart, kept ones stay put.
+            .animation(IsletMotion.animation(.snappy, reduceMotion: reduceMotion), value: model.selected?.id)
+            .animation(IsletMotion.animation(.snappy, reduceMotion: reduceMotion), value: model.rows.map(\.id))
         }
+    }
+
+    private func label(_ title: String) -> some View {
+        Text(title).isletSectionLabel()
+            .padding(.horizontal, 20).padding(.bottom, 4)
+            .frame(maxWidth: .infinity, alignment: .bottomLeading).frame(height: M.label)
+    }
+
+    /// A row arriving: materializes `place` × 20 ms after the first (up to ten places), leaves at once.
+    private func arrival(_ item: SearchItem?) -> AnyTransition {
+        let place = item.flatMap { it in model.rows.firstIndex { $0.id == it.id } } ?? 0
+        return .asymmetric(insertion: .materialize(delay: Double(min(place, 10)) * 0.02, anchor: .leading, reduceMotion: reduceMotion),
+                           removal: .opacity.animation(.easeOut(duration: 0.08)))
     }
 
     private func recents(_ items: [SearchItem]) -> some View {
@@ -89,11 +105,16 @@ struct SearchView: View {
                 let selected = model.selected?.id == item.id
                 VStack(spacing: 5) {
                     SearchIcon(item: item, size: 40, index: model.index)
+                        .modifier(OpenBounce(trigger: model.pressed == item.id))
                     Text(item.name).font(.system(size: 10)).foregroundStyle(Color.isletSecondary).lineLimit(1).frame(maxWidth: 58)
                 }
                 .padding(.vertical, 7)
                 .frame(width: 62)
-                .background(SelectionPill(selected: selected, glass: glass, radius: 12))
+                .background {
+                    if selected { SelectionPill(selected: true, glass: glass, radius: 12).matchedGeometryEffect(id: "pill", in: pill) }
+                }
+                .scaleEffect(model.pressed == item.id && !reduceMotion ? 0.94 : 1)
+                .animation(model.pressed == item.id ? IsletSpring.snappy.animation : IsletMotion.release, value: model.pressed)
                 .contentShape(Rectangle())
                 .onTapGesture { model.activate(item) }
                 .frame(maxWidth: .infinity)
@@ -126,7 +147,10 @@ struct SearchView: View {
         guard let s = model.selected else { return [] }
         if model.isEmpty { return [("↩", "Open"), ("← →", "Choose")] }
         switch s.kind {
-        case .calc: return [("↩", "Copy")]
+        case .calc, .answer: return [("↩", "Copy")]
+        case .command: return [("↩", "Do It")]
+        case .stats: return [("↩", "Open in Stats")]
+        case .project: return [("↩", "Open in Xcode"), ("⌘↩", "Show in Finder")]
         case .shortcut: return [("↩", "Run")]
         case .siri: return s.detail.isEmpty ? [] : [("↩", "Ask Siri")]
         case .spotlight: return [("↩", "Search in Spotlight")]
@@ -153,8 +177,11 @@ private struct SearchRow: View {
     let glass: Bool
     let index: SearchIndex
     let model: SearchModel
+    let pill: Namespace.ID
     let open: () -> Void
     @State private var hovering = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    private var pressed: Bool { model.pressed == item.id }
 
     private var height: CGFloat {
         switch style {
@@ -167,25 +194,34 @@ private struct SearchRow: View {
     var body: some View {
         HStack(spacing: style == .list ? 10 : 12) {
             SearchIcon(item: item, size: style == .list ? 22 : 32, index: index)
+                .modifier(OpenBounce(trigger: pressed))
             switch style {
             case .calc:
                 VStack(alignment: .leading, spacing: 1) {
-                    Text("\(item.detail) =").font(.system(size: 11)).monospacedDigit().foregroundStyle(Color.isletTertiary).lineLimit(1)
-                    Text(item.name).font(.system(size: 22, weight: .semibold)).monospacedDigit().foregroundStyle(Color.isletText).lineLimit(1)
+                    Text(item.detail).font(IsletFont.caption).monospacedDigit().foregroundStyle(IsletColor.tertiary).lineLimit(1)
+                    Text(item.name).font(IsletFont.display).monospacedDigit().foregroundStyle(IsletColor.label).lineLimit(1)
                 }
             case .topHit:
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(item.name).font(.system(size: 15, weight: .semibold)).foregroundStyle(Color.isletText).lineLimit(1)
-                    Text(item.kindLabel).font(.system(size: 11)).foregroundStyle(Color.isletTertiary).lineLimit(1).truncationMode(.middle)
+                    Text(item.name).font(IsletFont.title).foregroundStyle(IsletColor.label).lineLimit(1)
+                    Text(item.kindLabel).font(IsletFont.caption).foregroundStyle(IsletColor.tertiary).lineLimit(1).truncationMode(.middle)
                 }
             default:
                 Text(marked).font(.system(size: 13)).lineLimit(1)
                     .foregroundStyle(item.action != nil ? Color.isletText : Color.isletSecondary)
+                if style == .list, item.kind == .project, let k = item.projectKind {
+                    // Projects say what they are, as a small chip after the name.
+                    Text(k).font(.system(size: 9.5, weight: .medium)).foregroundStyle(IsletColor.secondary).lineLimit(1)
+                        .padding(.horizontal, 6).frame(height: 16)
+                        .background(Capsule().fill(IsletColor.fill))
+                        .fixedSize()
+                }
             }
             Spacer(minLength: 8)
-            if style == .list, item.kind == .file {
-                Text(SearchIndex.shortPath(item.detail)).font(.system(size: 11)).foregroundStyle(Color.isletTertiary).lineLimit(1)
+            if style == .list, item.kind == .file || item.kind == .project {
+                Text(SearchIndex.shortPath(item.detail)).font(IsletFont.caption).foregroundStyle(IsletColor.tertiary).lineLimit(1)
             }
+            if item.kind == .command || item.kind == .stats { CommandAccessory(item: item) }
             // A contact's quick buttons: always on the top hit, on other rows when selected or under the pointer.
             // An action row ("Call Mom") does its one thing on Return, so it has none.
             if item.kind == .contact, item.action == nil, style == .topHit || selected || hovering {
@@ -196,9 +232,12 @@ private struct SearchRow: View {
         .padding(.horizontal, 12)
         .frame(height: height)
         .background {
-            if selected { SelectionPill(selected: true, glass: glass, radius: 10) }
-            else if hovering { RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.white.opacity(0.05)) }
+            if selected { SelectionPill(selected: true, glass: glass, radius: IsletRadius.sm).matchedGeometryEffect(id: "pill", in: pill) }
+            else if hovering { RoundedRectangle(cornerRadius: IsletRadius.sm, style: .continuous).fill(Color.white.opacity(0.05)) }
         }
+        // Opening it presses the row in, then it springs back as search closes.
+        .scaleEffect(pressed && !reduceMotion ? 0.97 : 1)
+        .animation(pressed ? IsletSpring.snappy.animation : IsletMotion.release, value: pressed)
         .padding(.horizontal, 8)
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
@@ -270,6 +309,26 @@ struct SearchIcon: View {
                 tile(LinearGradient(colors: [Color(hex: 0x8E8E93), Color(hex: 0x636366)], startPoint: .top, endPoint: .bottom), "magnifyingglass")
             case .web:
                 tile(LinearGradient(colors: [Color(hex: 0x64D2FF), Color(hex: 0x0A84FF)], startPoint: .top, endPoint: .bottom), "globe")
+            case .command:
+                // A Control Center circle: the accent when it will be on, grey when off.
+                Circle().fill(item.tint.map { Color(hex: $0) } ?? Color.white.opacity(0.14))
+                    .overlay(Image(systemName: item.symbol ?? "switch.2").font(.system(size: size * 0.44, weight: .semibold)).foregroundStyle(.white))
+            case .stats:
+                tile(LinearGradient(colors: [Color(hex: item.tint ?? 0xBF5AF2)], startPoint: .top, endPoint: .bottom), item.symbol ?? "gauge.with.dots.needle.50percent")
+            case .answer:
+                if item.answer?.kind == .date {
+                    tile(LinearGradient(colors: [Color(hex: 0xFF453A), Color(hex: 0xD70015)], startPoint: .top, endPoint: .bottom), "calendar")
+                } else {
+                    tile(LinearGradient(colors: [Color(hex: 0xFF9F0A), Color(hex: 0xFF6A00)], startPoint: .top, endPoint: .bottom), "ruler.fill")
+                }
+            case .project:
+                if item.projectKind == "Swift package" {
+                    tile(LinearGradient(colors: [Color(hex: 0xFF8A3D), Color(hex: 0xF05138)], startPoint: .top, endPoint: .bottom), "shippingbox.fill")
+                } else if let image = index.icon(for: item) {
+                    Image(nsImage: image).resizable().interpolation(.high)
+                } else {
+                    Color.clear
+                }
             }
         }
         .frame(width: size, height: size)
@@ -377,6 +436,53 @@ private struct ContactButtons: View {
                 }
                 .buttonStyle(.isletPress)
                 .help(a.verb)
+            }
+        }
+    }
+}
+
+/// A typed control's right side: a small switch showing what it will be, or the level it will set; "Open ›" for Stats.
+private struct CommandAccessory: View {
+    let item: SearchItem
+
+    var body: some View {
+        if item.kind == .stats {
+            Text("Open ›").font(IsletFont.caption).foregroundStyle(IsletColor.tertiary)
+        } else if let level = item.level {
+            Capsule().fill(IsletColor.fillPressed)
+                .overlay(alignment: .leading) {
+                    GeometryReader { g in Capsule().fill(IsletColor.label).frame(width: g.size.width * min(1, max(0, level))) }
+                }
+                .frame(width: 90, height: 6)
+        } else if let on = item.toggle {
+            // A mini switch, not interactive: Return does it.
+            Capsule().fill(on ? IsletColor.green : IsletColor.fillPressed)
+                .frame(width: 30, height: 18)
+                .overlay(alignment: on ? .trailing : .leading) {
+                    Circle().fill(.white).padding(2).shadow(color: .black.opacity(0.2), radius: 1, y: 0.5)
+                }
+                .allowsHitTesting(false)
+        }
+    }
+}
+
+/// The opened result's icon gives one small bounce as its row presses in.
+private struct OpenBounce: ViewModifier {
+    let trigger: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        if reduceMotion {
+            content
+        } else {
+            content.keyframeAnimator(initialValue: 1.0, trigger: trigger) { view, scale in
+                view.scaleEffect(scale)
+            } keyframes: { _ in
+                KeyframeTrack {
+                    SpringKeyframe(0.86, duration: 0.09, spring: .snappy)
+                    SpringKeyframe(1.14, duration: 0.14, spring: .bouncy)
+                    SpringKeyframe(1.0, duration: 0.22, spring: .smooth)
+                }
             }
         }
     }
