@@ -16,6 +16,7 @@ struct StatsPowerPage: View {
             Text("Last 10 minutes").font(.system(size: 13)).foregroundStyle(IsletInk.secondary)
             Sparkline(values: watts, newest: points.last?.date, top: max(watts.max() ?? 1, 1) * 1.15, colour: StatsInk.power,
                       height: 64, gap: 8)
+                .chartHover(ChartReadout(dates: points.map(\.date)) { MacStatsFormat.watts(watts[$0]) })
             if s.systemWatts == nil {
                 Caption("This Mac doesn't report its power draw.").padding(.top, 4)
             }
@@ -56,6 +57,7 @@ struct StatsNetworkPage: View {
                 Sparkline(values: downs, newest: points.last?.date, top: top, colour: StatsInk.network, height: 64, gap: 8)
                 Sparkline(values: ups, newest: points.last?.date, top: top, colour: IsletColor.purple, height: 64, gap: 8)
             }
+            .chartHover(ChartReadout(dates: points.map(\.date)) { "↓ \(StatsFormat.rate(downs[$0]))  ↑ \(StatsFormat.rate(ups[$0]))" })
             Rule()
             VStack(spacing: 7) {
                 StatRow("Download", s.network.map { StatsFormat.rate($0.down) } ?? "–", number: s.network?.down)

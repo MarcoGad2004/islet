@@ -8,6 +8,8 @@ import XCTest
 final class MacStatsPanelRenderTests: XCTestCase {
     func testRenderPages() async throws {
         guard let dir = ProcessInfo.processInfo.environment["MACSTATS_RENDER_DIR"] else { throw XCTSkip("Set MACSTATS_RENDER_DIR to render") }
+        PanelHeight.scrolls = false // an image renderer leaves a scroll view's content out
+        defer { PanelHeight.scrolls = true }
         let stats = MacStats.shared
         stats.interval = .seconds(1)
         stats.start()
@@ -39,8 +41,10 @@ final class MacStatsPanelRenderTests: XCTestCase {
                 .environment(\.colorScheme, .dark)
             let renderer = ImageRenderer(content: view)
             renderer.scale = 2
+            renderer.colorMode = .nonLinear // 8-bit sRGB: pages with app icons otherwise came out as dim HDR PNGs
             let image = try XCTUnwrap(renderer.nsImage)
-            let rep = try XCTUnwrap(NSBitmapImageRep(data: XCTUnwrap(image.tiffRepresentation)))
+            let raw = try XCTUnwrap(NSBitmapImageRep(data: XCTUnwrap(image.tiffRepresentation)))
+            let rep = raw.converting(to: .sRGB, renderingIntent: .default) ?? raw
             try XCTUnwrap(rep.representation(using: .png, properties: [:])).write(to: URL(fileURLWithPath: dir).appendingPathComponent("\(name).png"))
         }
         stats.stop()
@@ -77,8 +81,8 @@ final class MacStatsPanelRenderTests: XCTestCase {
         let was = d.object(forKey: MacStatsSettings.enabled)
         d.set(true, forKey: MacStatsSettings.enabled)
         defer { d.set(was, forKey: MacStatsSettings.enabled) }
-        let host = NSHostingView(rootView: MacStatsSettingsPage().frame(width: 520, height: 760))
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 520, height: 760), styleMask: [.borderless], backing: .buffered, defer: false)
+        let host = NSHostingView(rootView: MacStatsSettingsPage().frame(width: 520, height: 1400))
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 520, height: 1400), styleMask: [.borderless], backing: .buffered, defer: false)
         window.appearance = NSAppearance(named: .darkAqua)
         window.contentView = host
         host.layoutSubtreeIfNeeded()
