@@ -508,6 +508,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         let stats = MacStatsStatusItem()
         stats.openControls = { [weak self] in self?.openControlCenter() }
+        // The low-space alert (off by default; Settings > Mac Stats > Storage). Its notch event is set up with the island.
+        LowSpaceAlert.shared.apply()
         stats.onMenu = { [weak self] item in
             guard let menu = self?.statusMenu else { return }
             item.menu = menu
@@ -516,6 +518,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         macStatsItem = stats
     }
+
+    /// Opens the Stats panel on one of its pages (Search's jumps, the low-space alert's More…). False when Mac Stats
+    /// isn't in the menu bar, so the caller can fall back (System Settings > Storage, Activity Monitor).
+    @discardableResult
+    func openStats(_ page: MacStatsPage) -> Bool { macStatsItem?.open(page) ?? false }
 
     /// The pill, or the battery (DESIGN.md "Menu bar battery"), kept up to date with the charge.
     private func updateStatusIcon() {
