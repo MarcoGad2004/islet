@@ -246,7 +246,7 @@ private struct DrivesCard: View {
                         .frame(width: 16)
                     Text(drive.name).font(IsletFont.body).foregroundStyle(IsletColor.label).lineLimit(1)
                     Spacer()
-                    Text("\(StorageFormat.bytes(drive.available)) free").font(IsletFont.numbers(IsletFont.caption)).foregroundStyle(IsletColor.secondary)
+                    Text("\(StorageFormat.bytes(drive.available)) available").font(IsletFont.numbers(IsletFont.caption)).foregroundStyle(IsletColor.secondary)
                     if drive.ejectable {
                         Chip(title: "Eject") {
                             failed = center.eject(drive) ? nil : "\(drive.name) is in use. Quit the apps using it, then try again."
@@ -286,17 +286,13 @@ struct StorageReviewPage: View {
                 if items.isEmpty {
                     Text("Nothing left to review here.").font(IsletFont.caption).foregroundStyle(IsletColor.secondary).padding(.vertical, 6)
                 } else {
-                    ScrollView {
-                        VStack(spacing: 0) {
-                            ForEach(Array(items.enumerated()), id: \.element.id) { i, item in
-                                ReviewItemRow(item: item, picked: picked.contains(item.id), first: i == 0) {
-                                    if picked.contains(item.id) { picked.remove(item.id) } else { picked.insert(item.id) }
-                                }
+                    VStack(spacing: 0) {
+                        ForEach(Array(items.enumerated()), id: \.element.id) { i, item in
+                            ReviewItemRow(item: item, picked: picked.contains(item.id), first: i == 0) {
+                                if picked.contains(item.id) { picked.remove(item.id) } else { picked.insert(item.id) }
                             }
                         }
                     }
-                    .frame(maxHeight: 380)
-                    .scrollIndicators(.never)
                 }
             }
             VStack(spacing: 6) {
@@ -398,29 +394,25 @@ struct CleanupLogPage: View {
                 if entries.isEmpty {
                     Text("Nothing cleaned in the last 30 days.").font(IsletFont.caption).foregroundStyle(IsletColor.secondary).padding(.vertical, 6)
                 } else {
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: 10) {
-                            ForEach(entries) { e in
-                                VStack(alignment: .leading, spacing: 2) {
-                                    HStack {
-                                        Text(e.title).font(.system(size: 12, weight: .semibold)).foregroundStyle(IsletColor.label)
-                                        Spacer()
-                                        Text(e.movedToTrash ? "\(StorageFormat.bytes(e.freed)) to the Trash" : "Freed \(StorageFormat.bytes(e.freed))")
-                                            .font(IsletFont.numbers(IsletFont.caption)).foregroundStyle(IsletColor.secondary)
-                                    }
-                                    Text(e.date.formatted(date: .abbreviated, time: .shortened))
-                                        .font(.system(size: 10.5, weight: .medium)).foregroundStyle(IsletColor.tertiary)
-                                    let shown = e.paths.prefix(3).map { $0.replacingOccurrences(of: StorageFiles.home.path, with: "~") }
-                                    Text(shown.joined(separator: "\n") + (e.paths.count > 3 ? "\nand \(e.paths.count - 3) more" : ""))
-                                        .font(.system(size: 10.5, weight: .medium)).foregroundStyle(IsletColor.secondary)
-                                        .lineLimit(4).truncationMode(.middle)
-                                        .textSelection(.enabled)
+                    VStack(alignment: .leading, spacing: 10) {
+                        ForEach(entries) { e in
+                            VStack(alignment: .leading, spacing: 2) {
+                                HStack {
+                                    Text(e.title).font(.system(size: 12, weight: .semibold)).foregroundStyle(IsletColor.label)
+                                    Spacer()
+                                    Text(e.movedToTrash ? "\(StorageFormat.bytes(e.freed)) to the Trash" : "Freed \(StorageFormat.bytes(e.freed))")
+                                        .font(IsletFont.numbers(IsletFont.caption)).foregroundStyle(IsletColor.secondary)
                                 }
+                                Text(e.date.formatted(date: .abbreviated, time: .shortened))
+                                    .font(.system(size: 10.5, weight: .medium)).foregroundStyle(IsletColor.tertiary)
+                                let shown = e.paths.prefix(3).map { $0.replacingOccurrences(of: StorageFiles.home.path, with: "~") }
+                                Text(shown.joined(separator: "\n") + (e.paths.count > 3 ? "\nand \(e.paths.count - 3) more" : ""))
+                                    .font(.system(size: 10.5, weight: .medium)).foregroundStyle(IsletColor.secondary)
+                                    .lineLimit(4).truncationMode(.middle)
+                                    .textSelection(.enabled)
                             }
                         }
                     }
-                    .frame(maxHeight: 420)
-                    .scrollIndicators(.never)
                 }
             }
         }

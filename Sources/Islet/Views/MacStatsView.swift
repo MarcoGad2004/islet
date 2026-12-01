@@ -1,7 +1,8 @@
+import AppKit
 import SwiftUI
 
 /// Which page the Mac Stats panel shows. Kept outside the view so each opening starts on the overview.
-enum MacStatsPage: Equatable {
+enum MacStatsPage: Hashable {
     case overview, cpu, memory, gpu, fans
     // 2.0
     case power, network, temperature, storage, review(CleanupKind), cleanupLog
@@ -55,6 +56,9 @@ struct MacStatsView: View {
         .offset(x: offset)
         .padding(16)
         .frame(width: 300, alignment: .topLeading)
+        // A page taller than the screen (Storage with every row, on a small display) scrolls instead of running off
+        // the bottom. Shorter pages are exactly as tall as before, and nothing scrolls.
+        .scrollable(PanelHeight.scrolls, upTo: PanelHeight.limit, page: shown ?? state.page)
         // Each reading glides in: bars and charts ease to it (the numbers just change: rolling digits cost too much CPU,
         // see `MacStatsMotion.reading`). Nothing glides with Reduce Motion: the new readings just show.
         .animation(reduceMotion ? nil : MacStatsMotion.reading, value: stats.snapshot.date)
@@ -86,6 +90,52 @@ struct MacStatsView: View {
     }
 
     private func back() { state.page = .overview }
+}
+
+/// The most a menu bar panel can be tall: from just under the menu bar to a little above the bottom of the screen the
+/// pointer is on (the one whose menu bar was just clicked).
+@MainActor enum PanelHeight {
+    /// Off for the render test: an image renderer doesn't draw what's inside a scroll view.
+    static var scrolls = true
+
+    static var limit: CGFloat {
+        let mouse = NSEvent.mouseLocation
+        let screen = NSScreen.screens.first { NSMouseInRect(mouse, $0.frame, false) } ?? NSScreen.main
+        guard let visible = screen?.visibleFrame else { return 2000 }
+        return max(visible.height - 5 - 12, 240)
+    }
+}
+
+extension View {
+    /// Scrolls when taller than `limit`; otherwise exactly its own height. `page`: a new one starts at the top.
+    @ViewBuilder
+    func scrollable(_ on: Bool, upTo limit: CGFloat, page: some Hashable) -> some View {
+        if on {
+            UpToHeight(limit: limit) {
+                ScrollView(.vertical) { self }
+                    .scrollIndicators(.automatic)
+                    .scrollBounceBehavior(.basedOnSize)
+                    .id(page)
+            }
+        } else {
+            self
+        }
+    }
+}
+
+/// Its content's own height, but no more than `limit` (the content then gets `limit` and scrolls).
+struct UpToHeight: Layout {
+    let limit: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let content = subviews.first else { return .zero }
+        let own = content.sizeThatFits(ProposedViewSize(width: proposal.width, height: nil))
+        return CGSize(width: own.width, height: min(own.height, limit))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
+    }
 }
 
 extension MacStatsView {
