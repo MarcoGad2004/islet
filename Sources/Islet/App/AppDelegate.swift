@@ -520,6 +520,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let stats = MacStatsStatusItem()
         stats.openControls = { [weak self] in self?.openControlCenter() }
         // The low-space alert (off by default; Settings > Mac Stats > Storage). Its notch event is set up with the island.
+        LowSpaceAlert.shared.present = { [weak self] available, offer in
+            guard let self else { return }
+            let store = self.notch.store
+            store.showLowSpace(freeText: StorageFormat.bytes(available),
+                               offer: offer.map { ($0.kind.title, StorageFormat.bytes($0.bytes)) },
+                               clear: {
+                                   guard let kind = offer?.kind else { return }
+                                   StorageCenter.shared.clear(kind)
+                                   // Then "Freed 11 GB" with the new free space, once the clear is done.
+                                   Task { @MainActor in
+                                       for _ in 0..<1200 {
+                                           try? await Task.sleep(for: .milliseconds(500))
+                                           guard let state = StorageCenter.shared.rowState[kind] else { continue }
+                                           if case .freed(let bytes) = state {
+                                               store.showFreed(StorageFormat.bytes(bytes), freeText: StorageFormat.bytes(StartupDisk.read().available))
+                                           }
+                                           if state != .working { return }
+                                       }
+                                   }
+                               },
+                               more: { [weak self] in
+                                   if self?.openStats(.storage) != true { StorageCenter.shared.openStorageSettings() }
+                               })
+        }
         LowSpaceAlert.shared.apply()
         stats.onMenu = { [weak self] item in
             guard let menu = self?.statusMenu else { return }
