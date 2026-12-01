@@ -100,7 +100,34 @@ struct CompactContentView: View {
                                height: IslandLayout.levelBodyHeight).offset(y: -1)
                         .transition(.materialize(delay: IsletMotion.contentDelayBody))
                     }
-                    if levelBody, case .event(let e) = content {
+                    if levelBody, case .event(let e) = content, e.more2 != nil || !e.buttons.isEmpty {
+                        // Two lines and buttons (the low-space alert): Headline, then Caption, then the buttons.
+                        VStack(spacing: 4) {
+                            Text(e.more ?? e.title).font(IsletFont.headline).foregroundStyle(IsletColor.label)
+                            if let l2 = e.more2 {
+                                Text(l2).font(IsletFont.caption).foregroundStyle(IsletColor.secondary)
+                            }
+                            if !e.buttons.isEmpty {
+                                HStack(spacing: 8) {
+                                    ForEach(e.buttons, id: \.id) { b in
+                                        Button { store.pressEventButton(b.id) } label: {
+                                            Text(b.title).font(IsletFont.caption).fontWeight(.semibold)
+                                                .foregroundStyle(b.primary ? Color.white : IsletColor.label)
+                                                .padding(.horizontal, 12).frame(height: 24)
+                                                .background(Capsule().fill(b.primary ? IsletColor.blue : IsletColor.fill))
+                                                .contentShape(Capsule())
+                                        }
+                                        .buttonStyle(.isletPress)
+                                    }
+                                }
+                                .padding(.top, 4)
+                            }
+                        }
+                        .lineLimit(1).minimumScaleFactor(0.85)
+                        .frame(width: nw + IslandLayout.wingsExtra - 2 * IslandLayout.levelSideInset)
+                        .padding(.top, 4)
+                        .transition(.materialize(delay: IsletMotion.contentDelayBody))
+                    } else if levelBody, case .event(let e) = content {
                         // Personal Hotspot: the phone's name under the wings. Hovered with more: the name and the line.
                         (Text(e.title).foregroundStyle(Color.isletText)
                             + Text(e.kind != .hotspot && e.more != nil ? "  \(e.more!)" : "").foregroundStyle(IsletColor.secondary))
@@ -211,10 +238,16 @@ struct CompactContentView: View {
         case .progress(let p):
             progressMark(p).frame(maxWidth: .infinity, alignment: .trailing).padding(.trailing, IslandLayout.levelSideInset)
         case .event(let e) where levelBody && e.kind != .hotspot:
-            // Hovered for more: the word in the wing, the name and line in the body.
-            Image(systemName: "checkmark.circle.fill").font(.system(size: 14, weight: .semibold)).foregroundStyle(IsletColor.green)
-                .frame(maxWidth: .infinity, alignment: .trailing).padding(.trailing, IslandLayout.levelSideInset)
-                .transition(.materialize())
+            // Hovered for more: a check (or the free space) in the wing, the name and line in the body.
+            Group {
+                if e.kind == .disk {
+                    Text(e.title).font(IsletFont.headline).foregroundStyle(eventTint(e)).lineLimit(1).fixedSize()
+                } else {
+                    Image(systemName: "checkmark.circle.fill").font(.system(size: 14, weight: .semibold)).foregroundStyle(IsletColor.green)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .trailing).padding(.trailing, IslandLayout.levelSideInset)
+            .transition(.materialize())
         case .event(let e) where levelBody:
             // The wing is too narrow for a word: the phone's cellular link, with the name in the body below.
             PopIcon(name: "cellularbars", color: eventTint(e))
@@ -231,7 +264,8 @@ struct CompactContentView: View {
             .animation(IsletSpring.bouncy.animation, value: IPhoneAppIcons.shared.icons.count)
         case .event(let e):
             Text(e.kind == .focusOff ? "\(e.title) off" : e.title)
-                .font(.system(size: 13, weight: .semibold)).foregroundStyle(e.kind == .focusOff ? Color.isletSecondary : Color.isletText)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(e.kind == .focusOff ? Color.isletSecondary : e.kind == .disk ? eventTint(e) : Color.isletText)
                 .lineLimit(1).minimumScaleFactor(0.8)
                 .frame(maxWidth: .infinity, alignment: .trailing).padding(.trailing, IslandLayout.levelSideInset)
         }
@@ -345,6 +379,7 @@ struct CompactContentView: View {
         case .focusOff: .isletSecondary
         case .wifi: .isletCyan
         case .hotspot: .isletGreen
+        case .disk: e.tint ?? IsletColor.orange
         }
     }
 
