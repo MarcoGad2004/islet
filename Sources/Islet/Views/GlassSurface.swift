@@ -81,7 +81,10 @@ struct GlassIsland: View {
             // Liquid Glass draws its own soft edge and shadow outside its shape, which showed as dark lines around the
             // notch when the island was collapsed to it (the black hides the glass itself, not that shadow). Nothing
             // of the glass shows without a body under the notch, so it fades in with the body and is gone at rest.
-            let glassShare = min(1, underNotch / 8)
+            // 2.0 (owner, 2026-12-01): its edge still showed as black lines in the last few points of a collapse (the
+            // 2.0 springs settle more slowly there) and under the launch animation's 5 pt swell, so the glass now waits
+            // until the body is 10 pt deep and fades in over the next 12.
+            let glassShare = min(1, max(0, (underNotch - 10) / 12))
 
             ZStack {
                 if glassShare > 0.01 {
