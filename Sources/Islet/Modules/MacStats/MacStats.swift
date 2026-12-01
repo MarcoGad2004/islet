@@ -13,6 +13,8 @@ struct MacStatsSnapshot: Sendable, Equatable {
     var energy: EnergySample?
     var thermal = ThermalSample()
     var fans: [FanSample] = []
+    /// Download and upload rates (2.0's Network tile).
+    var network: NetworkSample?
     /// The fans are being held by fan control (`Ftst` = 1).
     var fansHeld = false
     /// Only while a page that lists them is open: every process with some use, before `ProcessNames` groups them.
@@ -35,6 +37,9 @@ struct MacStatsPoint: Sendable, Equatable {
     var memoryFraction: Double
     var memoryPressure: MemoryPressure
     var watts: Double?
+    /// Bytes per second.
+    var down: Double = 0
+    var up: Double = 0
 
     init?(_ s: MacStatsSnapshot) {
         guard let cpu = s.cpu else { return nil }
@@ -47,6 +52,8 @@ struct MacStatsPoint: Sendable, Equatable {
         memoryFraction = s.memory?.fraction ?? 0
         memoryPressure = s.memory?.pressure ?? .normal
         watts = s.systemWatts
+        down = s.network?.down ?? 0
+        up = s.network?.up ?? 0
     }
 }
 
@@ -65,6 +72,7 @@ actor MacStatsSampler {
     private let gpu = GPUReader()
     private let energy = EnergyReader()
     private let thermal = ThermalReader()
+    private let network = NetworkReader()
 
     func sample(processes: Bool, needs: MacStatsNeeds = MacStatsNeeds(thermal: true, energy: true)) -> MacStatsSnapshot {
         var s = MacStatsSnapshot()
@@ -72,6 +80,7 @@ actor MacStatsSampler {
         s.cpu = cpu.sample()
         s.gpu = GPUReader.read()
         s.memory = MemorySample.read()
+        s.network = network.sample(now: s.date)
         // The power draw comes in the same SMC session as the temperatures and fans.
         let smc = thermal.sample(full: needs.thermal)
         s.systemWatts = smc.systemWatts

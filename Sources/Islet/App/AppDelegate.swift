@@ -47,6 +47,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Hosting unit tests (`xcodebuild test`): start nothing, so this copy never touches the installed app's helpers,
         // the notch, the menu bar or the system's banners.
         if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil { return }
+        // Before anything loads a face model: old builds' compiled models leave the cache (ModelCacheCleanup).
+        ModelCacheCleanup.runAtLaunch()
         // The AirPods card diagnostics 1.6's test builds wrote: nothing writes it any more.
         try? FileManager.default.removeItem(at: FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent("Library/Logs/Islet-airpods-card.log"))
@@ -63,6 +65,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Without a notch the island hangs from the icon, which only has a place once the menu bar lays it out.
         Task { @MainActor [weak self] in self?.notch.screenChanged(); self?.applyMenuBarVisibility() }
         notch.store.openSettings = { [weak self] in self?.settings.show() }
+        // Search's jumps into Stats ("storage", "clean up", "cpu"…): the Stats panel's own pages.
+        notch.store.search.controls.openStats = { [weak self] jump in
+            guard let self else { return false }
+            switch jump {
+            case .storage, .cleanUp: return self.openStats(.storage)
+            case .cpu: return self.openStats(.cpu)
+            case .memory: return self.openStats(.memory)
+            case .gpu: return self.openStats(.gpu)
+            case .overview: return self.openStats(.overview)
+            }
+        }
         // A Settings… button in the panel opened System Settings: close the panel so the window isn't under it.
         NotificationCenter.default.addObserver(forName: SystemSettings.didOpen, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.notch.store.collapse() }
@@ -505,6 +518,33 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         watchStatusIcon()
 
         let stats = MacStatsStatusItem()
+        stats.openControls = { [weak self] in self?.openControlCenter() }
+        // The low-space alert (off by default; Settings > Mac Stats > Storage). Its notch event is set up with the island.
+        LowSpaceAlert.shared.present = { [weak self] available, offer in
+            guard let self else { return }
+            let store = self.notch.store
+            store.showLowSpace(freeText: StorageFormat.bytes(available),
+                               offer: offer.map { ($0.kind.title, StorageFormat.bytes($0.bytes)) },
+                               clear: {
+                                   guard let kind = offer?.kind else { return }
+                                   StorageCenter.shared.clear(kind)
+                                   // Then "Freed 11 GB" with the new free space, once the clear is done.
+                                   Task { @MainActor in
+                                       for _ in 0..<1200 {
+                                           try? await Task.sleep(for: .milliseconds(500))
+                                           guard let state = StorageCenter.shared.rowState[kind] else { continue }
+                                           if case .freed(let bytes) = state {
+                                               store.showFreed(StorageFormat.bytes(bytes), freeText: StorageFormat.bytes(StartupDisk.read().available))
+                                           }
+                                           if state != .working { return }
+                                       }
+                                   }
+                               },
+                               more: { [weak self] in
+                                   if self?.openStats(.storage) != true { StorageCenter.shared.openStorageSettings() }
+                               })
+        }
+        LowSpaceAlert.shared.apply()
         stats.onMenu = { [weak self] item in
             guard let menu = self?.statusMenu else { return }
             item.menu = menu
@@ -513,6 +553,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         macStatsItem = stats
     }
+
+    /// Opens the Stats panel on one of its pages (Search's jumps, the low-space alert's More…). False when Mac Stats
+    /// isn't in the menu bar, so the caller can fall back (System Settings > Storage, Activity Monitor).
+    @discardableResult
+    func openStats(_ page: MacStatsPage) -> Bool { macStatsItem?.open(page) ?? false }
 
     /// The pill, or the battery (DESIGN.md "Menu bar battery"), kept up to date with the charge.
     private func updateStatusIcon() {

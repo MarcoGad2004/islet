@@ -333,6 +333,12 @@ enum MacStatsMenuBar {
 final class MacStatsStatusItem {
     /// Right-click or Control/Option-click: the app's menu. A plain click opens the stats panel.
     var onMenu: ((NSStatusItem) -> Void)?
+    /// The panel's Controls chip: the island's Controls (the panel closes first).
+    var openControls: (() -> Void)?
+    private var closePanel: (() -> Void)?
+    /// The page the next opening starts on (a jump from Search or the low-space alert), instead of the overview.
+    private var pendingPage: MacStatsPage?
+    private var controlsObserver: NSObjectProtocol?
 
     private var item: NSStatusItem?
     private var holds: [MacStatsMenuBarContent.Part: LevelHold] = [:]
@@ -340,10 +346,20 @@ final class MacStatsStatusItem {
     private var defaultsObserver: NSObjectProtocol?
     private let panelState = MacStatsPanelState()
     private lazy var panel: MenuBarPanel = {
-        let panel = MenuBarPanel { [panelState] _ in AnyView(MacStatsView(stats: .shared, state: panelState)) }
+        let panel = MenuBarPanel { [weak self, panelState] close in
+            self?.closePanel = close
+            return AnyView(MacStatsView(stats: .shared, state: panelState))
+        }
+        controlsObserver = NotificationCenter.default.addObserver(forName: StatsPanelActions.openControls, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.closePanel?()
+                self?.openControls?()
+            }
+        }
         // Each opening starts on the overview.
         panel.willShow = { [weak self] in
-            self?.panelState.page = .overview
+            self?.panelState.page = self?.pendingPage ?? .overview
+            self?.pendingPage = nil
             MacStats.shared.panelOpen = true
             MacStats.shared.prefetchProcesses()
         }
@@ -477,6 +493,22 @@ final class MacStatsStatusItem {
         var settings: String
     }
     private var lastImage: LastImage?
+
+    /// Opens the panel on `page` (Search's jumps, the low-space alert's More…), or moves an open panel to it.
+    /// False when Mac Stats' item isn't in the menu bar, so the caller can fall back.
+    @discardableResult
+    func open(_ page: MacStatsPage) -> Bool {
+        guard let button = item?.button else { return false }
+        pendingPage = page
+        panel.show(under: button)
+        pendingPage = nil
+        if panelState.page != page { panelState.page = page }
+        return true
+    }
+
+    /// The Storage page, for the low-space alert's More….
+    @discardableResult
+    func openStorage() -> Bool { open(.storage) }
 
     @objc private func clicked() {
         guard let item, let button = item.button else { return }

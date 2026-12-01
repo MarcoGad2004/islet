@@ -23,6 +23,8 @@ struct MacStatsSettingsPage: View {
     @AppStorage(MacStatsSettings.WarnPart.temperature.key) private var warnTemperature = true
     @AppStorage(MacStatsSettings.interval) private var interval = 2
     @AppStorage(FanControl.enabledKey) private var fanControl = false
+    @AppStorage(LowSpaceAlert.settingKey) private var lowSpaceAlert = false
+    @AppStorage(StorageScanner.developerCleanupKey) private var developerCleanup = true
     private let fans = FanControl.shared
 
     /// Nothing left on in the menu bar, so there's nowhere to open the stats from.
@@ -92,6 +94,19 @@ struct MacStatsSettingsPage: View {
                 Text("Look")
             }
             .disabled(!enabled)
+
+            Section {
+                Toggle(isOn: $lowSpaceAlert) {
+                    SettingsLabel("Low-space alert", "A notch alert when less than 10 GB is free, offering the biggest thing that's safe to clear.")
+                }
+                .onChange(of: lowSpaceAlert) { _, _ in LowSpaceAlert.shared.apply() }
+                Toggle(isOn: $developerCleanup) {
+                    SettingsLabel("Developer cleanup", "Xcode, simulators, Android and package caches on the Storage page, when those tools are installed.")
+                }
+                .disabled(!enabled)
+            } header: {
+                Text("Storage")
+            }
 
             Section {
                 Toggle(isOn: $fanControl) {

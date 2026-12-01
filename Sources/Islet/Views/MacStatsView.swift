@@ -1,7 +1,20 @@
 import SwiftUI
 
 /// Which page the Mac Stats panel shows. Kept outside the view so each opening starts on the overview.
-enum MacStatsPage: Equatable { case overview, cpu, memory, gpu, fans }
+enum MacStatsPage: Equatable {
+    case overview, cpu, memory, gpu, fans
+    // 2.0
+    case power, network, temperature, storage, review(CleanupKind), cleanupLog
+
+    /// How far in: the overview, a page, a page within a page (Review, the cleanup log). Going up drifts the other way.
+    var depth: Int {
+        switch self {
+        case .overview: 0
+        case .review, .cleanupLog: 2
+        default: 1
+        }
+    }
+}
 
 @MainActor @Observable
 final class MacStatsPanelState {
@@ -25,7 +38,13 @@ struct MacStatsView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             switch shown ?? state.page {
-            case .overview: MacStatsOverview(stats: stats, open: { state.page = $0 })
+            case .overview: StatsOverview(stats: stats, open: { state.page = $0 })
+            case .power: StatsPowerPage(stats: stats, back: back)
+            case .network: StatsNetworkPage(stats: stats, back: back)
+            case .temperature: StatsTemperaturePage(stats: stats, back: back)
+            case .storage: StoragePage(open: { state.page = $0 }, back: back)
+            case .review(let kind): StorageReviewPage(kind: kind, back: { state.page = .storage })
+            case .cleanupLog: CleanupLogPage(back: { state.page = .storage })
             case .cpu: MacStatsCPUPage(stats: stats, back: back)
             case .memory: MacStatsMemoryPage(stats: stats, back: back)
             case .gpu: MacStatsGPUPage(stats: stats, back: back)
@@ -50,12 +69,12 @@ struct MacStatsView: View {
         .onChange(of: state.page, initial: true) { _, page in
             stats.wantsProcesses = [.cpu, .memory, .gpu].contains(page)
         }
-        .onChange(of: state.page) { _, _ in
+        .onChange(of: state.page) { old, _ in
             // A fade (DESIGN.md "Mac Stats (1.7)", Motion): out, swap, in. The new page fades in on the same
             // curve and at the same time as the panel eases to its size, so the two read as one movement. It drifts
             // a few points as it goes: a page opened leaves to the left and the next comes in from the right, and
             // Back the other way. Not with Reduce Motion.
-            let drift: CGFloat = reduceMotion ? 0 : (state.page == .overview ? 1 : -1) * Self.drift
+            let drift: CGFloat = reduceMotion ? 0 : (state.page.depth < old.depth ? 1 : -1) * Self.drift
             withAnimation(.easeIn(duration: 0.1)) { opacity = 0; offset = drift } completion: {
                 shown = state.page
                 var still = Transaction()
@@ -79,7 +98,7 @@ extension MacStatsView {
         warmed = true
         let stats = MacStats.shared
         let pages: [AnyView] = [
-            AnyView(MacStatsOverview(stats: stats, open: { _ in })),
+            AnyView(StatsOverview(stats: stats, open: { _ in })),
             AnyView(MacStatsCPUPage(stats: stats, back: {})),
             AnyView(MacStatsMemoryPage(stats: stats, back: {})),
             AnyView(MacStatsGPUPage(stats: stats, back: {})),
@@ -613,7 +632,7 @@ private struct MacStatsFansPage: View {
 
 // MARK: - Parts
 
-private struct PageHeader<Trailing: View>: View {
+struct PageHeader<Trailing: View>: View {
     let title: String
     let trailing: String?
     let number: Double?
@@ -657,7 +676,7 @@ private struct PageHeader<Trailing: View>: View {
 }
 
 /// The hardware a page is about, under its title: "Apple M4 Pro", then "12 cores: 8 performance, 4 efficiency".
-private struct SpecLine: View {
+struct SpecLine: View {
     let title: String?
     let detail: String?
 
@@ -762,13 +781,15 @@ private struct PercentFrame<Plot: View>: View {
     }
 }
 
-private struct Sparkline: View {
+struct Sparkline: View {
     let values: [Double]
     /// The newest slot's start: a new one slides the line along; the same one only updates its value.
     let newest: Date?
     let top: Double
     /// nil: the label colour.
     let colour: Color?
+    var height: CGFloat = 26
+    var gap: CGFloat = 6
 
     var body: some View {
         let ink = colour ?? Color(nsColor: .labelColor)
@@ -781,15 +802,15 @@ private struct Sparkline: View {
                 }
             }
         }
-        .frame(height: 26)
-        .padding(.top, 6)
+        .frame(height: height)
+        .padding(.top, gap)
     }
 }
 
 /// The 10 minutes in slots, the newest at the right edge (DESIGN.md "Mac Stats (1.7)", Motion), for the sparklines
 /// and the pages' charts alike. Within a slot, a new reading eases the newest point (and the scale) to its value; a
 /// new slot slides everything along a step, so the plot never jumps.
-private struct SlidingPlot<Content: View>: View {
+struct SlidingPlot<Content: View>: View {
     let series: [[Double]]
     let newest: Date?
     let top: Double
@@ -868,7 +889,7 @@ struct SlotValues: VectorArithmetic {
 }
 
 /// One series across the plot, one slot a step, the newest at the right edge.
-private struct SlotShape: Shape {
+struct SlotShape: Shape {
     enum Kind { case area, line, bars }
     static let slots = 120
     static let barWidth: CGFloat = 1.2
@@ -948,7 +969,7 @@ private struct SlotShape: Shape {
     }
 }
 
-private struct MeterBar: View {
+struct MeterBar: View {
     let fraction: Double
     let colour: Color
     /// The share of the bar shown, for the page's intro (1: all of it).
@@ -987,7 +1008,7 @@ private struct VBar: View {
     }
 }
 
-private struct ProcessList: View {
+struct ProcessList: View {
     let groups: [ProcessGroup]
     let empty: String
     let format: (Double) -> String
@@ -1126,7 +1147,7 @@ private struct ProcessIcon: View {
     }
 }
 
-private struct Footer: View {
+struct Footer: View {
     var body: some View {
         HStack {
             Text("Updated every \(MacStatsSettings.intervalSeconds) s").font(.system(size: 11)).foregroundStyle(IsletInk.tertiary)
@@ -1139,7 +1160,7 @@ private struct Footer: View {
     }
 }
 
-private struct Pill: View {
+struct Pill: View {
     let title: String
     let chevron: Bool
     let action: () -> Void
@@ -1159,17 +1180,17 @@ private struct Pill: View {
     }
 }
 
-private struct Rule: View {
+struct Rule: View {
     var body: some View { Rectangle().fill(IsletInk.rule).frame(height: 1).padding(.vertical, 12) }
 }
 
-private struct StatsSectionLabel: View {
+struct StatsSectionLabel: View {
     let text: String
     init(_ text: String) { self.text = text }
     var body: some View { Text(text).font(.system(size: 13)).foregroundStyle(IsletInk.secondary).padding(.bottom, 8) }
 }
 
-private struct Caption: View {
+struct Caption: View {
     let text: String
     init(_ text: String) { self.text = text }
     var body: some View {
@@ -1179,7 +1200,7 @@ private struct Caption: View {
     }
 }
 
-private struct StatRow: View {
+struct StatRow: View {
     let label: String
     let value: String
     var colour: Color?
@@ -1259,6 +1280,8 @@ enum ChartHistory {
             p.gpu = run.map(\.gpu).reduce(0, +) / n
             p.memoryFraction = run.map(\.memoryFraction).reduce(0, +) / n
             p.memoryPressure = run.last!.memoryPressure
+            p.down = run.map(\.down).reduce(0, +) / n
+            p.up = run.map(\.up).reduce(0, +) / n
             let watts = run.compactMap(\.watts)
             p.watts = watts.isEmpty ? nil : watts.reduce(0, +) / Double(watts.count)
             out.append(p)
@@ -1298,7 +1321,7 @@ enum MacStatsMotion {
     static let settle = Animation.timingCurve(0.2, 0.8, 0.2, 1, duration: 0.28)
 }
 
-private struct ReadingMotion<Value: Equatable>: ViewModifier {
+struct ReadingMotion<Value: Equatable>: ViewModifier {
     let value: Value
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     func body(content: Content) -> some View {
@@ -1306,13 +1329,13 @@ private struct ReadingMotion<Value: Equatable>: ViewModifier {
     }
 }
 
-private extension View {
+extension View {
     /// Eases to each reading on the panel's spring; not with Reduce Motion.
     func readingMotion<Value: Equatable>(_ value: Value) -> some View { modifier(ReadingMotion(value: value)) }
 }
 
 /// The tiles', pills' and back button's feedback: a faint veil while the pointer is over it, a little press.
-private struct StatsPressStyle<S: Shape>: ButtonStyle {
+struct StatsPressStyle<S: Shape>: ButtonStyle {
     let shape: S
     /// Whether a press shrinks it a little (not the mode switch's segments, which sit in a track).
     var scales = true
@@ -1322,7 +1345,7 @@ private struct StatsPressStyle<S: Shape>: ButtonStyle {
     }
 }
 
-private struct StatsPressBody<S: Shape>: View {
+struct StatsPressBody<S: Shape>: View {
     let configuration: ButtonStyleConfiguration
     let shape: S
     let scales: Bool

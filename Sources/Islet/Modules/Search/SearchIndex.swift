@@ -43,7 +43,12 @@ enum ContactAction: String, CaseIterable {
 
 /// One row search can show (DESIGN.md "Search").
 struct SearchItem: Identifiable, Equatable {
-    enum Kind: Equatable { case app, contact, shortcut, file, setting, calc, siri, spotlight, web }
+    enum Kind: Equatable {
+        case app, contact, shortcut, file, setting, calc, siri, spotlight, web
+        /// 2.0: a typed control ("wifi off"), a jump to a Stats page ("storage"), a unit or date answer, and an Xcode
+        /// project, workspace or Swift package (opens in Xcode).
+        case command, stats, answer, project
+    }
     /// "kind:identity". Also the key Islet remembers opened results by.
     var id: String
     var kind: Kind
@@ -65,6 +70,17 @@ struct SearchItem: Identifiable, Equatable {
     var handles: [String] = []
     /// "Call Mom": a contact with what to do on Return.
     var action: ContactAction?
+    /// A typed control or Stats jump, and how its row draws: a symbol on a circle in `tint` (grey when nil), a small
+    /// switch showing what it will be (`toggle`), or a level bar (`level`, 0...1).
+    var command: SearchCommand?
+    var symbol: String?
+    var tint: UInt32?
+    var toggle: Bool?
+    var level: Double?
+    /// A unit or date answer.
+    var answer: SearchAnswer?
+    /// A project: "Xcode project", "Xcode workspace" or "Swift package".
+    var projectKind: String?
 
     /// What this contact can do with what's saved for them: calls need a number; texts and FaceTime a number or an
     /// email (iMessage); email an email.
@@ -90,6 +106,9 @@ struct SearchItem: Identifiable, Equatable {
             else { detail.isEmpty ? "Contact" : detail }
         case .setting: "System Settings"
         case .calc: "Calculator"
+        case .command, .stats: detail
+        case .answer: answer?.kind == .date ? "Date" : "Conversion"
+        case .project: "\(projectKind ?? "Xcode project") · \(SearchIndex.shortPath(detail))"
         case .siri: detail.isEmpty ? "Type what to ask" : "“\(detail)” · answers in Spotlight"
         case .spotlight, .web: ""
         }
@@ -406,7 +425,7 @@ final class SearchIndex {
             iconCache[item.id] = i
             return i
         }
-        guard let url = item.url, item.kind == .app || item.kind == .file else { return nil }
+        guard let url = item.url, item.kind == .app || item.kind == .file || item.kind == .project else { return nil }
         if let i = iconCache[url.path] { return i }
         let i = NSWorkspace.shared.icon(forFile: url.path)
         if iconCache.count > 400 { iconCache.removeAll() }
@@ -471,6 +490,14 @@ final class SearchFiles {
             // Deep in a folder tree (a project's sources) counts for less than near the top of home.
             let depth = path.dropFirst(home.count).filter { $0 == "/" }.count
             item.score = -Double(max(0, depth - 3)) * 1.5
+            if let project = SearchProjects.kind(of: url) {
+                // An Xcode project is its own kind, named without ".xcodeproj", and opens in Xcode.
+                item.kind = .project
+                item.id = "project:" + path
+                item.name = url.deletingPathExtension().lastPathComponent
+                item.projectKind = project
+                item.score = 0
+            }
             items.append(item)
             if items.count >= 200 { break }
         }
@@ -479,9 +506,177 @@ final class SearchFiles {
     }
 
     /// Inside bundles, and the build and dependency folders of code projects: never what someone searches for.
-    private static let skipped = [".app/", ".bundle/", ".framework/", ".photoslibrary/", ".xcodeproj/", ".xcworkspace/",
+    static let skipped = [".app/", ".bundle/", ".framework/", ".photoslibrary/", ".xcodeproj/", ".xcworkspace/",
                                   "/node_modules/", "/Pods/", "/DerivedData/", "/site-packages/", "/__pycache__/",
                                   "/venv/", "/vendor/", "/dist/", "/build/", "/target/", "/.build/"]
+
+    func stop() {
+        query?.stop()
+        query = nil
+        if let observer { NotificationCenter.default.removeObserver(observer) }
+        observer = nil
+    }
+}
+
+/// Code projects (DESIGN.md "Search", "Projects"): Xcode projects and workspaces come with the file results; Swift
+/// packages are the folders holding a Package.swift, listed once per opening (at most every 5 minutes) since their
+/// name is the folder's. Both open in Xcode.
+@MainActor
+final class SearchProjects {
+    private(set) var packages: [SearchItem] = []
+    /// The packages finished loading: results typed before then are run again.
+    var onLoad: (() -> Void)?
+    private var loaded: Date?
+    private var query: NSMetadataQuery?
+    private var observer: NSObjectProtocol?
+
+    nonisolated static func kind(of url: URL) -> String? {
+        switch url.pathExtension {
+        case "xcodeproj": "Xcode project"
+        case "xcworkspace": "Xcode workspace"
+        default: nil
+        }
+    }
+
+    func refresh() {
+        if let l = loaded, Date().timeIntervalSince(l) < 300 { return }
+        guard query == nil else { return }
+        let q = NSMetadataQuery()
+        q.predicate = NSPredicate(format: "kMDItemFSName == 'Package.swift'")
+        q.searchScopes = [NSMetadataQueryUserHomeScope]
+        observer = NotificationCenter.default.addObserver(forName: .NSMetadataQueryDidFinishGathering, object: q, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.finished() }
+        }
+        query = q
+        q.start()
+    }
+
+    private func finished() {
+        guard let q = query else { return }
+        q.disableUpdates()
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        var items: [SearchItem] = []
+        for i in 0..<min(q.resultCount, 2000) {
+            guard let m = q.result(at: i) as? NSMetadataItem, let path = m.value(forAttribute: NSMetadataItemPathKey) as? String else { continue }
+            // Dependencies checked out by SwiftPM or Xcode aren't yours.
+            if path.hasPrefix(home + "/Library/") || path.contains("/.") || SearchFiles.skipped.contains(where: path.contains)
+                || path.contains("/checkouts/") || path.contains("/SourcePackages/") { continue }
+            let folder = URL(fileURLWithPath: path).deletingLastPathComponent()
+            var it = SearchItem(id: "project:" + folder.path, kind: .project, name: folder.lastPathComponent,
+                                detail: folder.deletingLastPathComponent().path, url: folder,
+                                lastUsed: m.value(forAttribute: "kMDItemLastUsedDate") as? Date)
+            it.projectKind = "Swift package"
+            items.append(it)
+        }
+        stop()
+        loaded = Date()
+        packages = items
+        onLoad?()
+    }
+
+    func stop() {
+        query?.stop()
+        query = nil
+        if let observer { NotificationCenter.default.removeObserver(observer) }
+        observer = nil
+    }
+
+    /// Opens a project, workspace or package folder in Xcode (or whatever opens it, without Xcode).
+    static func open(_ url: URL) {
+        let ws = NSWorkspace.shared
+        guard let xcode = ws.urlForApplication(withBundleIdentifier: "com.apple.dt.Xcode") else { ws.open(url); return }
+        let config = NSWorkspace.OpenConfiguration()
+        config.activates = true
+        ws.open([url], withApplicationAt: xcode, configuration: config)
+    }
+
+    /// One row per folder: a workspace over its project (CocoaPods and the like), a project over a package beside it.
+    static func dedupe(_ items: [SearchItem]) -> [SearchItem] {
+        func rank(_ it: SearchItem) -> Int { it.projectKind == "Xcode workspace" ? 0 : it.projectKind == "Xcode project" ? 1 : 2 }
+        var best: [String: SearchItem] = [:]
+        var order: [String] = []
+        for it in items where it.kind == .project {
+            // A package's folder is the project; a project's is the folder it's in.
+            let key = it.projectKind == "Swift package" ? (it.url?.path ?? it.id) : it.detail
+            if let b = best[key] { if rank(it) < rank(b) { best[key] = it } } else { best[key] = it; order.append(key) }
+        }
+        let kept = Set(best.values.map(\.id))
+        return items.filter { $0.kind != .project || kept.contains($0.id) }
+    }
+}
+
+/// The empty field's files (DESIGN.md "Search", "Empty"): the last few opened, from Spotlight's record of the past two
+/// weeks and what was opened from search. Asked once per opening.
+@MainActor
+final class SearchRecentFiles {
+    private(set) var items: [SearchItem] = []
+    var onLoad: (() -> Void)?
+    private var query: NSMetadataQuery?
+    private var observer: NSObjectProtocol?
+
+    func refresh() {
+        stop()
+        let q = NSMetadataQuery()
+        let since = Date().addingTimeInterval(-14 * 86_400) as NSDate
+        q.predicate = NSPredicate(format: "kMDItemLastUsedDate >= %@ AND kMDItemContentType != 'com.apple.application-bundle' AND kMDItemContentType != 'public.folder'", since)
+        q.searchScopes = [NSMetadataQueryUserHomeScope]
+        q.sortDescriptors = [NSSortDescriptor(key: "kMDItemLastUsedDate", ascending: false)]
+        observer = NotificationCenter.default.addObserver(forName: .NSMetadataQueryDidFinishGathering, object: q, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.finished() }
+        }
+        query = q
+        q.start()
+    }
+
+    private func finished() {
+        guard let q = query else { return }
+        q.disableUpdates()
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        var out: [SearchItem] = []
+        for i in 0..<min(q.resultCount, 300) {
+            guard let m = q.result(at: i) as? NSMetadataItem, let path = m.value(forAttribute: NSMetadataItemPathKey) as? String else { continue }
+            if path.hasPrefix(home + "/Library/") || path.contains("/.") || SearchFiles.skipped.contains(where: path.contains) { continue }
+            out.append(Self.item(path, used: m.value(forAttribute: "kMDItemLastUsedDate") as? Date))
+            if out.count >= 8 { break }
+        }
+        stop()
+        items = out
+        onLoad?()
+    }
+
+    /// A file, or an Xcode project as its own kind.
+    static func item(_ path: String, used: Date?) -> SearchItem {
+        let url = URL(fileURLWithPath: path)
+        var it = SearchItem(id: "file:" + path, kind: .file, name: url.lastPathComponent,
+                            detail: url.deletingLastPathComponent().path, url: url, lastUsed: used)
+        if let k = SearchProjects.kind(of: url) {
+            it.kind = .project; it.id = "project:" + path; it.projectKind = k
+            it.name = url.deletingPathExtension().lastPathComponent
+        }
+        return it
+    }
+
+    /// The `count` most recent: Spotlight's and those opened from search, newest first, still on disk.
+    func recent(_ count: Int, remembered: [String: Date]) -> [SearchItem] {
+        var all = items
+        for (id, date) in remembered {
+            for prefix in ["file:", "project:"] where id.hasPrefix(prefix) {
+                let path = String(id.dropFirst(prefix.count))
+                if let i = all.firstIndex(where: { $0.id == id }) {
+                    all[i].lastUsed = max(all[i].lastUsed ?? .distantPast, date)
+                } else if FileManager.default.fileExists(atPath: path) {
+                    var it = Self.item(path, used: date)
+                    if prefix == "project:", it.kind != .project {
+                        // A Swift package's folder.
+                        it.kind = .project; it.id = id; it.projectKind = "Swift package"
+                        it.detail = URL(fileURLWithPath: path).deletingLastPathComponent().path
+                    }
+                    all.append(it)
+                }
+            }
+        }
+        return Array(all.sorted { ($0.lastUsed ?? .distantPast) > ($1.lastUsed ?? .distantPast) }.prefix(count))
+    }
 
     func stop() {
         query?.stop()
