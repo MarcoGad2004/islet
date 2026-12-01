@@ -9,7 +9,7 @@ A redesign that makes the notch feel like part of macOS: new Controls, smoother 
 
 **New**
 
-- **New Controls.** The panel's top corners became ears: the clock on the left, and the update arrow, Shazam and the battery on the right. Now Playing gets a tile of its own, with Wi-Fi, Bluetooth and the rest as rows beside Focus, Screen Mirroring and Messages tiles, and the volume and brightness sliders along the bottom. Pages open out of the tile you pressed and fly back into it, with Back in the left ear.
+- **New Controls.** The panel's top corners became ears: the clock and a Focus pill on the left (it takes the Focus's name and colour when one is on), and the update arrow, Shazam and the battery on the right. Wi-Fi, Bluetooth and AirDrop sit as rows on the left. On the right, Now Playing has a tile with the cover, the full name over two lines, the artist and a big play/pause button, above Screen Mirroring and Messages. Every name fits in full. Pages open out of the tile you pressed and fly back into it, with Back in the left ear.
 - **Motion like the rest of macOS.** Everything moves on the same set of springs. Buttons press in, symbols bounce, and panels arrive with a soft blur instead of a cut.
 - **A scrubber you can grab.** The Now Playing timeline swells when the pointer comes near it, grows again while you drag, and settles back with a small bounce.
 - **Messages, any time.** The Messages tile opens your recent conversations even with nothing unread, and a conversation shows as bubbles with Open in Messages. A message banner offers Show conversation and Open.

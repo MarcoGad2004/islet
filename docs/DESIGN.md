@@ -456,6 +456,14 @@ One page, no tabs. Opened by clicking the island.
 - Closes 1 s after the pointer leaves, on a click outside, on Esc, or on a two-finger swipe up.
 
 ### Control Center page (planned for v1.1, owner request 2026-11-19)
+
+**2.0 layout (owner, 2026-12-01, option 6; mock-up <https://claude.ai/artifact/H1rGRCPeF8GStNEoFevRWX>), replacing what
+follows where they differ:** the left ear has the clock and a Focus pill (grey "Focus" when off, the Focus's name and
+colour when on, only its symbol when flush; a click opens Focus settings). The right ear has the update arrow, Shazam
+and the battery. Under them, in a 468 pt grid: Wi-Fi, Bluetooth and AirDrop as rows in one card on the left (230 x 176);
+on the right the Now Playing tile (230 x 84: cover, name over up to two lines, artist, a 36 pt play/pause; a click
+elsewhere opens Now Playing with skip and the timeline), then Screen Mirroring and Messages as 111 x 84 tiles with the
+icon above the name; brightness and volume along the bottom. Every name and status fits in full. Body height 288.
 Replaces the Display and Sound page. Same 500 x 216 panel, nothing grows; the battery block and tall sliders give
 up their space.
 

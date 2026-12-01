@@ -131,7 +131,11 @@ struct ControlStage: View {
         ZStack(alignment: .topLeading) {
             // Left ear
             ZStack(alignment: .leading) {
-                earClock.opacity(mode == .controls ? 1 : 0).allowsHitTesting(false)
+                HStack(spacing: flush ? 6 : 10) {
+                    earClock.allowsHitTesting(false)
+                    if Feature.focus.isOn { focusPill }
+                }
+                .opacity(mode == .controls ? 1 : 0).allowsHitTesting(mode == .controls)
                 Button { back(mode) } label: {
                     HStack(spacing: 8) {
                         Image(systemName: "chevron.left").font(.system(size: 10, weight: .bold))
@@ -180,6 +184,29 @@ struct ControlStage: View {
                 .quickInfoPiece(.clockDate, ns)
             if flush { VStack(spacing: 0) { t; d }.lineLimit(1) } else { HStack(spacing: 6) { t; d }.lineLimit(1) }
         }
+    }
+
+    /// Focus as a pill beside the clock (owner, 2026-12-01, option 6): grey "Focus" when none is on, else the Focus's own
+    /// name and colour. Flush, beside the camera, only its symbol fits. A click opens Focus, as the tile did.
+    private var focusPill: some View {
+        let focus = store.focus?.active
+        return Button(action: openFocusSettings) {
+            HStack(spacing: 4) {
+                Image(systemName: focus?.symbol ?? "moon.fill").font(.system(size: 10, weight: .semibold))
+                if !flush {
+                    Text(focus?.name ?? "Focus").font(IsletFont.caption).fontWeight(.semibold).lineLimit(1)
+                        .contentTransition(.opacity)
+                }
+            }
+            .foregroundStyle(focus == nil ? IsletColor.secondary : Color.white)
+            .padding(.horizontal, flush ? 0 : 9)
+            .frame(minWidth: 22, minHeight: 22)
+            .background(Capsule().fill(focus.map { $0.color } ?? IsletColor.fill))
+        }
+        .buttonStyle(IsletSymbolPress(shape: Capsule(), effect: .bounce))
+        .help(focus.map { "\($0.name) is on" } ?? "Focus")
+        .animation(IsletSpring.smooth.animation, value: focus?.name)
+        .transition(.opacity)
     }
 
     /// What a page other than Wi-Fi and Bluetooth shows in the right ear.
@@ -326,19 +353,21 @@ struct ControlStage: View {
 
     // MARK: Controls (layout A)
 
-    // Under the ears: the player across the top; Wi-Fi, Bluetooth and AirDrop as rows in one card on the left; Focus,
-    // then Mirroring and Messages, on the right; brightness and volume along the bottom. Prototype:
-    // https://claude.ai/artifact/F8a75bALs1y5mZNpFuJSy1
+    // Under the ears (owner, 2026-12-01, option 6): Wi-Fi, Bluetooth and AirDrop as rows in one card on the left; on the
+    // right the player across the column (cover, a two-line name, the artist, play/pause), then Mirroring and Messages
+    // as tiles with the icon above the name; brightness and volume along the bottom. Focus is a pill in the left ear.
+    // Mock-up: https://claude.ai/artifact/H1rGRCPeF8GStNEoFevRWX
 
     private let colW: CGFloat = 230
-    private var playerRect: CGRect { CGRect(x: 0, y: 36, width: W, height: 64) }
-    private func row(_ i: Int) -> CGRect { CGRect(x: 0, y: 108 + CGFloat(i) * 42, width: colW, height: 42) }
-    private var columnRect: CGRect { CGRect(x: 0, y: 108, width: colW, height: 126) }
-    private var focusRect: CGRect { CGRect(x: W - colW, y: 108, width: colW, height: 59) }
-    private var mirrorRect: CGRect { CGRect(x: W - colW, y: 175, width: (colW - 8) / 2, height: 59) }
-    private var messagesRect: CGRect { CGRect(x: W - (colW - 8) / 2, y: 175, width: (colW - 8) / 2, height: 59) }
-    private var brightSmall: CGRect { CGRect(x: 0, y: 242, width: colW, height: 36) }
-    private var volumeSmall: CGRect { CGRect(x: W - colW, y: 242, width: colW, height: 36) }
+    private let tileH: CGFloat = 84
+    private var gridH: CGFloat { tileH * 2 + 8 }
+    private var playerRect: CGRect { CGRect(x: W - colW, y: 36, width: colW, height: tileH) }
+    private func row(_ i: Int) -> CGRect { CGRect(x: 0, y: 36 + CGFloat(i) * gridH / 3, width: colW, height: gridH / 3) }
+    private var columnRect: CGRect { CGRect(x: 0, y: 36, width: colW, height: gridH) }
+    private var mirrorRect: CGRect { CGRect(x: W - colW, y: 36 + tileH + 8, width: (colW - 8) / 2, height: tileH) }
+    private var messagesRect: CGRect { CGRect(x: W - (colW - 8) / 2, y: 36 + tileH + 8, width: (colW - 8) / 2, height: tileH) }
+    private var brightSmall: CGRect { CGRect(x: 0, y: 44 + gridH, width: colW, height: 36) }
+    private var volumeSmall: CGRect { CGRect(x: W - colW, y: 44 + gridH, width: colW, height: 36) }
 
     @ViewBuilder private func controlsElements(_ mode: Mode) -> some View {
         let inControls = mode == .controls
@@ -377,23 +406,15 @@ struct ControlStage: View {
                 .opacity(rest)
         }
 
-        // Focus is read only on macOS: the tile shows it and opens its settings.
-        let focus = Feature.focus.isOn ? store.focus?.active : nil
-        RowFace(icon: focus?.symbol ?? "moon.fill", title: "Focus", status: focus?.name ?? "Off", on: focus != nil,
-                onColor: focus?.color ?? IsletColor.indigo, toggle: openFocusSettings, open: openFocusSettings)
-            .background(IsletCard(shape: tileShape))
-            .slot(focusRect, visible: inControls)
-            .opacity(rest)
-
         card(rect: mirrorRect, active: mode == .mirroring, mode: mode, detailHeight: 148) {
-            RowFace(icon: "rectangle.on.rectangle", title: "Mirror", status: Self.mirroringStatus(store.sidecar), on: false,
-                    compact: true,
+            RowFace(icon: "rectangle.on.rectangle", title: "Mirroring", status: Self.mirroringStatus(store.sidecar), on: false,
+                    stacked: true,
                     toggle: { store.setControlDetail(.mirroring) }, open: { store.setControlDetail(.mirroring) })
         } detail: { MirroringContent(sidecar: store.sidecar).frame(width: W, height: 148, alignment: .topLeading) }
 
         if Feature.messages.isOn, let m = store.messages {
             RowFace(icon: "message.fill", title: "Messages", status: m.unreadCount > 0 ? "\(m.unreadCount) new" : "Recent",
-                    on: true, onColor: IsletColor.green, compact: true,
+                    on: true, onColor: IsletColor.green, stacked: true,
                     toggle: { store.openInbox() }, open: { store.openInbox() })
                 .background(IsletCard(shape: tileShape))
                 .slot(messagesRect, visible: inControls)
@@ -474,7 +495,7 @@ struct ControlStage: View {
             ArtworkView(image: m.artwork, size: 80, radius: 14, playing: m.playing)
                 .frame(width: 80, height: 80, alignment: .topLeading)
                 .scaleEffect(isMedia ? 56.0 / 80 : 44.0 / 80, anchor: .topLeading)
-                .offset(x: isMedia ? 0 : 10, y: isMedia ? 58 : playerRect.minY + 10)
+                .offset(x: isMedia ? 0 : playerRect.minX + 10, y: isMedia ? 58 : playerRect.minY + 20)
                 .opacity(shown ? 1 : 0)
                 .onTapGesture { if isMedia { monitor.activatePlayer(); store.collapse() } else { store.showMediaPage() } }
                 .task(id: "\(m.bundleID)|\(m.title)|\(isMedia)") {
@@ -493,14 +514,19 @@ struct ControlStage: View {
             let tw: CGFloat = modes ? 132 : 76
             let wide = isMedia && !modes
             let wideWidth = (W - 68 - (m.isBrowser ? 0 : 76)) * 17 / 15
-            // In the tile, the name stops short of the buttons on the right.
-            let tileTitle = (W - 64 - (modes ? tw + 16 : 26 + 22)) * 17 / 13
+            // In the tile (option 6), the name stops short of play/pause and wraps to two lines; the name and artist
+            // sit centred in the tile's height.
+            let tileText: CGFloat = colW - 64 - 36 - 20
+            let tileTitle = tileText * 17 / 13
+            let twoLines = Self.textWidth(m.title, size: 13) > tileText
+            let tileTop = playerRect.minY + (tileH - ((twoLines ? 34 : 17) + 16)) / 2
             Text(m.title)
-                .font(.system(size: 17, weight: .semibold)).lineLimit(wide ? 2 : 1)
+                .font(.system(size: 17, weight: .semibold)).lineLimit(wide || !isMedia ? 2 : 1)
                 .foregroundStyle(Color.isletText)
-                .frame(width: wide ? wideWidth : isMedia ? 288 : tileTitle, height: wide ? 44 : 22, alignment: .topLeading)
+                .frame(width: wide ? wideWidth : isMedia ? 288 : tileTitle,
+                       height: wide || (!isMedia && twoLines) ? 44 : 22, alignment: .topLeading)
                 .scaleEffect(isMedia ? 15.0 / 17 : 13.0 / 17, anchor: .topLeading)
-                .offset(x: isMedia ? 68 : 64, y: isMedia ? 58 : playerRect.minY + 15)
+                .offset(x: isMedia ? 68 : playerRect.minX + 64, y: isMedia ? 58 : tileTop)
                 .opacity(shown ? 1 : 0)
                 .allowsHitTesting(shown)
                 .onTapGesture { if !isMedia { store.showMediaPage() } }
@@ -509,15 +535,17 @@ struct ControlStage: View {
                 + Text(m.album.isEmpty ? "" : (m.artist.isEmpty ? m.album : " · \(m.album)")).foregroundStyle(Color.isletTertiary))
                 .font(.system(size: 12.5)).lineLimit(1)
                 .slot(isMedia ? CGRect(x: 68, y: 79, width: 254, height: 17)
-                              : CGRect(x: 64, y: playerRect.minY + 33, width: tileTitle * 13 / 17, height: 17), visible: shown)
+                              : CGRect(x: playerRect.minX + 64, y: tileTop + (twoLines ? 34 : 17), width: tileText, height: 17),
+                      visible: shown)
 
-            // Players without their own play beside the name: play at the tile's right end.
+            // In the tile, every player has one big play/pause at its right end (option 6); skip and the timeline are
+            // on the Now Playing page.
             Button { monitor.togglePlayPause() } label: {
-                Image(systemName: m.playing ? "pause.fill" : "play.fill").font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.black)
-                    .frame(width: 30, height: 30).background(Circle().fill(Color.white))
+                Image(systemName: m.playing ? "pause.fill" : "play.fill").font(.system(size: 15, weight: .semibold)).foregroundStyle(Color.black)
+                    .frame(width: 36, height: 36).background(Circle().fill(Color.white))
                     .contentTransition(.symbolEffect(.replace))
             }.buttonStyle(.isletPress)
-                .slot(CGRect(x: W - 30 - 14, y: playerRect.minY + 17, width: 30, height: 30), visible: mode == .controls && !modes)
+                .slot(CGRect(x: W - 36 - 12, y: playerRect.minY + (tileH - 36) / 2, width: 36, height: 36), visible: mode == .controls)
 
             // Music and Spotify: previous, play and next beside the name, in the tile and on the page. Other players
             // have play in the button row below; they keep previous and next here, except a browser, whose next and
@@ -536,7 +564,7 @@ struct ControlStage: View {
             .frame(width: tw, height: 40)
             .scaleEffect(isMedia ? 1 : 0.84, anchor: .trailing)
             .slot(CGRect(x: W - tw - (isMedia ? 0 : 6), y: isMedia ? 54 : playerRect.minY + 12, width: tw, height: 40),
-                  visible: isMedia ? (modes || !m.isBrowser) : (mode == .controls && modes))
+                  visible: isMedia && (modes || !m.isBrowser))
 
             // A browser's reported position can't be trusted, so there the scrubber gives way to the website it plays from.
             // Under a two-line name both sit a little lower.
@@ -554,6 +582,11 @@ struct ControlStage: View {
                 .slot(CGRect(x: flush ? W - leftBand / 2 - 10 : W - 26 - 10 - 20, y: 3 + headerY, width: 20, height: 20), visible: isMedia)
                 .opacity(headerFade)
         }
+    }
+
+    /// How wide `text` is in the semibold system font at `size`, to tell whether the tile's name needs two lines.
+    private static func textWidth(_ text: String, size: CGFloat) -> CGFloat {
+        ceil((text as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: size, weight: .semibold)]).width)
     }
 
     /// The website, then the browser's name: "YouTube · Zen". Only the browser's name when the site isn't known.
@@ -601,6 +634,8 @@ struct RowFace: View {
     var onColor: Color = IsletColor.blue
     /// The small tiles (Mirror, Messages): a smaller circle and tighter padding.
     var compact = false
+    /// The square tiles (Mirroring, Messages; 2.0 option 6): the icon above the name, so the name gets the tile's width.
+    var stacked = false
     var toggle: () -> Void
     var open: () -> Void
     /// Opened from quick info, these glide in from it; the rest of the row fades in.
@@ -610,8 +645,40 @@ struct RowFace: View {
     @Environment(\.quickInfoNamespace) private var ns
 
     var body: some View {
+        if stacked { stackedBody } else { rowBody }
+    }
+
+    private var iconButton: some View {
         let d: CGFloat = compact ? 26 : IsletSpace.tileIcon
-        HStack(spacing: compact ? 8 : 10) {
+        return Button(action: toggle) {
+            ZStack {
+                Circle().fill(on ? onColor : Color(hex: 0x3A3A3C))
+                glyph.foregroundStyle(.white)
+            }.frame(width: d, height: d)
+            .modifier(PieceOrRest(piece: iconPiece, ns: ns, rest: rest))
+        }.buttonStyle(IsletSymbolPress(shape: Circle(), effect: .bounce))
+    }
+
+    private var stackedBody: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            iconButton
+            VStack(alignment: .leading, spacing: 0) {
+                Text(title).font(IsletFont.body).fontWeight(.semibold).foregroundStyle(IsletColor.label).lineLimit(1)
+                    .minimumScaleFactor(0.85).opacity(rest)
+                Text(status).font(IsletFont.caption).foregroundStyle(IsletColor.secondary).lineLimit(1)
+                    .minimumScaleFactor(0.85)
+                    .modifier(PieceOrRest(piece: statusPiece, ns: ns, rest: rest))
+            }
+        }
+        .padding(.horizontal, 12)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
+        .onTapGesture(perform: open)
+    }
+
+    private var rowBody: some View {
+        let d: CGFloat = compact ? 26 : IsletSpace.tileIcon
+        return HStack(spacing: compact ? 8 : 10) {
             Button(action: toggle) {
                 ZStack {
                     Circle().fill(on ? onColor : Color(hex: 0x3A3A3C))
