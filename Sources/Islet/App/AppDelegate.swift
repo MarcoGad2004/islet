@@ -65,6 +65,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Without a notch the island hangs from the icon, which only has a place once the menu bar lays it out.
         Task { @MainActor [weak self] in self?.notch.screenChanged(); self?.applyMenuBarVisibility() }
         notch.store.openSettings = { [weak self] in self?.settings.show() }
+        // Search's jumps into Stats ("storage", "clean up", "cpu"…): the Stats panel's own pages.
+        notch.store.search.controls.openStats = { [weak self] jump in
+            guard let self else { return false }
+            switch jump {
+            case .storage, .cleanUp: return self.openStats(.storage)
+            case .cpu: return self.openStats(.cpu)
+            case .memory: return self.openStats(.memory)
+            case .gpu: return self.openStats(.gpu)
+            case .overview: return self.openStats(.overview)
+            }
+        }
         // A Settings… button in the panel opened System Settings: close the panel so the window isn't under it.
         NotificationCenter.default.addObserver(forName: SystemSettings.didOpen, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.notch.store.collapse() }
