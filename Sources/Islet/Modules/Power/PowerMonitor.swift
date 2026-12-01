@@ -347,8 +347,8 @@ final class PowerMonitor {
             }
         } else if new.onAC && new.charged && !old.charged {
             onEvent?(ChargeEvent(kind: .full, percent: new.percent))
-        } else if !new.onAC && !new.charging {
-            // Low battery only when not charging: once at 20% and once at 10%.
+        } else if !new.onAC && !new.charging && BatteryAlerts.lowOn {
+            // Low battery only when not charging: once at 20% and once at 10% (unless turned off in Settings > Battery).
             for threshold in [20, 10] where old.percent > threshold && new.percent <= threshold {
                 // At 20%, offer Low Power Mode when it's off (2.0); there's no point offering what's already on.
                 let offer = threshold == 20 && !ProcessInfo.processInfo.isLowPowerModeEnabled

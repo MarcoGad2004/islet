@@ -957,6 +957,11 @@ docs/mockups/settings.html).
   Remove at the bottom.
 - **Search**: a switch for search itself, then "Shortcut" (the choice under "Search", "Opening"), then "Results": the
   Ask Siri switch (with "Needs Accessibility…" in orange when it's off) and the web search engine.
+- **2.0** (prototype approved 2026-11-30): the same native layout, with the 2.0 touches. Each feature on the status page
+  has its coloured square, like the sidebar's. A page rises 6 pt and fades in on Smooth when you pick it (Reduce Motion:
+  fade only). The Notch page opens with a small picture of the top of the screen that plays the island swelling out
+  and back whenever a setting there changes. Battery has "Alerts": Low battery (20% and 10%, with Turn On Low Power)
+  and Accessories, both on by default. General has the Launch animation switch.
 - **Setup** (owner, 2026-11-21): Welcome, your Mac, "What should Islet do?" (a checkbox per feature, each with what it
   needs; the island itself ticked and greyed), "Allow what you picked" (each needed permission once, "For Messages and
   Focus. Opens System Settings…", ticking itself off; then "Optional" ones; "Skip for now" until all are allowed), "How

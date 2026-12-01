@@ -424,7 +424,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         wifi.start()
         // Devices connecting are left to macOS, which shows its own card for them (owner, 2026-11-24).
         bluetooth.onEarbudsChange = { [weak earbuds] in earbuds?.setPaired($0) }
-        bluetooth.onLowBattery = { [weak store] in store?.showAccessory($0) }
+        bluetooth.onLowBattery = { [weak store] in if BatteryAlerts.accessoriesOn { store?.showAccessory($0) } }
         bluetooth.start()
         // The case of AirPods added in Settings, opened beside the Mac (RESEARCH.md Q28). Listens only while the feature is on.
         earbuds.onChange = { [weak self] event in self?.earbudsChanged(event) }

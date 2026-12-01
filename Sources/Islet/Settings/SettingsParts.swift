@@ -89,17 +89,20 @@ struct SettingsLabel: View {
 
 /// The sidebar's coloured square icon.
 struct SettingsIcon: View {
-    let page: SettingsPage
+    let symbol: String
+    let color: Color
     var size: CGFloat = 20
+    init(page: SettingsPage, size: CGFloat = 20) { symbol = page.symbol; color = page.color; self.size = size }
+    init(feature: Feature, size: CGFloat = 20) { symbol = feature.symbol; color = feature.color; self.size = size }
     var body: some View {
         // Every glyph fits the same box inside the tile, so wide ones (the battery, the notch) keep the same margin as
         // the rest instead of running to the edges.
-        Image(systemName: page.symbol)
+        Image(systemName: symbol)
             .resizable().scaledToFit()
             .fontWeight(.semibold)
             .foregroundStyle(.white)
             .frame(width: size * 0.6, height: size * 0.6)
             .frame(width: size, height: size)
-            .background(page.color.gradient, in: RoundedRectangle(cornerRadius: size * 0.25, style: .continuous))
+            .background(color.gradient, in: RoundedRectangle(cornerRadius: size * 0.25, style: .continuous))
     }
 }

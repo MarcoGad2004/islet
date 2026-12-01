@@ -1,4 +1,4 @@
-import Foundation
+import SwiftUI
 
 /// What Islet does that you can turn off (DESIGN.md "Features"). The island itself (now playing, charging, the controls)
 /// is always on. A feature that's off is never asked permissions for, and nothing it needs shows as a problem.
@@ -34,6 +34,37 @@ enum Feature: String, CaseIterable, Identifiable {
         case .menuBarBattery: "Dynamic Peninsula's menu bar icon becomes a battery, so it can replace the macOS one. Click it for battery stats."
         case .macStats: "CPU, GPU, memory, temperature, power and fans in the menu bar. Click for the details."
         case .faceUnlock: "Unlocks the lock screen when it sees you. Weaker than Touch ID."
+        }
+    }
+
+    /// Its coloured square on the Dynamic Peninsula page (2.0), in the colours of the page it belongs to.
+    var symbol: String {
+        switch self {
+        case .levels: "speaker.wave.2.fill"
+        case .notifications: "bell.badge.fill"
+        case .messages: "message.fill"
+        case .focus: "moon.fill"
+        case .search: "magnifyingglass"
+        case .shazam: "shazam.logo.fill"
+        case .earbuds: "airpods"
+        case .menuBarBattery: "battery.75percent"
+        case .macStats: "cpu.fill"
+        case .faceUnlock: "faceid"
+        }
+    }
+
+    var color: Color {
+        switch self {
+        case .levels: .orange
+        case .notifications: .red
+        case .messages: .green
+        case .focus: .indigo
+        case .search: .blue
+        case .shazam: .cyan
+        case .earbuds: .gray
+        case .menuBarBattery: .green
+        case .macStats: .purple
+        case .faceUnlock: .teal
         }
     }
 

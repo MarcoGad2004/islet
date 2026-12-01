@@ -40,6 +40,10 @@ struct SettingsView: View {
     @AppStorage(Feature.earbudsKey) private var earbudsInNotch = true
     @AppStorage(SiriQuestion.enabledKey) private var askSiri = true
     @AppStorage(MacStatsSettings.enabled) private var macStatsEnabled = false
+    @AppStorage(BatteryAlerts.lowKey) private var lowBatteryAlert = true
+    @AppStorage(BatteryAlerts.accessoriesKey) private var accessoryAlerts = true
+    /// Bumped when a Notch setting changes, to play the preview.
+    @State private var notchPreviewPlays = 0
     @State private var spotlightConflict = SearchShortcut.spotlightConflict
     @State private var messagesAccess = MessagesAccess()
     @State private var camera = AVCaptureDevice.authorizationStatus(for: .video)
@@ -68,6 +72,8 @@ struct SettingsView: View {
                 .navigationSplitViewColumnWidth(min: 200, ideal: 210, max: 260)
         } detail: {
             detail(issues)
+                .modifier(SettingsPageArrival())
+                .id(current)
                 .navigationTitle(current.title)
         }
         .toolbar(removing: .sidebarToggle)
@@ -208,10 +214,18 @@ struct SettingsView: View {
             }
         } label: {
             if f.parent == nil {
-                SettingsLabel(f.title, f.detail)
+                featureLabel(f)
             } else {
-                partRow(of: f.parent!) { SettingsLabel(f.title, f.detail) }
+                partRow(of: f.parent!) { featureLabel(f) }
             }
+        }
+    }
+
+    /// A feature's coloured square beside its name and what it does (2.0).
+    private func featureLabel(_ f: Feature) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            SettingsIcon(feature: f, size: 22).padding(.top, 1)
+            SettingsLabel(f.title, f.detail)
         }
     }
 
@@ -332,6 +346,10 @@ struct SettingsView: View {
     private var notch: some View {
         Form {
             Section {
+                NotchPreview(hasNotch: hasNotch, style: notchlessStyle, trigger: notchPreviewPlays)
+                    .listRowInsets(EdgeInsets())
+            }
+            Section {
                 Picker(selection: $hasNotch) {
                     Text("Has a notch").tag(true)
                     Text("No notch").tag(false)
@@ -357,6 +375,9 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
+        .onChange(of: hasNotch) { notchPreviewPlays += 1 }
+        .onChange(of: quickInfo) { notchPreviewPlays += 1 }
+        .onChange(of: notchlessStyle) { notchPreviewPlays += 1 }
     }
 
     private func notifications(_ here: [SettingsIssue]) -> some View {
@@ -442,6 +463,14 @@ struct SettingsView: View {
                     }
                 }
             } header: { Text("Menu Bar") }
+            Section {
+                Toggle(isOn: $lowBatteryAlert) {
+                    SettingsLabel("Low battery", "At 20% and 10% on battery, the notch says so. At 20% it offers Turn On Low Power.")
+                }
+                Toggle(isOn: $accessoryAlerts) {
+                    SettingsLabel("Accessories", "When AirPods, a mouse, a keyboard or another Bluetooth accessory drops to 20% and 10%.")
+                }
+            } header: { Text("Alerts") }
             Section {
                 if powerMode.permissionInstalled {
                     LabeledContent {

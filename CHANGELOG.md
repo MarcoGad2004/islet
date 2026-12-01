@@ -5,10 +5,22 @@ heading, so add the section (as `## <version> (unreleased)`) before releasing. I
 
 ## 2.0 (unreleased)
 
-Battery: see what the charger is doing when you plug in, turn on Low Power from the low-battery alert, know when your accessories run low, and see your battery and screen use over the last day and ten days.
+A redesign that makes the notch feel like part of macOS: new Controls, smoother motion everywhere, Messages you can read even when nothing is unread, and the real app icons for iPhone notifications. Battery: see what the charger is doing when you plug in, turn on Low Power from the low-battery alert, know when your accessories run low, and see your battery and screen use over the last day and ten days.
 
 **New**
 
+- **New Controls.** The panel's top corners became ears: the clock on the left, and the update arrow, Shazam and the battery on the right. Now Playing gets a tile of its own, with Wi-Fi, Bluetooth and the rest as rows beside Focus, Screen Mirroring and Messages tiles, and the volume and brightness sliders along the bottom. Pages open out of the tile you pressed and fly back into it, with Back in the left ear.
+- **Motion like the rest of macOS.** Everything moves on the same set of springs. Buttons press in, symbols bounce, and panels arrive with a soft blur instead of a cut.
+- **A scrubber you can grab.** The Now Playing timeline swells when the pointer comes near it, grows again while you drag, and settles back with a small bounce.
+- **Messages, any time.** The Messages tile opens your recent conversations even with nothing unread, and a conversation shows as bubbles with Open in Messages. A message banner offers Show conversation and Open.
+- **iPhone notifications show the app's own icon.** A notification from your iPhone shows the icon of the app that sent it, with a small iPhone in the right ear so you know where it came from. Dynamic Peninsula looks the icon up once by the app's name in Apple's App Store and keeps it. Without internet, it looks as it did before.
+- **Hover for more.** Keep the pointer on a Wi-Fi change to see how strong the signal is, or on the plug-in alert to see the charger's details.
+- **Face Unlock locks on.** When it recognizes you, the face turns into a check that flies to the left of the notch while the padlock opens.
+- **A launch animation.** When Dynamic Peninsula opens, the notch breathes out and a thread of light runs round its edge. It can be turned off in Settings > General.
+- **Speed test and updates you can watch.** The speed test shows a gauge and the ping in the notch while it runs. An update's bar ends in a green check, or a red cross with a shake if it fails.
+- **A new menu bar icon.** An island hanging from the menu bar, which breathes when Dynamic Peninsula opens.
+- **A new Battery panel.** The charge, health, cycles and temperature at a glance at the top.
+- **Settings.** Each feature has its coloured icon, pages slide in, the Notch page shows a preview of what you pick, and Settings > Battery can turn off the low-battery and accessory alerts.
 - **The charger's details.** The charger's watts and when the Mac will be charged ("60 W charger · Reaches 85% in 47 min", or "Fully charges in 1 hr 10 min" with no charge limit, or when macOS charges past the limit to calibrate the battery). If macOS hasn't worked out the time yet, Dynamic Peninsula estimates it from the power going into the battery. A charger too weak for the Mac shows "Slow charger" in yellow. Keep the pointer on it to keep it open.
 - **Turn On Low Power from the 20% alert.** When the battery reaches 20% and Low Power Mode is off, the alert has a Turn On Low Power button. The first time, macOS asks for your password once, as the Energy Mode switch does.
 - **Low-battery alerts for your accessories.** When AirPods, a mouse, a keyboard or another Bluetooth accessory drops to 20% and again at 10%, a card under the notch shows it with its charge in red.
