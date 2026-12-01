@@ -77,6 +77,10 @@ struct SearchItem: Identifiable, Equatable {
     var tint: UInt32?
     var toggle: Bool?
     var level: Double?
+    /// What a typed control's row turns into when Return does it (the switch flips, the level slides).
+    var target: CommandLook?
+    /// How a typed control draws now.
+    var look: CommandLook? { symbol.map { CommandLook(symbol: $0, tint: tint, toggle: toggle, level: level) } }
     /// A unit or date answer.
     var answer: SearchAnswer?
     /// A project: "Xcode project", "Xcode workspace" or "Swift package".
@@ -113,6 +117,14 @@ struct SearchItem: Identifiable, Equatable {
         case .spotlight, .web: ""
         }
     }
+}
+
+/// How a typed control draws: its symbol on a circle in `tint` (grey when nil), and a switch or a level bar.
+struct CommandLook: Equatable {
+    var symbol: String
+    var tint: UInt32? = nil
+    var toggle: Bool? = nil
+    var level: Double? = nil
 }
 
 /// Matching and ranking (DESIGN.md "Search", "Matching"): a word's start beats the middle of a word, which beats the

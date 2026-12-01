@@ -25,19 +25,22 @@ final class SearchControls {
             let on = want ?? !wifi.powerOn
             it.name = "Turn Wi-Fi \(on ? "On" : "Off")"
             it.detail = "Controls · now " + (wifi.powerOn ? (wifi.ssid.map { "on, \($0)" } ?? "on") : "off")
-            it.symbol = on ? "wifi" : "wifi.slash"; it.tint = on ? 0x0A84FF : nil; it.toggle = on
+            look(&it, now: .init(symbol: wifi.powerOn ? "wifi" : "wifi.slash", tint: wifi.powerOn ? 0x0A84FF : nil, toggle: wifi.powerOn),
+                 then: .init(symbol: on ? "wifi" : "wifi.slash", tint: on ? 0x0A84FF : nil, toggle: on))
         case .bluetooth(let want):
             guard let bt = store.bluetooth else { return nil }
             let on = want ?? !bt.powerOn
             it.name = "Turn Bluetooth \(on ? "On" : "Off")"
             it.detail = "Controls · now \(bt.powerOn ? "on" : "off")"
-            it.symbol = "dot.radiowaves.left.and.right"; it.tint = on ? 0x0A84FF : nil; it.toggle = on
+            look(&it, now: .init(symbol: "dot.radiowaves.left.and.right", tint: bt.powerOn ? 0x0A84FF : nil, toggle: bt.powerOn),
+                 then: .init(symbol: "dot.radiowaves.left.and.right", tint: on ? 0x0A84FF : nil, toggle: on))
         case .darkMode(let want):
             guard let display = store.display else { return nil }
             let on = want ?? !display.darkMode
             it.name = on ? "Turn On Dark Mode" : "Turn On Light Mode"
             it.detail = "Controls · now \(display.darkMode ? "Dark" : "Light")"
-            it.symbol = "circle.lefthalf.filled"; it.tint = 0x0A84FF; it.toggle = on
+            look(&it, now: .init(symbol: "circle.lefthalf.filled", tint: display.darkMode ? 0x0A84FF : nil, toggle: display.darkMode),
+                 then: .init(symbol: "circle.lefthalf.filled", tint: on ? 0x0A84FF : nil, toggle: on))
         case .focus(let name):
             let shown = name ?? "Do Not Disturb"
             it.name = "Turn On \(name.map { "\($0) Focus" } ?? "Do Not Disturb")"
@@ -46,41 +49,53 @@ final class SearchControls {
             } else {
                 it.detail = "Needs a Shortcut named “\(shown) On” · Return opens Focus settings"
             }
-            it.symbol = "moon.fill"; it.tint = 0x5E5CE6; it.toggle = true
+            // Without its Shortcut, Return opens Focus settings: nothing switches, so the switch doesn't flip.
+            let focusOn = store.focus?.active != nil
+            let now = CommandLook(symbol: "moon.fill", tint: focusOn ? 0x5E5CE6 : nil, toggle: focusOn)
+            look(&it, now: now, then: focusShortcut(name, on: true) != nil ? .init(symbol: "moon.fill", tint: 0x5E5CE6, toggle: true) : now)
         case .focusOff:
             let active = store.focus?.active
             it.name = "Turn Off \(active.map { $0.name == "Do Not Disturb" ? $0.name : "\($0.name) Focus" } ?? "Focus")"
             it.detail = focusShortcut(nil, on: false) != nil ? "Controls · Focus" : "Needs a Shortcut named “Focus Off” · Return opens Focus settings"
-            it.symbol = "moon"; it.tint = nil; it.toggle = false
+            let now = CommandLook(symbol: "moon.fill", tint: active != nil ? 0x5E5CE6 : nil, toggle: active != nil)
+            look(&it, now: now, then: focusShortcut(nil, on: false) != nil ? .init(symbol: "moon.fill", tint: nil, toggle: false) : now)
         case .volume(let v):
             guard let levels = store.levels else { return nil }
             let now = Int((levels.volume * 100).rounded())
             it.name = v.map { "Set Volume to \($0)%" } ?? "Volume \(levels.muted ? "muted" : "\(now)%")"
             it.detail = "Controls · " + (levels.outputName.isEmpty ? "Sound" : levels.outputName)
-            it.symbol = "speaker.wave.2.fill"; it.level = Double(v ?? now) / 100
+            let current = levels.muted ? 0 : Double(now) / 100
+            look(&it, now: .init(symbol: levels.muted ? "speaker.slash.fill" : "speaker.wave.2.fill", level: current),
+                 then: .init(symbol: "speaker.wave.2.fill", level: v.map { Double($0) / 100 } ?? current))
         case .mute(let m):
             guard let levels = store.levels else { return nil }
             it.name = m ? "Mute" : "Unmute"
             it.detail = "Controls · " + (levels.outputName.isEmpty ? "Sound" : levels.outputName)
-            it.symbol = m ? "speaker.slash.fill" : "speaker.wave.2.fill"; it.toggle = !m
+            // The switch is the sound: on while it isn't muted.
+            look(&it, now: .init(symbol: levels.muted ? "speaker.slash.fill" : "speaker.wave.2.fill", toggle: !levels.muted),
+                 then: .init(symbol: m ? "speaker.slash.fill" : "speaker.wave.2.fill", toggle: !m))
         case .brightness(let v):
             guard let levels = store.levels, levels.brightnessAvailable else { return nil }
             let now = Int((levels.brightness * 100).rounded())
             it.name = v.map { "Set Brightness to \($0)%" } ?? "Brightness \(now)%"
             it.detail = "Controls · Built-in display"
-            it.symbol = "sun.max.fill"; it.level = Double(v ?? now) / 100
+            look(&it, now: .init(symbol: "sun.max.fill", level: Double(now) / 100),
+                 then: .init(symbol: "sun.max.fill", level: Double(v ?? now) / 100))
         case .airpods:
             guard let d = headphones() else { return nil }
             it.name = d.connected ? "Disconnect \(d.name)" : "Connect \(d.name)"
             if let b = d.battery, let l = b.left, let r = b.right { it.detail = "Controls · L \(l)% · R \(r)%" }
             else if let m = d.battery?.main { it.detail = "Controls · \(m)%" }
             else { it.detail = d.connected ? "Controls · connected" : "Controls · Bluetooth" }
-            it.symbol = d.icon; it.tint = d.connected ? 0x0A84FF : nil
+            look(&it, now: .init(symbol: d.icon, tint: d.connected ? 0x0A84FF : nil, toggle: d.connected),
+                 then: .init(symbol: d.icon, tint: d.connected ? nil : 0x0A84FF, toggle: !d.connected))
         case .lowPower(let want):
             let on = want ?? !ProcessInfo.processInfo.isLowPowerModeEnabled
             it.name = on ? "Turn On Low Power" : "Turn Off Low Power"
             it.detail = "Battery · now \(ProcessInfo.processInfo.isLowPowerModeEnabled ? "on" : "off")"
-            it.symbol = "battery.25percent"; it.tint = 0xFFD60A; it.toggle = on
+            let lowNow = ProcessInfo.processInfo.isLowPowerModeEnabled
+            look(&it, now: .init(symbol: "battery.25percent", tint: lowNow ? 0xFFD60A : nil, toggle: lowNow),
+                 then: .init(symbol: "battery.25percent", tint: on ? 0xFFD60A : nil, toggle: on))
         case .stats(let page):
             it.kind = .stats
             switch page {
@@ -100,6 +115,12 @@ final class SearchControls {
             it.tint = 0xBF5AF2
         }
         return it
+    }
+
+    /// The row shows the control as it is now; Return flips it to `then` before search closes.
+    private func look(_ it: inout SearchItem, now: CommandLook, then: CommandLook) {
+        it.symbol = now.symbol; it.tint = now.tint; it.toggle = now.toggle; it.level = now.level
+        it.target = then
     }
 
     private func key(_ c: SearchCommand) -> String {

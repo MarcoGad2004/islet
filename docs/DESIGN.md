@@ -879,9 +879,10 @@ Owner approved, 2026-11-21 (a search that comes out of the notch, in place of Sp
   - **2.0 additions** (owner approved the prototype, 2026-11-30):
     - **Typed controls**: "wifi", "wifi off", "turn off wifi", "bluetooth on", "dark mode", "light mode", "focus work",
       "work focus", "dnd", "focus off", "volume 30", "mute", "brightness 80", "airpods", "low power on". The top hit is
-      the control as a Control Center circle (accent when it will be on), "Turn Wi-Fi Off" with "Controls · now on,
-      Home" under it, and on the right a small switch showing what it will be or the level it will set. Return ("↩ Do
-      It") closes search and does it, and the island shows the result (the level bar, or a short "Wi-Fi Off" style
+      the control as a Control Center circle (accent while it's on), "Turn Wi-Fi Off" with "Controls · now on,
+      Home" under it, and on the right a small switch (blue when on) or level bar showing it as it is now (owner,
+      2026-12-01). Return ("↩ Do It") flips the switch, the circle and its symbol (or slides the level) on Snappy, holds
+      0.45 s so it can be seen, then closes search and does it, and the island shows the result (the level bar, or a short "Wi-Fi Off" style
       result). What else matched follows. A Focus can only be turned on through Shortcuts (macOS has no other way): it
       runs your Shortcut named "Work On", "Work Focus", "Turn On Work Focus" or "Focus Work" ("Do Not Disturb On" or
       "DND On" without a name, "Focus Off" to turn it off); without one the row says so and Return opens Focus settings.

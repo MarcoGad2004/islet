@@ -183,6 +183,15 @@ private struct SearchRow: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private var pressed: Bool { model.pressed == item.id }
 
+    /// A typed control as it is now, and once Return is pressed, as it becomes: the switch flips and the level slides
+    /// before search closes (owner, 2026-12-01).
+    private var drawn: SearchItem {
+        guard pressed, let t = item.target else { return item }
+        var i = item
+        i.symbol = t.symbol; i.tint = t.tint; i.toggle = t.toggle; i.level = t.level
+        return i
+    }
+
     private var height: CGFloat {
         switch style {
         case .topHit: SearchModel.Metrics.topHit
@@ -193,7 +202,7 @@ private struct SearchRow: View {
 
     var body: some View {
         HStack(spacing: style == .list ? 10 : 12) {
-            SearchIcon(item: item, size: style == .list ? 22 : 32, index: index)
+            SearchIcon(item: drawn, size: style == .list ? 22 : 32, index: index)
                 .modifier(OpenBounce(trigger: pressed))
             switch style {
             case .calc:
@@ -221,7 +230,7 @@ private struct SearchRow: View {
             if style == .list, item.kind == .file || item.kind == .project {
                 Text(SearchIndex.shortPath(item.detail)).font(IsletFont.caption).foregroundStyle(IsletColor.tertiary).lineLimit(1)
             }
-            if item.kind == .command || item.kind == .stats { CommandAccessory(item: item) }
+            if item.kind == .command || item.kind == .stats { CommandAccessory(item: drawn) }
             // A contact's quick buttons: always on the top hit, on other rows when selected or under the pointer.
             // An action row ("Call Mom") does its one thing on Return, so it has none.
             if item.kind == .contact, item.action == nil, style == .topHit || selected || hovering {
@@ -310,9 +319,10 @@ struct SearchIcon: View {
             case .web:
                 tile(LinearGradient(colors: [Color(hex: 0x64D2FF), Color(hex: 0x0A84FF)], startPoint: .top, endPoint: .bottom), "globe")
             case .command:
-                // A Control Center circle: the accent when it will be on, grey when off.
+                // A Control Center circle: the accent while it's on, grey while off.
                 Circle().fill(item.tint.map { Color(hex: $0) } ?? Color.white.opacity(0.14))
-                    .overlay(Image(systemName: item.symbol ?? "switch.2").font(.system(size: size * 0.44, weight: .semibold)).foregroundStyle(.white))
+                    .overlay(Image(systemName: item.symbol ?? "switch.2").font(.system(size: size * 0.44, weight: .semibold)).foregroundStyle(.white)
+                        .contentTransition(.symbolEffect(.replace)))
             case .stats:
                 tile(LinearGradient(colors: [Color(hex: item.tint ?? 0xBF5AF2)], startPoint: .top, endPoint: .bottom), item.symbol ?? "gauge.with.dots.needle.50percent")
             case .answer:
@@ -441,7 +451,8 @@ private struct ContactButtons: View {
     }
 }
 
-/// A typed control's right side: a small switch showing what it will be, or the level it will set; "Open ›" for Stats.
+/// A typed control's right side: a small switch or a level bar showing it as it is now (flipping when Return does it);
+/// "Open ›" for Stats.
 private struct CommandAccessory: View {
     let item: SearchItem
 
@@ -456,7 +467,7 @@ private struct CommandAccessory: View {
                 .frame(width: 90, height: 6)
         } else if let on = item.toggle {
             // A mini switch, not interactive: Return does it.
-            Capsule().fill(on ? IsletColor.green : IsletColor.fillPressed)
+            Capsule().fill(on ? IsletColor.blue : IsletColor.fillPressed)
                 .frame(width: 30, height: 18)
                 .overlay(alignment: on ? .trailing : .leading) {
                     Circle().fill(.white).padding(2).shadow(color: .black.opacity(0.2), radius: 1, y: 0.5)

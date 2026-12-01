@@ -322,8 +322,10 @@ final class SearchModel {
         // "siri" with nothing after it yet: nothing to ask.
         if it.kind == .siri, it.detail.isEmpty { return }
         pressed = it.id
+        // A control that changes shows its switch flip first, so it holds a little longer.
+        let hold = it.kind == .command && it.target != nil && it.target != it.look ? 450 : 130
         pressTask = Task { [weak self] in
-            try? await Task.sleep(for: .milliseconds(130))
+            try? await Task.sleep(for: .milliseconds(hold))
             guard let self, !Task.isCancelled else { return }
             self.open(it, reveal: reveal)
             // Let go once search has closed (or, for a copy, at once).
