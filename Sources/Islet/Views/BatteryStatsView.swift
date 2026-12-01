@@ -89,9 +89,11 @@ struct BatteryStatsView: View {
     private func tile(_ value: String, _ label: String) -> some View {
         VStack(alignment: .leading, spacing: 1) {
             Text(value).font(IsletFont.numbers(IsletFont.headline)).foregroundStyle(IsletInk.primary).lineLimit(1).minimumScaleFactor(0.8)
+            // "Temperature" is the longest; it tightens and then shrinks a little rather than cutting off (owner, 2026-12-01).
             Text(label).font(IsletFont.caption).foregroundStyle(IsletInk.secondary).lineLimit(1)
+                .allowsTightening(true).minimumScaleFactor(0.75)
         }
-        .padding(.horizontal, 10).padding(.vertical, 8)
+        .padding(.horizontal, 8).padding(.vertical, 8)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: IsletRadius.sm, style: .continuous).fill(IsletInk.primary.opacity(0.06)))
     }

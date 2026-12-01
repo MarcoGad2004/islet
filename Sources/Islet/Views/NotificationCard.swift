@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// The hovered notification under the notch (DESIGN.md "Notifications"): the 360 x 72 card, 36 pt taller when the banner
-/// has its own buttons (Duo's Deny and Approve).
+/// has its own buttons (Duo's Deny and Approve), and wider and taller as its buttons and text need (2.0).
 struct NotificationCard: View {
     let store: IslandStore
     let item: NotificationItem
@@ -9,6 +9,7 @@ struct NotificationCard: View {
 
     var body: some View {
         let nh = store.geometry?.height ?? 34
+        let width = NotificationText.cardWidth(item, reply: store.canReply(item), buttons: store.notificationHasButtons(item))
         VStack(spacing: 0) {
             HStack(spacing: 12) {
                 NotificationIcon(item: item, size: 34, count: store.notificationCount)
@@ -23,7 +24,7 @@ struct NotificationCard: View {
                         .lineLimit(NotificationText.cardLines).truncationMode(.tail).fixedSize(horizontal: false, vertical: true)
                 }
             }
-            .frame(height: NotificationText.cardBody(item))
+            .frame(height: NotificationText.cardBody(item, width: width))
             if store.notificationHasButtons(item) {
                 HStack(spacing: 8) {
                     Spacer()
@@ -34,7 +35,7 @@ struct NotificationCard: View {
             }
         }
         .padding(.horizontal, 16)
-        .frame(width: CGFloat(IslandLayout.notificationWidth))
+        .frame(width: width)
         // Another one arriving fades across in place.
         .id(item.id)
         .transition(.opacity.animation(.easeOut(duration: 0.2)))
@@ -77,8 +78,37 @@ struct NotificationCard: View {
         let w = CGFloat(IslandLayout.chinWidth) - 32 - 30 - (more ? 56 : 0)
         return max(CGFloat(IslandLayout.chinHeight), height(item, size: 13, width: w, lines: compactLines) + 18)
     }
-    static func cardBody(_ item: NotificationItem) -> CGFloat {
-        let w = CGFloat(IslandLayout.notificationWidth) - 32 - 34 - 12
+    /// The card's width (owner, 2026-12-01): 360, wider when its buttons wouldn't fit side by side without cutting their
+    /// labels short, or when a long message would wrap past three lines. At most the open panel's width.
+    static func cardWidth(_ item: NotificationItem, reply: Bool, buttons: Bool) -> CGFloat {
+        let base = CGFloat(IslandLayout.notificationWidth)
+        let bold = NSFont.systemFont(ofSize: 12, weight: .semibold)
+        func pill(_ label: String, extra: CGFloat = 0) -> CGFloat {
+            ceil((label as NSString).size(withAttributes: [.font: bold]).width) + 28 + extra
+        }
+        var need: CGFloat = 0
+        if buttons {
+            var pills: [CGFloat] = []
+            if let code = item.code { pills.append(pill("Copy \(code)", extra: 16)) }
+            if item.isMessages {
+                if reply { pills.append(pill("Show conversation")) }
+                pills.append(pill(reply ? "Open" : "Open in Messages"))
+            } else if item.actions.count > 2 {
+                pills.append(pill("Options"))
+            } else {
+                pills += item.actions.map { pill($0) }
+            }
+            need = pills.reduce(0, +) + 8 * CGFloat(max(pills.count - 1, 0)) + 32
+        }
+        let textW = base - 32 - 34 - 12
+        let one = height(item, size: 12, width: textW, lines: 1, withApp: true)
+        let all = height(item, size: 12, width: textW, lines: cardLines, withApp: true)
+        let long = all > one * 3 + 2
+        return min(max(base, need, long ? 440 : 0), CGFloat(IslandLayout.expandedWidth))
+    }
+
+    static func cardBody(_ item: NotificationItem, width: CGFloat = CGFloat(IslandLayout.notificationWidth)) -> CGFloat {
+        let w = width - 32 - 34 - 12
         let one = height(item, size: 12, width: w, lines: 1, withApp: true)
         let all = height(item, size: 12, width: w, lines: cardLines, withApp: true)
         return CGFloat(IslandLayout.notificationHeight) + (all - one)

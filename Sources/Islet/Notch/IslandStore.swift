@@ -374,7 +374,11 @@ final class IslandStore {
             // Two or more: a little deeper, for the one tucked under it. The card makes room for the banner's buttons.
             // The text decides the height, up to a limit: the island grows downward so it needn't be hovered to be read.
             switch presentation {
-            case .notification: m.bh = Double(NotificationText.cardBody(n))
+            case .notification:
+                // The card widens for its buttons and long text (2.0, owner 2026-12-01), and its height follows that width.
+                let w = NotificationText.cardWidth(n, reply: canReply(n), buttons: notificationHasButtons(n))
+                m.bw = Double(w)
+                m.bh = Double(NotificationText.cardBody(n, width: w))
             case .levelWings: m.bh = Double(NotificationText.barBody(n, notchWidth: g.width))
             case .chin: m.bh = Double(NotificationText.chinBody(n, more: notifications.count >= 3))
             default: break

@@ -194,7 +194,7 @@ struct CompactContentView: View {
             PopIcon(name: e.icon, color: eventTint(e))
                 .frame(maxWidth: .infinity, alignment: .leading).padding(.leading, IslandLayout.levelSideInset)
         case .progress(let p) where p.speed != nil && isWorking(p):
-            // A speed test: a gauge whose needle follows the run (2.0).
+            // A speed test: a gauge whose needle shows the speed being measured (2.0).
             SpeedGauge(phase: p.speed!).frame(maxWidth: .infinity, alignment: .leading).padding(.leading, IslandLayout.levelSideInset)
         case .progress(let p):
             progressIcon(p).frame(maxWidth: .infinity, alignment: .leading).padding(.leading, IslandLayout.levelSideInset)
@@ -522,28 +522,48 @@ struct SpeedFiguresText: View {
 struct SpeedGauge: View {
     let phase: SpeedPhase
 
+    /// Where the needle points for a speed: a log scale from 0 to 1 Gbps, the way speed test dials read, so 10, 100 and
+    /// 1000 Mbps sit a third of the way apart (owner, 2026-12-01: the dial shows the speed measured, not the run's progress).
+    static func reading(_ mbps: Double) -> Double { min(max(log10(1 + max(mbps, 0)) / log10(1001), 0), 1) }
+
     var body: some View {
         let color: Color = phase.uploading ? .speedUpload : .speedDownload
-        TimelineView(.animation(minimumInterval: 1.0 / 30)) { ctx in
-            let t = max(ctx.date.timeIntervalSince(phase.since), 0) / SpeedTest.phaseSeconds
-            let fill = (phase.uploading ? 0.5 : 0) + 0.5 * 0.96 * (1 - exp(-2.2 * t))
-            Canvas { g, size in
-                let c = CGPoint(x: size.width / 2, y: size.height * 0.62), r = size.width / 2 - 1.5
-                func arc(_ to: Double) -> Path {
-                    Path { p in p.addArc(center: c, radius: r, startAngle: .degrees(150), endAngle: .degrees(150 + 240 * to), clockwise: false) }
-                }
-                let style = StrokeStyle(lineWidth: 2.4, lineCap: .round)
-                g.stroke(arc(1), with: .color(.white.opacity(0.25)), style: style)
-                g.stroke(arc(fill), with: .color(color), style: style)
-                let a = Angle.degrees(150 + 240 * fill).radians
-                var needle = Path(); needle.move(to: c)
-                needle.addLine(to: CGPoint(x: c.x + (r - 3) * cos(a), y: c.y + (r - 3) * sin(a)))
-                g.stroke(needle, with: .color(.white), style: StrokeStyle(lineWidth: 2, lineCap: .round))
-                g.fill(Path(ellipseIn: CGRect(x: c.x - 2, y: c.y - 2, width: 4, height: 4)), with: .color(.white))
-            }
-            .frame(width: 22, height: 19)
+        let value = Self.reading(phase.uploading ? phase.upload : phase.download)
+        ZStack {
+            GaugeArc(to: 1).stroke(.white.opacity(0.25), style: StrokeStyle(lineWidth: 2.4, lineCap: .round))
+            GaugeArc(to: value).stroke(color, style: StrokeStyle(lineWidth: 2.4, lineCap: .round))
+            GaugeNeedle(at: value).stroke(.white, style: StrokeStyle(lineWidth: 2, lineCap: .round))
+            GaugeNeedle(at: value, hub: true).fill(.white)
         }
+        .frame(width: 22, height: 19)
+        // The needle swings to each new reading on Swell, and back to zero when the upload starts.
+        .animation(IsletSpring.swell.animation, value: value)
         .animation(IsletSpring.smooth.animation, value: phase.uploading)
+    }
+}
+
+/// The dial's arc, 240° from lower left, drawn up to `to` (0...1).
+private struct GaugeArc: Shape {
+    var to: Double
+    var animatableData: Double { get { to } set { to = newValue } }
+    func path(in rect: CGRect) -> Path {
+        let c = CGPoint(x: rect.midX, y: rect.height * 0.62), r = rect.width / 2 - 1.5
+        return Path { p in p.addArc(center: c, radius: r, startAngle: .degrees(150), endAngle: .degrees(150 + 240 * max(to, 0.001)), clockwise: false) }
+    }
+}
+
+/// The dial's needle at `at` (0...1), or with `hub` its round centre.
+private struct GaugeNeedle: Shape {
+    var at: Double
+    var hub = false
+    var animatableData: Double { get { at } set { at = newValue } }
+    func path(in rect: CGRect) -> Path {
+        let c = CGPoint(x: rect.midX, y: rect.height * 0.62), r = rect.width / 2 - 1.5
+        if hub { return Path(ellipseIn: CGRect(x: c.x - 2, y: c.y - 2, width: 4, height: 4)) }
+        let a = Angle.degrees(150 + 240 * at).radians
+        var p = Path(); p.move(to: c)
+        p.addLine(to: CGPoint(x: c.x + (r - 3) * cos(a), y: c.y + (r - 3) * sin(a)))
+        return p
     }
 }
 
