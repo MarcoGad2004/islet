@@ -16,7 +16,10 @@ final class MacStatsPanelRenderTests: XCTestCase {
         // The Storage page's sizes: measured (read only) before it's drawn, as when the page opens.
         StorageCenter.shared.readDisk()
         StorageCenter.shared.refresh()
+        let began = Date()
         for _ in 0..<360 where StorageCenter.shared.scanning { try await Task.sleep(for: .milliseconds(500)) }
+        print("Storage scan: \(StorageCenter.shared.scanning ? "still measuring" : "done") after \(Int(Date().timeIntervalSince(began))) s;",
+              (StorageCenter.shared.report?.rows ?? []).map { "\($0.kind.rawValue) \(StorageFormat.bytes($0.bytes)) (\($0.items.count))" }.joined(separator: ", "))
         var pages: [(String, MacStatsPage)] = [("overview", .overview), ("cpu", .cpu), ("memory", .memory), ("gpu", .gpu), ("fans", .fans),
                                                ("power", .power), ("network", .network), ("temperature", .temperature), ("storage", .storage)]
         if let review = StorageCenter.shared.report?.rows.filter({ $0.kind.action == .review && !$0.items.isEmpty }).max(by: { $0.bytes < $1.bytes }) {
