@@ -1,5 +1,4 @@
 import AppKit
-import ApplicationServices
 import SwiftUI
 
 struct FocusMode: Equatable {
@@ -48,9 +47,8 @@ final class FocusMonitor {
         accessGranted = result.granted
         active = result.mode
         watch()
-        // A Focus turned on by its schedule, by Smart Activation or from another device doesn't always write the folder,
-        // so look every 10 s too (one file read and a few Accessibility queries).
-        let t = Timer(timeInterval: 10, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.changed() } }
+        // A Focus turned on by its schedule doesn't write the folder when the time comes, so look once a minute too.
+        let t = Timer(timeInterval: 60, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.changed() } }
         RunLoop.main.add(t, forMode: .common)
         clock = t
     }
@@ -103,10 +101,6 @@ final class FocusMonitor {
         }
         // Turned on by its schedule: no record, only the schedule in the mode's configuration.
         if id == nil { id = configs.first { scheduledNow($0.value) }?.key }
-        // Newer macOS (seen 2026-12-01 on Marco's Mac, School on from Smart Activation or another device) keeps the
-        // Focus that's on only in its daemon: Assertions.json lists just the ones turned off. Control Center's Focus
-        // item in the menu bar names it, so read that (Accessibility) and match the name to a configured mode.
-        if id == nil, let named = menuBarFocusName(in: configs) { id = named }
         guard let id else { return (true, nil) }
 
         var name = id.split(separator: ".").last.map(String.init)?.capitalized ?? "Focus"
@@ -118,36 +112,6 @@ final class FocusMonitor {
             tint = mode["tintColorName"] as? String
         }
         return (true, FocusMode(id: id, name: name, symbol: symbol, tintName: tint))
-    }
-
-    /// The Focus Control Center's menu bar item names, as the id of the configured mode with that name. Nil without
-    /// Accessibility, when the item isn't in the menu bar, or when no configured Focus's name appears in it.
-    private static func menuBarFocusName(in configs: [String: [String: Any]]) -> String? {
-        guard AXIsProcessTrusted(),
-              let cc = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.controlcenter").first
-        else { return nil }
-        let app = AXUIElementCreateApplication(cc.processIdentifier)
-        AXUIElementSetMessagingTimeout(app, 0.25)
-        func attr(_ e: AXUIElement, _ name: String) -> CFTypeRef? {
-            var v: CFTypeRef?
-            return AXUIElementCopyAttributeValue(e, name as CFString, &v) == .success ? v : nil
-        }
-        guard let barRef = attr(app, "AXExtrasMenuBar"), CFGetTypeID(barRef) == AXUIElementGetTypeID() else { return nil }
-        let bar = barRef as! AXUIElement
-        let items = (attr(bar, kAXChildrenAttribute) as? [AXUIElement]) ?? []
-        // Longest names first, so "Do Not Disturb" isn't mistaken for a shorter name inside it.
-        let names = configs.compactMap { id, c -> (String, String)? in
-            guard let n = (c["mode"] as? [String: Any])?["name"] as? String, !n.isEmpty else { return nil }
-            return (id, n)
-        }.sorted { $0.1.count > $1.1.count }
-        for item in items {
-            let ident = (attr(item, kAXIdentifierAttribute) as? String ?? "").lowercased()
-            guard ident.contains("focus") || ident.contains("donotdisturb") else { continue }
-            let text = [kAXDescriptionAttribute, kAXTitleAttribute, kAXValueAttribute, kAXHelpAttribute]
-                .compactMap { attr(item, $0) as? String }.joined(separator: " ").lowercased()
-            if let hit = names.first(where: { text.contains($0.1.lowercased()) }) { return hit.0 }
-        }
-        return nil
     }
 
     private static func modeConfigurations() -> [String: [String: Any]] {
