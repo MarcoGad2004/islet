@@ -179,4 +179,11 @@ final class StorageCenter {
     }
 
     var log: [CleanupLog.Entry] { CleanupLog.entries() }
+
+    /// For the render test: shows a made-up measurement without reading any folders.
+    func showForRendering(_ report: CleanupReport) {
+        scanTask?.cancel()
+        scanning = false
+        self.report = report
+    }
 }
