@@ -458,8 +458,9 @@ One page, no tabs. Opened by clicking the island.
 ### Control Center page (planned for v1.1, owner request 2026-11-19)
 
 **2.0 layout (owner, 2026-12-01, option 6; mock-up <https://claude.ai/artifact/H1rGRCPeF8GStNEoFevRWX>), replacing what
-follows where they differ:** the left ear has the clock and a Focus pill (grey "Focus" when off, the Focus's name and
-colour when on, only its symbol when flush; a click opens Focus settings). The right ear has the update arrow, Shazam
+follows where they differ:** the left ear has the clock. (A Focus pill there was
+tried and removed, owner 2026-12-01: macOS no longer records the Focus that's on where the app can read it, short of
+the menu bar; Controls shows no Focus for now.) The right ear has the update arrow, Shazam
 and the battery. Under them, in a 468 pt grid: Wi-Fi, Bluetooth and AirDrop as rows in one card on the left (230 x 176);
 on the right the Now Playing tile (230 x 84: cover, name over up to two lines, artist, a 36 pt play/pause; a click
 elsewhere opens Now Playing with skip and the timeline), then Screen Mirroring and Messages as 111 x 84 tiles with the
