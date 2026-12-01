@@ -14,6 +14,8 @@ A redesign that makes the notch feel like part of macOS: new Controls, smoother 
 - **A scrubber you can grab.** The Now Playing timeline swells when the pointer comes near it, grows again while you drag, and settles back with a small bounce.
 - **Messages, any time.** The Messages tile opens your recent conversations even with nothing unread, and a conversation shows as bubbles with Open in Messages. A message banner offers Show conversation and Open.
 - **iPhone notifications show the app's own icon.** A notification from your iPhone shows the icon of the app that sent it, with a small iPhone in the right ear so you know where it came from. Dynamic Peninsula looks the icon up once by the app's name in Apple's App Store and keeps it. Without internet, it looks as it did before.
+- **Swipes you can feel.** Swiping up or down now follows your fingers: the island stretches open or folds in as you go, the trackpad clicks at the point where it will happen, and nothing happens until you lift, so you can always change your mind. A quick flick works too. Skipping songs and pulling in Shazam tick the same way, and a swipe that starts off the island, or drifts sideways, no longer sets anything off.
+- **No more flashes in passing.** Sweeping the pointer across the notch on the way to a menu no longer pops up quick info; slowing down on it still shows it straight away.
 - **Hover for more.** Keep the pointer on a Wi-Fi change to see how strong the signal is, or on the plug-in alert to see the charger's details.
 - **Face Unlock locks on.** When it recognizes you, the face turns into a check that flies to the left of the notch while the padlock opens.
 - **A launch animation.** When Dynamic Peninsula opens, the notch breathes out and a thread of light runs round its edge. It can be turned off in Settings > General.
@@ -33,6 +35,8 @@ A redesign that makes the notch feel like part of macOS: new Controls, smoother 
 - **Low-space alert (optional).** Turn it on in Settings > Mac Stats and the notch tells you when less than 10 GB is free, offering the biggest thing that's safe to clear.
 
 **Fixes**
+
+- **Dragging a slider out of the panel closed it.** Dragging volume, brightness or the timeline past the panel's edge no longer starts it closing while you still hold the button.
 
 - **Dynamic Peninsula's own cache grew with every update.** macOS kept a compiled copy of the face models for each version installed, up to hundreds of MB. Old copies are now removed when a new version first opens.
 - **The menu bar battery stayed white at 20%.** It now turns red at 20% on battery, like every other battery in the app.
