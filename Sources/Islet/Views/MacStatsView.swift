@@ -334,7 +334,13 @@ private struct MacStatsCPUPage: View {
                         values: points.map { $0.performance * Double(cores - eCount) / Double(cores) })
             let eff = (colour: MacStatsColour.efficiency,
                        values: points.map { $0.efficiency * Double(eCount) / Double(cores) })
-            LoadChart(layers: (eCount > 0 ? [eff] : []) + [perf], newest: points.last?.date)
+            LoadChart(layers: (eCount > 0 ? [eff] : []) + [perf], newest: points.last?.date,
+                      readout: ChartReadout(dates: points.map(\.date)) { i in
+                          let total = perf.values[i] + eff.values[i]
+                          return eCount > 0
+                              ? "\(MacStatsFormat.percent(total)) · E \(MacStatsFormat.percent(points[i].efficiency)) P \(MacStatsFormat.percent(points[i].performance))"
+                              : MacStatsFormat.percent(total)
+                      })
                 .padding(.top, 8)
 
             Rule()
@@ -476,7 +482,8 @@ private struct MacStatsGPUPage: View {
             SpecLine(title: stats.specs?.gpu.map { "\($0) GPU" }, detail: stats.specs?.gpuDetail)
             Text("Last 10 minutes").font(.system(size: 13)).foregroundStyle(IsletInk.secondary)
             let points = stats.buckets
-            LoadChart(layers: [(colour: MacStatsColour.gpu, values: points.map(\.gpu))], newest: points.last?.date)
+            LoadChart(layers: [(colour: MacStatsColour.gpu, values: points.map(\.gpu))], newest: points.last?.date,
+                      readout: ChartReadout(dates: points.map(\.date)) { MacStatsFormat.percent(points[$0].gpu) })
                 .padding(.top, 8)
 
             Rule()
@@ -750,6 +757,8 @@ private struct LoadChart: View {
     /// Bottom to top.
     let layers: [(colour: Color, values: [Double])]
     let newest: Date?
+    /// What the pointer shows over the chart.
+    var readout: ChartReadout?
 
     var body: some View {
         // Each layer sits on the ones under it.
@@ -759,7 +768,7 @@ private struct LoadChart: View {
             stacked.append(layer.values.enumerated().map { i, v in v + (below.map { i < $0.count ? $0[i] : 0 } ?? 0) })
         }
         let colours = layers.map(\.colour)
-        return PercentFrame(height: 84) {
+        return PercentFrame(height: 84, readout: readout) {
             SlidingPlot(series: stacked, newest: newest, top: 1) { drawn, top in
                 ZStack {
                     ForEach(drawn.indices, id: \.self) { i in
@@ -786,7 +795,11 @@ private struct MemoryChart: View {
         let levels: [StatLevel] = [.normal, .warning, .critical]
         let series = levels.map { level in points.map { StatLevel($0.memoryPressure) == level ? $0.memoryFraction : 0 } }
         let colours = levels.map { MacStatsColour.level($0, for: .memory) ?? MacStatsColour.memory }
-        return PercentFrame(height: 64) {
+        let readout = ChartReadout(dates: points.map(\.date)) { i in
+            let p = points[i]
+            return "\(MacStatsFormat.percent(p.memoryFraction)) full · \(MacStatsFormat.pressure(p.memoryPressure)) pressure"
+        }
+        return PercentFrame(height: 64, readout: readout) {
             SlidingPlot(series: series, newest: points.last?.date, top: 1) { drawn, top in
                 ZStack {
                     ForEach(drawn.indices, id: \.self) { i in
@@ -801,11 +814,13 @@ private struct MemoryChart: View {
 /// A plot with 0, 50 and 100% marked across it and labelled on the right; no time labels.
 private struct PercentFrame<Plot: View>: View {
     let height: CGFloat
+    var readout: ChartReadout?
     @ViewBuilder let plot: Plot
 
     var body: some View {
         HStack(spacing: 5) {
             plot
+                .chartHover(readout)
                 .background {
                     GeometryReader { g in
                         Path { p in
@@ -854,6 +869,61 @@ struct Sparkline: View {
         }
         .frame(height: height)
         .padding(.top, gap)
+    }
+}
+
+/// What a chart shows under the pointer: each slot's start time and its reading, as text.
+struct ChartReadout {
+    /// One a slot, oldest first, the newest drawn at the right edge (as `SlotShape` places them).
+    let dates: [Date]
+    let text: (Int) -> String
+}
+
+extension View {
+    /// The pointer over the chart: a line at the nearest slot, and its time and reading above it (Marco's test, 2.0).
+    func chartHover(_ readout: ChartReadout?) -> some View { modifier(ChartHover(readout: readout)) }
+}
+
+private struct ChartHover: ViewModifier {
+    let readout: ChartReadout?
+    @State private var pointer: CGFloat?
+
+    func body(content: Content) -> some View {
+        if let readout {
+            content
+                .contentShape(Rectangle())
+                .onContinuousHover { phase in
+                    if case .active(let p) = phase { pointer = p.x } else { pointer = nil }
+                }
+                .overlay { GeometryReader { g in mark(readout, in: g.size) }.allowsHitTesting(false) }
+        } else {
+            content
+        }
+    }
+
+    @ViewBuilder private func mark(_ readout: ChartReadout, in size: CGSize) -> some View {
+        let n = min(readout.dates.count, SlotShape.slots)
+        let step = size.width / CGFloat(SlotShape.slots - 1)
+        if let pointer, n > 0, step > 0 {
+            // Slots back from the newest, kept to the ones drawn.
+            let back = min(max(Int(((size.width - pointer) / step).rounded()), 0), n - 1)
+            let i = readout.dates.count - 1 - back
+            let x = size.width - CGFloat(back) * step
+            let left = x < size.width / 2
+            ZStack(alignment: .topLeading) {
+                Rectangle().fill(IsletInk.secondary).frame(width: 1, height: size.height).offset(x: min(max(x - 0.5, 0), size.width - 1))
+                Text("\(readout.dates[i].formatted(date: .omitted, time: .shortened)) · \(readout.text(i))")
+                    .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
+                    .foregroundStyle(.white)
+                    .lineLimit(1)
+                    .fixedSize()
+                    .padding(.horizontal, 6).padding(.vertical, 2)
+                    .background(Capsule().fill(Color.black.opacity(0.72)))
+                    .padding(left ? .leading : .trailing, left ? x + 4 : size.width - x + 4)
+                    .frame(width: size.width, alignment: left ? .leading : .trailing)
+            }
+            .frame(width: size.width, height: size.height, alignment: .topLeading)
+        }
     }
 }
 
