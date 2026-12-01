@@ -16,7 +16,7 @@ struct StatsPowerPage: View {
             Text("Last 10 minutes").font(.system(size: 13)).foregroundStyle(IsletInk.secondary)
             Sparkline(values: watts, newest: points.last?.date, top: max(watts.max() ?? 1, 1) * 1.15, colour: StatsInk.power,
                       height: 64, gap: 8)
-            if watts.isEmpty {
+            if s.systemWatts == nil {
                 Caption("This Mac doesn't report its power draw.").padding(.top, 4)
             }
             Rule()
@@ -86,7 +86,7 @@ struct StatsTemperaturePage: View {
                         colour: t.gpuAverage.flatMap { MacStatsColour.level(StatLevel(celsius: $0), for: .temperature) })
                 if t.ssd != nil { StatRow("SSD", MacStatsFormat.temperature(t.ssd), number: t.ssd) }
             }
-            Caption("Average, then the hottest sensor. Yellow from 80 °C, red from 95 °C when warnings are on.").padding(.top, 8)
+            Caption("Average, then the hottest sensor. Yellow from \(MacStatsFormat.temperature(80).replacingOccurrences(of: " ", with: "\u{00A0}")), red from \(MacStatsFormat.temperature(95).replacingOccurrences(of: " ", with: "\u{00A0}")) when warnings are on.").padding(.top, 8)
             if !fans.isEmpty {
                 Rule()
                 StatsSectionLabel("Fans")

@@ -43,12 +43,12 @@ private struct DiskCard: View {
                 Text(" available of \(StorageFormat.bytes(disk.total))").font(IsletFont.body).foregroundStyle(IsletColor.secondary)
             }
             StorageBar(disk: disk, height: 10).padding(.top, 10)
-            Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 6) {
-                GridRow {
+            VStack(spacing: 6) {
+                HStack(spacing: 12) {
                     part(StatsInk.apps, "Apps & files", disk.appsAndFiles)
                     part(StatsInk.macOS, "macOS", disk.macOS)
                 }
-                GridRow {
+                HStack(spacing: 12) {
                     part(StatsInk.purgeable, "Purgeable", disk.purgeable)
                     part(StatsInk.track, "Free", disk.free)
                 }
@@ -62,9 +62,9 @@ private struct DiskCard: View {
             LegendDot(colour: colour, text: name)
             Spacer(minLength: 4)
             Text(StorageFormat.bytes(bytes)).font(IsletFont.numbers(IsletFont.caption)).foregroundStyle(IsletColor.label)
+                .fixedSize()
         }
-        .fixedSize(horizontal: false, vertical: true)
-        .lineLimit(1)
+        .frame(maxWidth: .infinity)
     }
 }
 
@@ -205,7 +205,7 @@ private struct RowLayout<Trailing: View>: View {
                         if let size { Text(StorageFormat.bytes(size)).font(IsletFont.numbers(IsletFont.caption)).foregroundStyle(IsletColor.secondary) }
                     }
                     Text(detail).font(.system(size: 10.5, weight: .medium)).foregroundStyle(IsletColor.secondary)
-                        .lineLimit(1).truncationMode(.tail)
+                        .lineLimit(2).fixedSize(horizontal: false, vertical: true)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 trailing
@@ -287,7 +287,7 @@ struct StorageReviewPage: View {
                     Text("Nothing left to review here.").font(IsletFont.caption).foregroundStyle(IsletColor.secondary).padding(.vertical, 6)
                 } else {
                     ScrollView {
-                        LazyVStack(spacing: 0) {
+                        VStack(spacing: 0) {
                             ForEach(Array(items.enumerated()), id: \.element.id) { i, item in
                                 ReviewItemRow(item: item, picked: picked.contains(item.id), first: i == 0) {
                                     if picked.contains(item.id) { picked.remove(item.id) } else { picked.insert(item.id) }
@@ -399,7 +399,7 @@ struct CleanupLogPage: View {
                     Text("Nothing cleaned in the last 30 days.").font(IsletFont.caption).foregroundStyle(IsletColor.secondary).padding(.vertical, 6)
                 } else {
                     ScrollView {
-                        LazyVStack(alignment: .leading, spacing: 10) {
+                        VStack(alignment: .leading, spacing: 10) {
                             ForEach(entries) { e in
                                 VStack(alignment: .leading, spacing: 2) {
                                     HStack {

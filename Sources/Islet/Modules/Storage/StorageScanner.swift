@@ -65,13 +65,14 @@ struct StorageScanner: Sendable {
               onRow: @escaping @Sendable (CleanupRow) -> Void = { _ in }) -> CleanupReport {
         let developer = Self.developerCleanupOn
         let scanner = self
-        let builders: [(CleanupKind, @Sendable () -> CleanupRow?)] = [
+        let all: [(CleanupKind, @Sendable () -> CleanupRow?)] = [
             (.appCaches, { scanner.appCaches() }), (.logs, { scanner.logs() }), (.oldDownloads, { scanner.oldDownloads() }),
             (.unusedApps, { scanner.unusedApps() }), (.largeFiles, { scanner.largeFiles(cancelled: cancelled) }),
             (.xcodeBuildData, { scanner.xcodeBuildData() }), (.deviceSupport, { scanner.deviceSupport() }),
             (.packageCaches, { scanner.packageCachesRow() }), (.simulators, { scanner.simulators() }),
             (.androidEmulators, { scanner.androidEmulators() }), (.archives, { scanner.archives() }),
-        ].filter { developer || $0.0.group != .developer }
+        ]
+        let builders = all.filter { developer || $0.0.group != .developer }
         final class Collected: @unchecked Sendable {
             let lock = NSLock()
             var rows: [CleanupRow] = []

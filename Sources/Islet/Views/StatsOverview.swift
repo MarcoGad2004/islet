@@ -328,7 +328,7 @@ struct TempChip: View {
             Text(name).foregroundStyle(IsletColor.secondary)
             Text("\u{00A0}")
             if let celsius {
-                StatsNumber(value: celsius, format: { "\(Int($0.rounded()))°C" })
+                StatsNumber(value: celsius, format: { MacStatsFormat.temperature($0) })
                     .foregroundStyle(celsius.isNaN ? IsletColor.label : (MacStatsColour.level(StatLevel(celsius: celsius), for: .temperature) ?? IsletColor.label))
                     .readingMotion(celsius)
             } else {

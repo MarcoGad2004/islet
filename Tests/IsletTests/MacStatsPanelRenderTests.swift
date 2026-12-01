@@ -12,6 +12,7 @@ final class MacStatsPanelRenderTests: XCTestCase {
         stats.interval = .seconds(1)
         stats.start()
         stats.wantsProcesses = true
+        stats.panelOpen = true // the readings and charts only the open panel takes
         try await Task.sleep(for: .seconds(6))
         // The Storage page's sizes: measured (read only) before it's drawn, as when the page opens.
         StorageCenter.shared.readDisk()
