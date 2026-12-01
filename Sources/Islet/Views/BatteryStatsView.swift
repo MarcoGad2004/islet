@@ -12,31 +12,43 @@ struct BatteryStatsView: View {
 
     var body: some View {
         let s = power.state, d = power.details
+        let rows = Self.chargeRows(s, d, unplugged: power.history.unpluggedAt)
         VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                Text("Battery").font(.system(size: 15, weight: .bold))
-                Spacer()
-                CountingText(value: Double(s.percent), style: .integer(suffix: "%"))
-                    .font(.system(size: 15, weight: .bold)).monospacedDigit()
-                    .animation(.levelGlide, value: s.percent)
+            // 2.0: a hero card (the battery, the big percentage and one status line), then the battery's condition as
+            // three tiles, then Energy Mode.
+            HStack(spacing: 14) {
+                BatteryGlyph(percent: s.percent, tint: s.charging || s.onAC ? IsletColor.green : s.percent <= 20 ? IsletColor.red : Color.primary,
+                             bolt: s.charging || s.onAC, limit: d.chargeLimit)
+                    .frame(width: BatteryMetrics.width(height: 24), height: 24)
+                VStack(alignment: .leading, spacing: 1) {
+                    CountingText(value: Double(s.percent), style: .integer(suffix: "%"))
+                        .font(IsletFont.numbers(.system(size: 24, weight: .semibold)))
+                        .foregroundStyle(IsletInk.primary)
+                        .animation(IsletSpring.smooth.animation, value: s.percent)
+                    Text(rows.first.map { $0.0 == "Status" ? $0.1 : "\($0.0): \($0.1)" } ?? "")
+                        .font(IsletFont.caption).foregroundStyle(IsletInk.secondary).lineLimit(1)
+                }
+                Spacer(minLength: 0)
             }
-            .foregroundStyle(IsletInk.primary)
-            .padding(.bottom, 8)
+            .padding(12)
+            .background(RoundedRectangle(cornerRadius: IsletRadius.md, style: .continuous).fill(IsletInk.primary.opacity(0.06)))
+
+            HStack(spacing: IsletSpace.tileGap) {
+                tile(health(d), "Health")
+                tile(d.cycles.map { "\($0)" } ?? "–", "Cycles")
+                tile(d.temperature.map(Self.temperature) ?? "–", "Temperature")
+            }
+            .padding(.top, IsletSpace.tileGap)
 
             VStack(spacing: 7) {
-                ForEach(Self.chargeRows(s, d, unplugged: power.history.unpluggedAt), id: \.0) { row($0.0, $0.1) }
+                ForEach(rows.dropFirst(), id: \.0) { row($0.0, $0.1) }
+                row("Power Source", s.onAC ? (d.adapterName.map { "Power Adapter · \($0)" } ?? "Power Adapter") : "Battery Power")
+                // The Energy Mode switch below shows it when this Mac has energy modes.
+                if d.lowPower && PowerModeController.shared.mode == nil { row("Low Power Mode", "On") }
             }
+            .padding(.top, 12)
             if PowerModeController.shared.mode != nil {
                 EnergyModeRow(controller: .shared, onAC: s.onAC, stacked: true).padding(.top, 12)
-            }
-            divider
-            VStack(spacing: 7) {
-                row("Power Source", s.onAC ? (d.adapterName.map { "Power Adapter · \($0)" } ?? "Power Adapter") : "Battery Power")
-                row("Cycle Count", d.cycles.map { "\($0)" } ?? "–")
-                row("Temperature", d.temperature.map(Self.temperature) ?? "–")
-                row("Battery Health", health(d))
-                // The Energy Mode switch above shows it when this Mac has energy modes.
-                if d.lowPower && PowerModeController.shared.mode == nil { row("Low Power Mode", "On") }
             }
             divider
             EnergyAppsSection(apps: power.energyApps.significant)
@@ -65,12 +77,23 @@ struct BatteryStatsView: View {
         }
         .padding(16)
         .frame(width: 300)
-        .animation(.easeOut(duration: 0.3), value: s.percent)
+        .animation(IsletSpring.smooth.animation, value: s.percent)
         .onChange(of: s.onAC) { PowerModeController.shared.refresh() }
     }
 
     private var divider: some View {
         Rectangle().fill(IsletInk.rule).frame(height: 1).padding(.vertical, 12)
+    }
+
+    /// One of the condition tiles: the figure over its name.
+    private func tile(_ value: String, _ label: String) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(value).font(IsletFont.numbers(IsletFont.headline)).foregroundStyle(IsletInk.primary).lineLimit(1).minimumScaleFactor(0.8)
+            Text(label).font(IsletFont.caption).foregroundStyle(IsletInk.secondary).lineLimit(1)
+        }
+        .padding(.horizontal, 10).padding(.vertical, 8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: IsletRadius.sm, style: .continuous).fill(IsletInk.primary.opacity(0.06)))
     }
 
     private func row(_ label: String, _ value: String) -> some View {
