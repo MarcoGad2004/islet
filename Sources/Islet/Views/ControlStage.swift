@@ -131,11 +131,9 @@ struct ControlStage: View {
         ZStack(alignment: .topLeading) {
             // Left ear
             ZStack(alignment: .leading) {
-                HStack(spacing: flush ? 6 : 10) {
-                    earClock.allowsHitTesting(false)
-                    if Feature.focus.isOn { focusPill }
-                }
-                .opacity(mode == .controls ? 1 : 0).allowsHitTesting(mode == .controls)
+                // The Focus pill that sat here is gone for now (owner, 2026-12-01): newer macOS no longer records the
+                // Focus that's on anywhere the app can read without the menu bar.
+                earClock.opacity(mode == .controls ? 1 : 0).allowsHitTesting(false)
                 Button { back(mode) } label: {
                     HStack(spacing: 8) {
                         Image(systemName: "chevron.left").font(.system(size: 10, weight: .bold))
@@ -184,29 +182,6 @@ struct ControlStage: View {
                 .quickInfoPiece(.clockDate, ns)
             if flush { VStack(spacing: 0) { t; d }.lineLimit(1) } else { HStack(spacing: 6) { t; d }.lineLimit(1) }
         }
-    }
-
-    /// Focus as a pill beside the clock (owner, 2026-12-01, option 6): grey "Focus" when none is on, else the Focus's own
-    /// name and colour. Flush, beside the camera, only its symbol fits. A click opens Focus, as the tile did.
-    private var focusPill: some View {
-        let focus = store.focus?.active
-        return Button(action: openFocusSettings) {
-            HStack(spacing: 4) {
-                Image(systemName: focus?.symbol ?? "moon.fill").font(.system(size: 10, weight: .semibold))
-                if !flush {
-                    Text(focus?.name ?? "Focus").font(IsletFont.caption).fontWeight(.semibold).lineLimit(1)
-                        .contentTransition(.opacity)
-                }
-            }
-            .foregroundStyle(focus == nil ? IsletColor.secondary : Color.white)
-            .padding(.horizontal, flush ? 0 : 9)
-            .frame(minWidth: 22, minHeight: 22)
-            .background(Capsule().fill(focus.map { $0.color } ?? IsletColor.fill))
-        }
-        .buttonStyle(IsletSymbolPress(shape: Capsule(), effect: .bounce))
-        .help(focus.map { "\($0.name) is on" } ?? "Focus")
-        .animation(IsletSpring.smooth.animation, value: focus?.name)
-        .transition(.opacity)
     }
 
     /// What a page other than Wi-Fi and Bluetooth shows in the right ear.
@@ -355,7 +330,7 @@ struct ControlStage: View {
 
     // Under the ears (owner, 2026-12-01, option 6): Wi-Fi, Bluetooth and AirDrop as rows in one card on the left; on the
     // right the player across the column (cover, a two-line name, the artist, play/pause), then Mirroring and Messages
-    // as tiles with the icon above the name; brightness and volume along the bottom. Focus is a pill in the left ear.
+    // as tiles with the icon above the name; brightness and volume along the bottom.
     // Mock-up: https://claude.ai/artifact/H1rGRCPeF8GStNEoFevRWX
 
     private let colW: CGFloat = 230
