@@ -459,4 +459,3 @@ struct UpdateBar: View {
         .onChange(of: failed) { _, now in if now { withAnimation(.linear(duration: 0.45).delay(0.15)) { shakes += 1 } } }
     }
 }
-}

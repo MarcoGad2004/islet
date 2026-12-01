@@ -581,12 +581,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
         if notch.inMenuBar && !wantsMenu {
-            PeninsulaIcon.breathe(statusItem?.button)
+            if !(MenuBarIconStyle.current == .battery && power.state.hasBattery) {
+                PeninsulaIcon.breathe(statusItem?.button) { [weak self] in self?.updateStatusIcon() }
+            }
             notch.toggleFromMenuBar()
             return
         }
         guard let item = statusItem, let menu = statusMenu else { return }
-        PeninsulaIcon.breathe(item.button)
+        // Only the island icon breathes; the battery icon stays as it is. Afterwards the icon is set afresh, in case
+        // the style changed meanwhile.
+        if !(MenuBarIconStyle.current == .battery && power.state.hasBattery) {
+            PeninsulaIcon.breathe(item.button) { [weak self] in self?.updateStatusIcon() }
+        }
         batteryStats.close()
         item.menu = menu
         item.button?.performClick(nil) // shows the menu with the icon highlighted

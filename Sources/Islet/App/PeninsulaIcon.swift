@@ -37,19 +37,21 @@ enum PeninsulaIcon {
     }
 
     /// One breath on the Bouncy spring (.40 / .66), drawn as frames: out past its full swell and back.
-    @MainActor static func breathe(_ button: NSStatusBarButton?) {
+    @MainActor static func breathe(_ button: NSStatusBarButton?, finished: @escaping @MainActor () -> Void = {}) {
         guard let button, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
         let response = 0.40, damping = 0.66
         let omega = 2 * Double.pi / response, start = Date()
         let timer = Timer(timeInterval: 1.0 / 60, repeats: true) { t in
-            MainActor.assumeIsolated {
+            let done = MainActor.assumeIsolated {
                 let s = Date().timeIntervalSince(start)
                 // Out to 1 and back to 0: a damped spring's step response, then released.
                 let decay = exp(-damping * omega * s)
                 let out = s < 0.16 ? s / 0.16 : decay * cos(omega * sqrt(1 - damping * damping) * (s - 0.16))
                 button.image = image(swell: max(0, min(1.2, CGFloat(out))))
-                if s > 0.9 { button.image = image(); t.invalidate() }
+                if s > 0.9 { button.image = image(); finished() }
+                return s > 0.9
             }
+            if done { t.invalidate() } // outside the closure: a Timer isn't Sendable
         }
         RunLoop.main.add(timer, forMode: .common)
     }
