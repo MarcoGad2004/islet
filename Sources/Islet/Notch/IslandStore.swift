@@ -68,6 +68,12 @@ final class IslandStore {
     private(set) var shazamDrag: ShazamDrag?
     @ObservationIgnored private var dragSpring: ValueSpring?
     static let shazamDragDistance: Double = 60
+    /// A two-finger swipe up or down following the fingers (2.0): the island stretches open or folds in as they move,
+    /// and it acts only on lift, past half way or flicked (DESIGN.md "Gestures", "Tracked up and down").
+    private(set) var liveSwipe: LiveSwipe?
+    @ObservationIgnored private var liveSpring: ValueSpring?
+    /// Finger travel to the commit point (half way): progress = 1 - 1 / (1 + travel / swipeDistance).
+    static let swipeDistance: Double = 50
     private(set) var progress: ConnectionProgress?
     @ObservationIgnored private var progressTask: Task<Void, Never>?
     @ObservationIgnored private var progressAction: (() -> Void)?
@@ -851,10 +857,11 @@ final class IslandStore {
         if land { s.dir == 1 ? mediaMonitor?.next() : mediaMonitor?.previous() }
         s.phase = .releasing(landing: land)
         skip = s
-        let response = land ? min(max(0.34 - abs(pv) * 0.012, 0.18), 0.34) : 0.3
+        // Landing: Glide's damping, quicker the faster the fingers went. Back out: Swell, a little elastic snap.
+        let response = land ? min(max(0.34 - abs(pv) * 0.012, 0.18), 0.34) : IsletSpring.swell.response
         skipSpring?.stop()
         skipSpring = ValueSpring(from: s.progress, to: land ? 1 : 0, velocity: pv, response: response,
-                                 damping: land ? 0.8 : 0.7, // back out with a little elastic snap
+                                 damping: land ? IsletSpring.glide.damping : IsletSpring.swell.damping,
                                  update: { [weak self] p in self?.skip?.progress = p; self?.updateSkipDepth() },
                                  done: { [weak self] in land ? self?.skipLanded() : self?.clearSkip() })
     }
@@ -939,7 +946,7 @@ final class IslandStore {
         p.releasing = true
         shazamPull = p
         pullSpring?.stop()
-        pullSpring = ValueSpring(from: p.progress, to: 0, velocity: pv, response: 0.34, damping: 0.66,
+        pullSpring = ValueSpring(from: p.progress, to: 0, velocity: pv, response: IsletSpring.swell.response, damping: IsletSpring.swell.damping,
                                  update: { [weak self] x in self?.shazamPull?.progress = max(x, 0); self?.updatePullShape() },
                                  done: { [weak self] in
                                      self?.pullSpring = nil
@@ -968,6 +975,98 @@ final class IslandStore {
                 animator.setExtra(IslandMetrics(sw: 0, sh: 0, bw: grow + 24 * over, bh: IslandLayout.chinHeight * r, tr: 0, br: 4 * r, ic: 0))
             }
         default:
+            animator.setExtra(.zero)
+        }
+    }
+
+    // MARK: Tracked up and down (2.0)
+
+    /// Two fingers started up or down over the island (not over a list). Shazam listening takes it for its own drag;
+    /// otherwise it's followed when a swipe that way would do something here. False: the old one-shot swipe decides.
+    func verticalBegan(up: Bool) -> Bool {
+        if shazamDragBegan() { return true }
+        guard skip == nil, swipeActs(up: up) else { return false }
+        liveSpring?.stop(); liveSpring = nil
+        liveSwipe = LiveSwipe()
+        return true
+    }
+
+    func verticalChanged(_ dy: Double) {
+        if shazamDrag != nil { shazamDragChanged(dy); return }
+        guard var w = liveSwipe, !w.releasing else { return }
+        if dy < 0 { w.dir = -1 } else if dy > 0 { w.dir = 1 }
+        let wasArmed = w.armed
+        // Backing past where it started toward a way that does nothing here: it just stays put.
+        w.progress = w.dir != 0 && swipeActs(up: w.dir == -1) ? 1 - 1 / (1 + abs(dy) / Self.swipeDistance) : 0
+        if !w.caught, w.progress > 0.1 {
+            w.caught = true
+            NSHapticFeedbackManager.defaultPerformer.perform(.generic, performanceTime: .now)
+        }
+        if w.armed != wasArmed {
+            NSHapticFeedbackManager.defaultPerformer.perform(w.armed ? .levelChange : .alignment, performanceTime: .now)
+        }
+        liveSwipe = w
+        updateLiveShape()
+    }
+
+    /// Lifted at `velocity` (points per second, - up). Past half way and not thrown back, or flicked that way: it acts,
+    /// moving on from where the fingers left the shape. Otherwise it springs back and nothing happens.
+    func verticalEnded(velocity: Double) {
+        if shazamDrag != nil { shazamDragEnded(velocity: velocity); return }
+        guard var w = liveSwipe, !w.releasing else { return }
+        guard w.dir != 0, w.progress > 0 else { clearLiveSwipe(); return }
+        // Progress per second (+ further in), through the band's resistance at this point.
+        let pv = (w.dir == 1 ? velocity : -velocity) * (1 - w.progress) * (1 - w.progress) / Self.swipeDistance
+        // A flick: short but quick (about 300 pt/s or more at the start), the way iOS lets a flick finish a swipe.
+        let flicked = pv >= 4 && w.progress >= 0.12
+        if (w.armed && pv > -2) || flicked {
+            if !w.armed { NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now) }
+            liveSwipe = nil
+            animator.releaseExtra()
+            w.dir == -1 ? swipeUp() : swipeDown()
+            refresh()
+            return
+        }
+        w.releasing = true
+        liveSwipe = w
+        liveSpring?.stop()
+        liveSpring = ValueSpring(from: w.progress, to: 0, velocity: pv,
+                                 response: IsletSpring.swell.response, damping: IsletSpring.swell.damping,
+                                 update: { [weak self] x in self?.liveSwipe?.progress = max(x, 0); self?.updateLiveShape() },
+                                 done: { [weak self] in self?.clearLiveSwipe() })
+    }
+
+    /// Whether a swipe that way does anything right now (mirrors `swipeUp` / `swipeDown`).
+    private func swipeActs(up: Bool) -> Bool {
+        guard !paused, base == nil else { return false }
+        if !up { return !expanded }
+        if case .shazam? = content, !expanded { return true }
+        if !expanded, earbuds != nil || accessory != nil || !notifications.isEmpty { return true }
+        if expanded { return true }
+        return mediaVisible && charge == nil && level == nil && event == nil && unlockStart == nil
+    }
+
+    private func clearLiveSwipe() {
+        liveSpring?.stop(); liveSpring = nil
+        guard liveSwipe != nil else { return }
+        liveSwipe = nil
+        animator.setExtra(.zero)
+    }
+
+    /// Down, the island stretches toward opening: its body drops and widens a little, like the chin starting out.
+    /// Up, it folds toward the notch: everything narrows and the body shortens faster than the rest.
+    private func updateLiveShape() {
+        guard let w = liveSwipe, let g = geometry, let cur = targetMetrics() else { animator.setExtra(.zero); return }
+        let r = w.reach, over = max(w.progress - 0.5, 0)
+        if w.dir == 1 {
+            animator.setExtra(IslandMetrics(sw: 0, sh: 0, bw: 18 * r + 12 * over, bh: 14 * r + 26 * over,
+                                            tr: 0, br: 4 * r, ic: 0))
+        } else if w.dir == -1 {
+            let k = 0.16 * r + 0.10 * over
+            let notch = Double(g.width)
+            animator.setExtra(IslandMetrics(sw: -max(cur.sw - notch, 0) * k, sh: 0, bw: -max(cur.bw - notch, 0) * k,
+                                            bh: -cur.bh * min(k * 1.5, 0.6), tr: 0, br: -cur.br * k * 0.5, ic: 0))
+        } else {
             animator.setExtra(.zero)
         }
     }
@@ -1013,7 +1112,7 @@ final class IslandStore {
         d.releasing = true
         shazamDrag = d
         dragSpring?.stop()
-        dragSpring = ValueSpring(from: d.progress, to: 0, velocity: pv, response: 0.36, damping: 0.62,
+        dragSpring = ValueSpring(from: d.progress, to: 0, velocity: pv, response: IsletSpring.swell.response, damping: IsletSpring.swell.damping,
                                  update: { [weak self] x in self?.shazamDrag?.progress = max(x, 0); self?.updateDragShape() },
                                  done: { [weak self] in self?.clearShazamDrag() })
     }

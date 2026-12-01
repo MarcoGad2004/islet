@@ -92,6 +92,20 @@ final class IslandAnimator {
         metrics = base + swellNow + extra
     }
 
+    /// A tracked swipe committed: the finger-driven layer becomes part of the springs, so whatever the swipe does next
+    /// (opening, closing, hiding) moves on from where the fingers left the shape, without a jump. `velocity` (per
+    /// channel, points per second) carries the fingers' speed into it.
+    func releaseExtra(velocity: IslandMetrics = .zero) {
+        guard extra != .zero else { return }
+        for i in 0..<IslandMetrics.channelCount {
+            channels[i].value += extra[i]
+            channels[i].velocity += velocity[i]
+        }
+        extra = .zero
+        metrics = base + swellNow
+        startTimer()
+    }
+
     /// The shape without the hover swell: what the motion plans and the close legs look at.
     private var base: IslandMetrics {
         var m = metrics

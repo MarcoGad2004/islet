@@ -28,9 +28,10 @@ final class IslandHostingView: NSHostingView<IslandView> {
     var onSideBegan: (() -> Bool)?
     var onSideChanged: ((CGFloat) -> Void)?
     var onSideEnded: ((CGFloat) -> Void)?
-    /// Up and down followed continuously instead of firing once (Shazam listening: drag to stop). Began (return false
-    /// for the usual swipe), finger travel so far (- up), lifted at a speed (pt/s).
-    var onVerticalBegan: (() -> Bool)?
+    /// Up and down followed continuously instead of firing once (2.0: every swipe that does something; Shazam
+    /// listening: drag to stop). Began, with its way (return false for the one-shot swipe), finger travel so far
+    /// (- up), lifted at a speed (pt/s).
+    var onVerticalBegan: ((_ up: Bool) -> Bool)?
     var onVerticalChanged: ((CGFloat) -> Void)?
     var onVerticalEnded: ((CGFloat) -> Void)?
     /// A list in the panel under this point (top-left window points), and whether it's at its top / bottom.
@@ -85,7 +86,10 @@ final class IslandHostingView: NSHostingView<IslandView> {
                 if abs(accX) > abs(accY) {
                     axis = (onSideBegan?() ?? false) ? .horizontal : .ignored
                 } else {
-                    axis = list == nil && (onVerticalBegan?() ?? false) ? .verticalTracked : .vertical
+                    // Over a list the fingers scroll it, and over the open panel's content an up never closes it.
+                    let up = accY < 0
+                    let live = list == nil && (upAllowed || !up) && (onVerticalBegan?(up) ?? false)
+                    axis = live ? .verticalTracked : .vertical
                 }
             }
             switch axis {
@@ -165,9 +169,9 @@ final class NotchController {
         host.onSideBegan = { [weak self] in self?.store.skipBegan() ?? false }
         host.onSideChanged = { [weak self] dx in self?.store.skipChanged(Double(dx)) }
         host.onSideEnded = { [weak self] v in self?.store.skipEnded(velocity: Double(v)) }
-        host.onVerticalBegan = { [weak self] in self?.store.shazamDragBegan() ?? false }
-        host.onVerticalChanged = { [weak self] dy in self?.store.shazamDragChanged(Double(dy)) }
-        host.onVerticalEnded = { [weak self] v in self?.store.shazamDragEnded(velocity: Double(v)) }
+        host.onVerticalBegan = { [weak self] up in self?.store.verticalBegan(up: up) ?? false }
+        host.onVerticalChanged = { [weak self] dy in self?.store.verticalChanged(Double(dy)) }
+        host.onVerticalEnded = { [weak self] v in self?.store.verticalEnded(velocity: Double(v)) }
 
         host.listAt = { [weak self] p in self?.store.scrollRegion(at: p).map { ($0.atTop, $0.atBottom) } }
         host.swipeUpAllowedAt = { [weak self] p in self?.store.swipeUpAllowed(at: p) ?? true }
@@ -357,13 +361,40 @@ final class NotchController {
         let at = NSEvent.mouseLocation
         if at == lastPointer, !force { return }
         lastPointer = at
+        let now = CACurrentMediaTime()
+        pointerTrail.append((now, at))
+        pointerTrail.removeAll { now - $0.t > 0.06 }
         var inside = store.isOverIsland(globalPoint: NSEvent.mouseLocation)
         // Mission Control's Spaces bar runs along the top: the island doesn't answer the pointer there, so the peek
         // (and, without a notch, the chevron) stays away and clicks reach the bar (DESIGN.md "Behaviour").
         if inside, !store.expanded, DockOverview.isOpen() { inside = false }
+        // Passing through (2.0, owner 2026-12-01): a pointer sweeping across the closed island on its way somewhere
+        // else (along the menu bar) doesn't count as hovering it. Slowing or stopping over it counts at once; a
+        // re-check a moment later catches a pointer that stopped dead with no further move.
+        if inside, !store.pointerInside, !store.expanded, passingThrough(now: now) {
+            inside = false
+            passRecheck?.cancel()
+            passRecheck = Task { [weak self] in
+                try? await Task.sleep(for: .milliseconds(70))
+                guard !Task.isCancelled else { return }
+                self?.pointerChanged(force: true)
+            }
+        }
         let ignores = !(inside && store.isInteractive(globalPoint: at))
         if panel?.ignoresMouseEvents != ignores { panel?.ignoresMouseEvents = ignores }
         store.pointerMoved(inside: inside)
+    }
+
+    /// Recent pointer positions (the last 60 ms), for its speed.
+    private var pointerTrail: [(t: CFTimeInterval, p: NSPoint)] = []
+    private var passRecheck: Task<Void, Never>?
+
+    /// Moving mostly sideways faster than 1,000 pt/s: crossing, not arriving.
+    private func passingThrough(now: CFTimeInterval) -> Bool {
+        guard let first = pointerTrail.first, let last = pointerTrail.last, last.t - first.t > 0.008 else { return false }
+        let dt = last.t - first.t
+        let vx = (last.p.x - first.p.x) / dt, vy = (last.p.y - first.p.y) / dt
+        return abs(vx) > 1000 && abs(vx) > 2 * abs(vy)
     }
 
     private func clickedElsewhere() {

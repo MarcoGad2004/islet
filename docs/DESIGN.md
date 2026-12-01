@@ -613,6 +613,15 @@ With the pointer over the island:
   of the list); a scroll that reaches the end rubber-bands, and closing takes lifting and swiping again. The coast after
   the fingers lift never counts. Sideways swipes do nothing in the panel. The collapse arrow, a click outside and Esc
   always close it.
+- **Tracked up and down** (2.0, owner 2026-12-01): a swipe up or down follows the fingers instead of firing once at
+  40 pt. Down, the island stretches toward opening (the body drops 14 pt and widens 18 pt by the commit point); up, it
+  folds toward the notch (wings and body narrow, the body shortens). Both pull against a band: progress = 1 − 1 / (1 +
+  travel / 50 pt), commit point half way (50 pt), a light tick as it catches, a firm click crossing the line and a
+  light tick going back over it. Nothing happens until the fingers lift: past the line (and not thrown back), or a
+  flick that way (about 300 pt/s, from 7 pt of travel, with a firm click), it acts and moves on from where the fingers
+  left the shape; otherwise it springs back on Swell. Only a swipe that would do something there is followed;
+  over a list it is still the one-shot rule above. Shazam listening keeps its own drag. Skip keeps its rule (only past
+  the line counts, however fast). Every release spring is Swell (back out) or Glide's damping (landing).
 - **Intent** (2.0, 2026-12-01): a gesture counts only if it starts on the island (a scroll that began elsewhere and
   drifts onto it never does). Its direction is picked once one axis clearly leads (1.5 times the other, after 8 pt; still
   unclear at 24 pt, the larger wins), so a slightly diagonal swipe down doesn't skip. A slider or the timeline dragged
@@ -987,7 +996,10 @@ Owner approved, 2026-11-21. Mockup: <https://claude.ai/artifact/FHqTKpznAKMcB8YQ
 docs/mockups/quick-info.html).
 
 - **When**: the moment the pointer is over the notch while nothing is showing (no music, notification, level or
-  event; hidden music doesn't count, see below), with no delay (owner, 2026-11-21: it's a quick peek). It replaces the hover peek. Leaving folds it back. Settings > Notch "Quick
+  event; hidden music doesn't count, see below), with no delay (owner, 2026-11-21: it's a quick peek). 2.0 (owner,
+  2026-12-01): a pointer sweeping across the notch (mostly sideways, faster than 1,000 pt/s) doesn't count as hovering
+  it, so quick info doesn't flash on the way to a menu; slowing or stopping over it still shows it at once (re-checked
+  70 ms later if the pointer stopped dead). The same applies to anything compact showing. It replaces the hover peek. Leaving folds it back. Settings > Notch "Quick
   info on hover" (on by default). Notch mode only (not menu bar or bezel mode).
 - **Wide bar** (menu bar has room): the volume wide bar's shape (wings 60 pt a side and a 26 pt body, bottom 18). Left
   wing: the time (13 semibold, no AM/PM) over the date (9.5, `secondary`, "Sat, Nov 21"). Right wing: the percentage

@@ -287,6 +287,19 @@ struct ShazamDrag: Equatable {
     var reach: Double { min(max(progress / 0.5, 0), 1) }
 }
 
+/// Two fingers up or down over the island, followed (2.0; DESIGN.md "Gestures").
+struct LiveSwipe: Equatable {
+    /// -1 up (hide or close), +1 down (bring back or open); 0 until the fingers pick a way.
+    var dir = 0
+    /// 0 untouched, 0.5 the commit point, toward 1 past it.
+    var progress = 0.0
+    var releasing = false
+    var caught = false
+
+    var armed: Bool { progress >= 0.5 }
+    var reach: Double { min(max(progress / 0.5, 0), 1) }
+}
+
 /// The speed test's phase, for the glow bar: download fills the first half (blue), upload the second (purple), each
 /// over about `SpeedTest.phaseSeconds` from `since`.
 struct SpeedPhase: Equatable {
