@@ -425,28 +425,37 @@ struct CheckPop: View {
     }
 }
 
-/// An update's progress across all its steps (download, verify, install, restart). When it finishes, the bar fills
-/// green and draws itself up into a round check at its right end; a failure does the same in red with a cross.
+/// An update's progress across all its steps (download, verify, install, restart). 2.0 (owner 2026-11-30): it never
+/// flashes a colour at the end; the bar keeps its blue and fades away on a .35/1 spring while a round check pops in on
+/// Bouncy at its right end. A failure pops a red cross and shakes.
 struct UpdateBar: View {
     var fraction: Double
     var done: Bool
     var failed: Bool
     var width: CGFloat
+    @State private var shakes: CGFloat = 0
 
     var body: some View {
         let ended = done || failed
-        let tint: Color = failed ? .isletRed : done ? .isletGreen : Color(hex: 0x0A84FF)
-        ZStack(alignment: .leading) {
-            Capsule().fill(Color(hex: 0x3A3A3C)).opacity(ended ? 0 : 1)
-            Capsule().fill(tint).frame(width: ended ? 18 : max(6, width * min(max(fraction, 0), 1)))
-        }
-        .frame(width: ended ? 18 : width, height: ended ? 18 : 6)
-        .overlay {
+        ZStack(alignment: .trailing) {
+            ZStack(alignment: .leading) {
+                Capsule().fill(Color(hex: 0x3A3A3C))
+                Capsule().fill(IsletColor.blue).frame(width: max(6, width * min(max(fraction, 0), 1)))
+                    .animation(IsletSpring.smooth.animation, value: fraction)
+            }
+            .frame(width: width, height: 6)
+            .opacity(ended ? 0 : 1)
+            .scaleEffect(x: ended ? 0.92 : 1, anchor: .trailing)
+            .animation(.spring(response: 0.35, dampingFraction: 1), value: ended)
             Image(systemName: failed ? "xmark" : "checkmark").font(.system(size: 9, weight: .heavy)).foregroundStyle(.white)
+                .frame(width: 18, height: 18)
+                .background(Circle().fill(failed ? IsletColor.red : IsletColor.green))
                 .scaleEffect(ended ? 1 : 0.2).opacity(ended ? 1 : 0)
+                .animation(IsletMotion.pop, value: ended)
+                .modifier(ShakeEffect(shakes: shakes))
         }
         .frame(width: ended ? 18 : width, alignment: .trailing) // the check gives the text its room back
-        .animation(.spring(response: 0.5, dampingFraction: 0.68), value: ended)
-        .animation(.easeOut(duration: 0.35), value: fraction)
+        .animation(.spring(response: 0.35, dampingFraction: 1), value: ended)
+        .onChange(of: failed) { _, now in if now { withAnimation(.linear(duration: 0.45).delay(0.15)) { shakes += 1 } } }
     }
 }

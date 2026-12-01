@@ -483,7 +483,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if UserDefaults.standard.object(forKey: position) == nil { UserDefaults.standard.set(Self.startPosition, forKey: position) }
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         item.autosaveName = name
-        item.button?.image = NSImage(systemSymbolName: "capsule.fill", accessibilityDescription: "Dynamic Peninsula")
+        item.button?.image = PeninsulaIcon.image()
         let menu = NSMenu()
 
         menu.addItem(withTitle: "Settings…", action: #selector(openSettings), keyEquivalent: ",").target = self
@@ -548,7 +548,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             button.toolTip = BatteryPage.status(s)
         } else {
             if batteryStats.isOpen { batteryStats.close() }
-            button.image = NSImage(systemSymbolName: "capsule.fill", accessibilityDescription: "Dynamic Peninsula")
+            button.image = PeninsulaIcon.image()
             button.title = ""
             button.imagePosition = .imageOnly
             item.length = NSStatusItem.squareLength
@@ -602,10 +602,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
         if notch.inMenuBar && !wantsMenu {
+            if !(MenuBarIconStyle.current == .battery && power.state.hasBattery) {
+                PeninsulaIcon.breathe(statusItem?.button) { [weak self] in self?.updateStatusIcon() }
+            }
             notch.toggleFromMenuBar()
             return
         }
         guard let item = statusItem, let menu = statusMenu else { return }
+        // Only the island icon breathes; the battery icon stays as it is. Afterwards the icon is set afresh, in case
+        // the style changed meanwhile.
+        if !(MenuBarIconStyle.current == .battery && power.state.hasBattery) {
+            PeninsulaIcon.breathe(item.button) { [weak self] in self?.updateStatusIcon() }
+        }
         batteryStats.close()
         item.menu = menu
         item.button?.performClick(nil) // shows the menu with the icon highlighted

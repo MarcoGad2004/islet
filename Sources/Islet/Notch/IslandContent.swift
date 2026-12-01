@@ -182,8 +182,16 @@ struct ChargerSummary: Equatable {
 
 /// Focus on/off, Wi-Fi connected, Bluetooth device connected: shown like a charging event. A Personal Hotspot
 /// connection uses the wide bar with a body under it, like volume, so the phone's name has room.
+/// A button in an event's hover-for-more body (2.0): Clear, More…. The store runs its action by `id`.
+struct EventButton: Equatable {
+    var id: String
+    var title: String
+    var primary = false
+}
+
 struct IslandEvent: Equatable {
-    enum Kind { case focusOn, focusOff, wifi, hotspot }
+    /// `disk`: the low-space alert (2.0, off by default; the free space in the right wing, the offer on hover).
+    enum Kind { case focusOn, focusOff, wifi, hotspot, disk }
     var kind: Kind
     var icon: String
     /// The name: the Focus, the network or the device.
@@ -194,7 +202,17 @@ struct IslandEvent: Equatable {
     var tint: Color? = nil
     /// Hover for more (2.0): a line under the wings while the pointer is on it ("Strong signal").
     var more: String? = nil
-    var seconds: Double { 3 }
+    /// A second, smaller line under it, and buttons under that (the low-space alert's offer).
+    var more2: String? = nil
+    var buttons: [EventButton] = []
+    var seconds: Double { kind == .disk ? 8 : 3 }
+
+    /// The body's height under the wings while hovered: one line, two, and the buttons' row.
+    var moreHeight: Double {
+        var h = more2 == nil ? Double(IslandLayout.levelBodyHeight) : 46
+        if !buttons.isEmpty { h += 34 }
+        return h
+    }
 }
 
 /// Shazam in the notch: listening, then what it heard. One content kind throughout, so the glyph can fly from the wing

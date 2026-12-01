@@ -382,6 +382,7 @@ final class IslandStore {
             if notifications.count > 1 { m.bh += Double(IslandLayout.notificationStackDepth) }
             if presentation == .notification, notificationHasButtons(n) { m.bh += Double(IslandLayout.notificationActionsHeight) }
         }
+        if case .event(let e)? = content, presentation == .levelWings, e.kind != .hotspot { m.bh = e.moreHeight }
         if presentation == .quickChin, !QuickInfoView.showsBluetooth(self) { m.bh -= IslandLayout.quickChinLine }
         if presentation == .quickBar, QuickInfoView.showsBluetooth(self) { m.bh += IslandLayout.quickBarLine }
         if case .shazam(let s)? = content, presentation == .shazam {
@@ -1429,10 +1430,43 @@ final class IslandStore {
         refresh()
     }
 
+    /// What an event's buttons do, by the button's id; cleared with each new event.
+    @ObservationIgnored private var eventActions: [String: () -> Void] = [:]
+
+    /// An event with buttons (the low-space alert): each runs its action, then the event goes.
+    func showEvent(_ e: IslandEvent, actions: [String: () -> Void]) {
+        showEvent(e)
+        if event == e { eventActions = actions }
+    }
+
+    func pressEventButton(_ id: String) {
+        let run = eventActions[id]
+        eventTask?.cancel(); event = nil; eventActions = [:]
+        refresh()
+        run?()
+    }
+
+    /// The low-space alert (2.0, Settings > Mac Stats, off by default): the free space in orange; hovered, what can be
+    /// cleared with Clear and More…. `freeText` "9 GB"; `offer` e.g. ("Xcode build data", "11 GB").
+    func showLowSpace(freeText: String, offer: (title: String, size: String)?, clear: @escaping () -> Void, more: @escaping () -> Void) {
+        var buttons = [EventButton(id: "more", title: "More…")]
+        if offer != nil { buttons.insert(EventButton(id: "clear", title: "Clear", primary: true), at: 0) }
+        let e = IslandEvent(kind: .disk, icon: "laptopcomputer", title: freeText, detail: "Almost full", tint: IsletColor.orange,
+                            more: "Your Mac is almost full", more2: offer.map { "Clear \($0.size) of \($0.title)?" }, buttons: buttons)
+        showEvent(e, actions: ["clear": clear, "more": more])
+    }
+
+    /// After Clear: "Freed 11 GB" in green, with the new free space.
+    func showFreed(_ freed: String, freeText: String) {
+        showEvent(IslandEvent(kind: .disk, icon: "laptopcomputer", title: freeText, detail: "Freed \(freed)", tint: IsletColor.green,
+                              more: "Freed \(freed)"))
+    }
+
     func showEvent(_ e: IslandEvent) {
         guard !expanded, Date().timeIntervalSince(lastInUse) > Self.quietAfterUse else { return }
         recomputeLayout()
         event = e
+        eventActions = [:]
         eventTask?.cancel()
         eventTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(e.seconds))
