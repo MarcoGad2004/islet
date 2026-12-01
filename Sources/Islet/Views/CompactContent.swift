@@ -49,7 +49,7 @@ struct CompactContentView: View {
                                height: IslandLayout.levelBodyHeight).offset(y: -1)
                     } else if levelBody, case .progress(let p) = content, let s = liveSpeed(p) {
                         // A speed test's running figures under the wings: only the numbers roll.
-                        SpeedFiguresText(download: s.download, upload: s.upload, uploading: s.uploading, ping: s.ping)
+                        SpeedFiguresText(download: s.download, upload: s.upload, uploading: s.uploading, ping: nil)
                             .font(.system(size: 12, weight: .semibold)).foregroundStyle(progressTextColor(p))
                             .minimumScaleFactor(0.75)
                             .frame(width: nw + IslandLayout.wingsExtra - 2 * IslandLayout.levelSideInset,
@@ -166,6 +166,9 @@ struct CompactContentView: View {
         case .event(let e):
             PopIcon(name: e.icon, color: eventTint(e))
                 .frame(maxWidth: .infinity, alignment: .leading).padding(.leading, IslandLayout.levelSideInset)
+        case .progress(let p) where p.speed != nil && isWorking(p):
+            // A speed test: a gauge whose needle follows the run (2.0).
+            SpeedGauge(phase: p.speed!).frame(maxWidth: .infinity, alignment: .leading).padding(.leading, IslandLayout.levelSideInset)
         case .progress(let p):
             progressIcon(p).frame(maxWidth: .infinity, alignment: .leading).padding(.leading, IslandLayout.levelSideInset)
         case .notification(let n):
@@ -195,6 +198,16 @@ struct CompactContentView: View {
                 ProgressView().controlSize(.small).scaleEffect(0.8).frame(width: 16, height: 16)
                     .frame(maxWidth: .infinity, alignment: .trailing).padding(.trailing, IslandLayout.levelSideInset)
             }
+        case .progress(let p) where isWorking(p) && p.speed?.ping != nil:
+            // A speed test: the ping in the right ear once it's measured.
+            VStack(spacing: 0) {
+                CountingText(value: p.speed!.ping!.rounded(), style: .integer(suffix: ""))
+                    .font(IsletFont.numbers(IsletFont.headline)).foregroundStyle(IsletColor.label)
+                    .animation(IsletSpring.smooth.animation, value: p.speed!.ping!)
+                Text("ms").font(.system(size: 9, weight: .medium)).foregroundStyle(IsletColor.secondary)
+            }
+            .transition(.materialize())
+            .frame(maxWidth: .infinity, alignment: .trailing).padding(.trailing, IslandLayout.levelSideInset)
         case .progress(let p):
             progressMark(p).frame(maxWidth: .infinity, alignment: .trailing).padding(.trailing, IslandLayout.levelSideInset)
         case .event(let e) where levelBody && e.kind != .hotspot:
@@ -354,6 +367,7 @@ struct CompactContentView: View {
     }
 
     private func isFailed(_ p: ConnectionProgress) -> Bool { if case .failed = p.state { true } else { false } }
+    private func isWorking(_ p: ConnectionProgress) -> Bool { if case .working = p.state { true } else { false } }
 
     private func actionPill(_ label: String) -> some View {
         Text(label).font(.system(size: 11, weight: .semibold)).foregroundStyle(Color.isletText)
@@ -465,6 +479,36 @@ struct SpeedFiguresText: View {
     /// Counts through each figure to the new reading (no rolling digits).
     private func number(_ value: Double, _ style: CountingText.Style) -> some View {
         CountingText(value: value, style: style).animation(IsletSpring.smooth.animation, value: value)
+    }
+}
+
+/// The speed test's gauge in the left wing (2.0): an arc that fills and a needle that swings with the run, blue through
+/// the download and purple through the upload, on the same curve as the glow bar.
+struct SpeedGauge: View {
+    let phase: SpeedPhase
+
+    var body: some View {
+        let color: Color = phase.uploading ? .speedUpload : .speedDownload
+        TimelineView(.animation(minimumInterval: 1.0 / 30)) { ctx in
+            let t = max(ctx.date.timeIntervalSince(phase.since), 0) / SpeedTest.phaseSeconds
+            let fill = (phase.uploading ? 0.5 : 0) + 0.5 * 0.96 * (1 - exp(-2.2 * t))
+            Canvas { g, size in
+                let c = CGPoint(x: size.width / 2, y: size.height * 0.62), r = size.width / 2 - 1.5
+                func arc(_ to: Double) -> Path {
+                    Path { p in p.addArc(center: c, radius: r, startAngle: .degrees(150), endAngle: .degrees(150 + 240 * to), clockwise: false) }
+                }
+                let style = StrokeStyle(lineWidth: 2.4, lineCap: .round)
+                g.stroke(arc(1), with: .color(.white.opacity(0.25)), style: style)
+                g.stroke(arc(fill), with: .color(color), style: style)
+                let a = Angle.degrees(150 + 240 * fill).radians
+                var needle = Path(); needle.move(to: c)
+                needle.addLine(to: CGPoint(x: c.x + (r - 3) * cos(a), y: c.y + (r - 3) * sin(a)))
+                g.stroke(needle, with: .color(.white), style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                g.fill(Path(ellipseIn: CGRect(x: c.x - 2, y: c.y - 2, width: 4, height: 4)), with: .color(.white))
+            }
+            .frame(width: 22, height: 19)
+        }
+        .animation(IsletSpring.smooth.animation, value: phase.uploading)
     }
 }
 
