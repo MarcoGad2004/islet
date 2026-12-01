@@ -8,7 +8,6 @@ struct SettingsView: View {
     let face: FaceUnlockCoordinator
     let levels: LevelsController
     let media: MediaMonitor
-    let focus: FocusMonitor
     let wifi: WiFiController
     let earbuds: EarbudsList
     var runSetup: () -> Void = {}
@@ -35,7 +34,6 @@ struct SettingsView: View {
     @AppStorage(Updater.autoCheckKey) private var autoCheckUpdates = true
     @AppStorage(Feature.levelsKey) private var levelsInNotch = true
     @AppStorage(ExtendedBrightness.enabledKey) private var extendedBrightness = true
-    @AppStorage(Feature.focusKey) private var focusInNotch = true
     @AppStorage(Feature.shazamKey) private var shazamInNotch = true
     @AppStorage(Feature.earbudsKey) private var earbudsInNotch = true
     @AppStorage(SiriQuestion.enabledKey) private var askSiri = true
@@ -56,7 +54,7 @@ struct SettingsView: View {
     private var current: SettingsPage { SettingsPage(rawValue: pageRaw) ?? .status }
 
     private func makeChecks() -> SettingsChecks {
-        SettingsChecks(face: face, levels: levels, media: media, focus: focus, wifi: wifi, messagesAccess: messagesAccess,
+        SettingsChecks(face: face, levels: levels, media: media, wifi: wifi, messagesAccess: messagesAccess,
                        camera: camera, spotlightConflict: spotlightConflict, requestCamera: requestCamera)
     }
     /// The checks body built for this pass: the pages below share them instead of each working them out again.
@@ -86,7 +84,7 @@ struct SettingsView: View {
 
     /// Everything Settings shows comes from here, so it's checked again whenever the window comes back to the front.
     private func refresh() {
-        face.unlock.refreshPermission(); levels.retryTap(); wifi.refresh(); focus.retry(); messagesAccess.refresh()
+        face.unlock.refreshPermission(); levels.retryTap(); wifi.refresh(); messagesAccess.refresh()
         camera = AVCaptureDevice.authorizationStatus(for: .video)
         spotlightConflict = SearchShortcut.spotlightConflict
         launchAtLogin = SMAppService.mainApp.status == .enabled
@@ -286,7 +284,6 @@ struct SettingsView: View {
         case .levels: $levelsInNotch
         case .notifications: $notificationsInNotch
         case .messages: $messagesInNotch
-        case .focus: $focusInNotch
         case .shazam: $shazamInNotch
         case .earbuds: $earbudsInNotch
         case .faceUnlock: Binding(get: { face.unlock.enabled }, set: { face.unlock.enabled = $0 })
@@ -316,7 +313,7 @@ struct SettingsView: View {
             }
             Section {
                 Toggle(isOn: $launchAnimation) {
-                    SettingsLabel("Launch animation", "When Dynamic Peninsula opens, the notch breathes out and a thread of light runs round its edge.")
+                    SettingsLabel("Launch animation", "When Dynamic Peninsula opens, the notch breathes out once.")
                 }
                 Toggle(isOn: $glassLook) {
                     SettingsLabel("Glass look", "Below the notch the island fades from black into glass, and the battery and Mac Stats panels use Liquid Glass (macOS 26 and later). Off, the island stays solid black and the panels use a dark material.")

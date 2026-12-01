@@ -56,12 +56,11 @@ final class ReleaseNotesTests: XCTestCase {
         XCTAssertEqual(n.highlights, [])
     }
 
-    /// Right of a 190 pt notch there are 129 pt: only music and a Focus together push Shazam out.
-    func testShazamGivesWayOnlyToMusicAndFocus() {
-        XCTAssertTrue(ControlStage.shazamFits(room: 129, media: true, focus: false))
-        XCTAssertTrue(ControlStage.shazamFits(room: 129, media: false, focus: true))
-        XCTAssertFalse(ControlStage.shazamFits(room: 129, media: true, focus: true))
-        XCTAssertTrue(ControlStage.shazamFits(room: 146, media: true, focus: true))
+    /// Right of a 190 pt notch there are 129 pt: Shazam fits beside the update button, with or without music.
+    func testShazamFitsBesideTheUpdate() {
+        XCTAssertTrue(ControlStage.shazamFits(room: 129, media: true))
+        XCTAssertTrue(ControlStage.shazamFits(room: 129, media: false))
+        XCTAssertFalse(ControlStage.shazamFits(room: 100, media: true))
     }
 
     @MainActor func testOfferedVersion() {

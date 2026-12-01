@@ -45,10 +45,6 @@ final class SearchAnswersTests: XCTestCase {
         XCTAssertEqual(SearchCommand.parse("turn bluetooth on"), .bluetooth(true))
         XCTAssertEqual(SearchCommand.parse("dark mode"), .darkMode(nil))
         XCTAssertEqual(SearchCommand.parse("light mode"), .darkMode(false))
-        XCTAssertEqual(SearchCommand.parse("focus work"), .focus("Work"))
-        XCTAssertEqual(SearchCommand.parse("work focus"), .focus("Work"))
-        XCTAssertEqual(SearchCommand.parse("focus off"), .focusOff)
-        XCTAssertEqual(SearchCommand.parse("dnd"), .focus(nil))
         XCTAssertEqual(SearchCommand.parse("volume 30"), .volume(30))
         XCTAssertEqual(SearchCommand.parse("set volume to 30%"), .volume(30))
         XCTAssertEqual(SearchCommand.parse("vol 250"), .volume(100))
@@ -61,6 +57,6 @@ final class SearchAnswersTests: XCTestCase {
         XCTAssertNil(SearchCommand.parse("wif"))
         XCTAssertNil(SearchCommand.parse("volume up please"))
         XCTAssertNil(SearchCommand.parse("safari"))
-        XCTAssertNil(SearchCommand.parse("focusrite"))
+        XCTAssertNil(SearchCommand.parse("focus work"))
     }
 }

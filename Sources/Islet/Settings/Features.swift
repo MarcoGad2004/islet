@@ -3,7 +3,7 @@ import SwiftUI
 /// What Islet does that you can turn off (DESIGN.md "Features"). The island itself (now playing, charging, the controls)
 /// is always on. A feature that's off is never asked permissions for, and nothing it needs shows as a problem.
 enum Feature: String, CaseIterable, Identifiable {
-    case levels, notifications, messages, focus, search, shazam, earbuds, menuBarBattery, macStats, faceUnlock
+    case levels, notifications, messages, search, shazam, earbuds, menuBarBattery, macStats, faceUnlock
 
     var id: String { rawValue }
 
@@ -12,7 +12,6 @@ enum Feature: String, CaseIterable, Identifiable {
         case .levels: "Volume and brightness"
         case .notifications: "Notifications"
         case .messages: "Messages"
-        case .focus: "Focus"
         case .search: "Search"
         case .shazam: "Shazam"
         case .earbuds: "AirPods case"
@@ -27,7 +26,6 @@ enum Feature: String, CaseIterable, Identifiable {
         case .levels: "The keys show their level in the notch instead of the middle of the screen."
         case .notifications: "Banners come out of the notch instead of the top-right corner."
         case .messages: "Click a message to read the conversation in the notch. Replying opens Messages."
-        case .focus: "Shows which Focus is on, beside the controls."
         case .search: "Apps, files, people, Shortcuts and settings from the notch, and questions handed to Siri."
         case .shazam: "Names the song playing nearby: the button in the controls, or swipe sideways over the idle notch."
         case .earbuds: "Opening your AirPods case beside the Mac shows the earbuds and the case with their charge. Only for the AirPods you add here."
@@ -43,7 +41,6 @@ enum Feature: String, CaseIterable, Identifiable {
         case .levels: "speaker.wave.2.fill"
         case .notifications: "bell.badge.fill"
         case .messages: "message.fill"
-        case .focus: "moon.fill"
         case .search: "magnifyingglass"
         case .shazam: "shazam.logo.fill"
         case .earbuds: "airpods"
@@ -58,7 +55,6 @@ enum Feature: String, CaseIterable, Identifiable {
         case .levels: .orange
         case .notifications: .red
         case .messages: .green
-        case .focus: .indigo
         case .search: .blue
         case .shazam: .cyan
         case .earbuds: .gray
@@ -73,7 +69,6 @@ enum Feature: String, CaseIterable, Identifiable {
         switch self {
         case .levels, .notifications: ["Accessibility"]
         case .messages: ["Full Disk Access", "Contacts"]
-        case .focus: ["Full Disk Access"]
         case .search, .menuBarBattery, .macStats: []
         case .shazam: [] // the microphone is asked the first time it listens
         case .earbuds: []
@@ -85,7 +80,6 @@ enum Feature: String, CaseIterable, Identifiable {
     var parent: Feature? { self == .messages ? .notifications : nil }
 
     static let levelsKey = "levelsInNotch"
-    static let focusKey = "focusInNotch"
     static let shazamKey = "shazamInNotch"
     static let earbudsKey = "earbudsInNotch"
     /// The search shortcut before search was turned off, to come back to.
@@ -98,7 +92,6 @@ enum Feature: String, CaseIterable, Identifiable {
         case .levels: return d.object(forKey: Self.levelsKey) as? Bool ?? true
         case .notifications: return d.object(forKey: NotificationWatcher.enabledKey) as? Bool ?? true
         case .messages: return Feature.notifications.isOn && (d.object(forKey: MessagesStore.enabledKey) as? Bool ?? true)
-        case .focus: return d.object(forKey: Self.focusKey) as? Bool ?? true
         case .search: return SearchShortcutChoice.current != .off
         case .shazam: return d.object(forKey: Self.shazamKey) as? Bool ?? true
         case .earbuds: return d.object(forKey: Self.earbudsKey) as? Bool ?? true
@@ -116,7 +109,6 @@ enum Feature: String, CaseIterable, Identifiable {
         case .levels: d.set(on, forKey: Self.levelsKey)
         case .notifications: d.set(on, forKey: NotificationWatcher.enabledKey)
         case .messages: d.set(on, forKey: MessagesStore.enabledKey)
-        case .focus: d.set(on, forKey: Self.focusKey)
         case .shazam: d.set(on, forKey: Self.shazamKey)
         case .earbuds: d.set(on, forKey: Self.earbudsKey)
         case .search:

@@ -131,8 +131,6 @@ struct ControlStage: View {
         ZStack(alignment: .topLeading) {
             // Left ear
             ZStack(alignment: .leading) {
-                // The Focus pill that sat here is gone for now (owner, 2026-12-01): newer macOS no longer records the
-                // Focus that's on anywhere the app can read without the menu bar.
                 earClock.opacity(mode == .controls ? 1 : 0).allowsHitTesting(false)
                 Button { back(mode) } label: {
                     HStack(spacing: 8) {
@@ -219,14 +217,12 @@ struct ControlStage: View {
     private var showsShazam: Bool {
         guard Feature.shazam.isOn else { return false }
         guard flush, store.updater?.availableTag != nil else { return true }
-        return Self.shazamFits(room: leftBand - 60, media: false, focus: false)
+        return Self.shazamFits(room: leftBand - 60, media: false)
     }
 
-    /// Whether Shazam fits in `room` beside the update button, with the mini player (art and play) and the Focus icon
-    /// when they show.
-    nonisolated static func shazamFits(room: CGFloat, media: Bool, focus: Bool) -> Bool {
+    /// Whether Shazam fits in `room` beside the update button, with the mini player (art and play) when it shows.
+    nonisolated static func shazamFits(room: CGFloat, media: Bool) -> Bool {
         var needed: CGFloat = 52 // update, a gap and Shazam
-        if focus { needed += 30 }
         if media { needed += 64 }
         return needed <= room
     }
@@ -423,11 +419,6 @@ struct ControlStage: View {
             let y: CGFloat = (store.levels?.keyboardAvailable == true ? 168 : 102) + xdrShift
             DisplayToggleRow(display: d).slot(CGRect(x: 0, y: y, width: W, height: 62), visible: mode == .display)
         }
-    }
-
-    private func openFocusSettings() {
-        if let url = URL(string: "x-apple.systempreferences:com.apple.Focus-Settings.extension") { NSWorkspace.shared.open(url) }
-        store.collapse()
     }
 
     /// A tile or row that becomes a full-width page: its frame glides, the face and the page cross-fade. Rows (`boxed`

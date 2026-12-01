@@ -180,7 +180,7 @@ struct ChargerSummary: Equatable {
     }
 }
 
-/// Focus on/off, Wi-Fi connected, Bluetooth device connected: shown like a charging event. A Personal Hotspot
+/// Wi-Fi connected, Bluetooth device connected: shown like a charging event. A Personal Hotspot
 /// connection uses the wide bar with a body under it, like volume, so the phone's name has room.
 /// A button in an event's hover-for-more body (2.0): Clear, More…. The store runs its action by `id`.
 struct EventButton: Equatable {
@@ -191,14 +191,14 @@ struct EventButton: Equatable {
 
 struct IslandEvent: Equatable {
     /// `disk`: the low-space alert (2.0, off by default; the free space in the right wing, the offer on hover).
-    enum Kind { case focusOn, focusOff, wifi, hotspot, disk }
+    enum Kind { case wifi, hotspot, disk }
     var kind: Kind
     var icon: String
-    /// The name: the Focus, the network or the device.
+    /// The name: the network or the device.
     var title: String
     /// Short status word for the chin: "On", "Off", "Connected".
     var detail: String
-    /// A Focus's own colour; the kind's colour when nil.
+    /// Its own colour; the kind's colour when nil.
     var tint: Color? = nil
     /// Hover for more (2.0): a line under the wings while the pointer is on it ("Strong signal").
     var more: String? = nil

@@ -458,9 +458,7 @@ One page, no tabs. Opened by clicking the island.
 ### Control Center page (planned for v1.1, owner request 2026-11-19)
 
 **2.0 layout (owner, 2026-12-01, option 6; mock-up <https://claude.ai/artifact/H1rGRCPeF8GStNEoFevRWX>), replacing what
-follows where they differ:** the left ear has the clock. (A Focus pill there was
-tried and removed, owner 2026-12-01: macOS no longer records the Focus that's on where the app can read it, short of
-the menu bar; Controls shows no Focus for now.) The right ear has the update arrow, Shazam
+follows where they differ:** the left ear has the clock. (No Focus: see "Focus: removed in 2.0".) The right ear has the update arrow, Shazam
 and the battery. Under them, in a 468 pt grid: Wi-Fi, Bluetooth and AirDrop as rows in one card on the left (230 x 176);
 on the right the Now Playing tile (230 x 84: cover, name over up to two lines, artist, a 36 pt play/pause; a click
 elsewhere opens Now Playing with skip and the timeline), then Screen Mirroring and Messages as 111 x 84 tiles with the
@@ -490,8 +488,9 @@ DISPLAY & SOUND           ⚡85% ☾  [♪ Song title  ▶]  ⚙
   (2026-11-20): the first change shows the macOS admin prompt and installs `/etc/sudoers.d/islet-powermode`, allowing
   only `pmset -b|-c powermode 0|1|2` for this account without a password; Settings > General has Remove…. The Low
   Power badge is gone (the switch shows it). Numbers refresh every second while it's open. Temperature isn't shown: the battery doesn't report it.
-- **Focus** is read-only: an icon next to the battery chip showing the active Focus (hidden when none). It reads Focus
-  state from the Do Not Disturb database, so onboarding asks for Full Disk Access. No Focus tile, no setting from the notch.
+- **Focus: removed in 2.0** (owner, 2026-12-01). Newer macOS no longer records the Focus that's on where the app can
+  read it (only Focuses turned off are in the Do Not Disturb database), so the app shows no Focus anywhere: no icon,
+  pill, notice, feature switch or typed "focus" command. Full Disk Access is no longer asked for Focus.
 - **Update button and page** (owner, 2026-11-28; mockups: "Update available" in the canvas, Notch B; replaces 1.2.3's
   update pill, which installed on a click and squeezed the messages count): when an automatic check finds a new version,
   a 22 pt blue circle with a white arrow is the first thing right of the camera, left of Focus, Shazam and the mini
@@ -891,15 +890,12 @@ Owner approved, 2026-11-21 (a search that comes out of the notch, in place of Sp
     Ecosia or Kagi; Islet itself sends nothing).
   - Nothing found: "No results for “text”" (13, `secondary`) above More.
   - **2.0 additions** (owner approved the prototype, 2026-11-30):
-    - **Typed controls**: "wifi", "wifi off", "turn off wifi", "bluetooth on", "dark mode", "light mode", "focus work",
-      "work focus", "dnd", "focus off", "volume 30", "mute", "brightness 80", "airpods", "low power on". The top hit is
+    - **Typed controls**: "wifi", "wifi off", "turn off wifi", "bluetooth on", "dark mode", "light mode", "volume 30", "mute", "brightness 80", "airpods", "low power on". The top hit is
       the control as a Control Center circle (accent while it's on), "Turn Wi-Fi Off" with "Controls · now on,
       Home" under it, and on the right a small switch (blue when on) or level bar showing it as it is now (owner,
       2026-12-01). Return ("↩ Do It") flips the switch, the circle and its symbol (or slides the level) on Snappy, holds
       0.45 s so it can be seen, then closes search and does it, and the island shows the result (the level bar, or a short "Wi-Fi Off" style
-      result). What else matched follows. A Focus can only be turned on through Shortcuts (macOS has no other way): it
-      runs your Shortcut named "Work On", "Work Focus", "Turn On Work Focus" or "Focus Work" ("Do Not Disturb On" or
-      "DND On" without a name, "Focus Off" to turn it off); without one the row says so and Return opens Focus settings.
+      result). What else matched follows.
     - **Stats**: "storage" (with "194 GB free of 494 GB" under it), "clean up", "cpu", "memory", "gpu", "stats" jump to
       those Stats pages ("Open ›").
     - **Answers**, offline, beside the calculator and drawn the same way: units ("10 km in mi", "72 F in C", "5 lb",
@@ -1306,7 +1302,6 @@ the controls) is always on and needs nothing.
 | Volume and brightness | Accessibility | the keys go to macOS's own display |
 | Notifications | Accessibility | banners stay in the corner |
 | Messages (inside Notifications) | Full Disk Access, Contacts, Control Messages | message banners open in Messages |
-| Focus | Full Disk Access | no Focus notice or icon |
 | Search | nothing | no shortcut, and typing in the panel doesn't search |
 | Shazam (1.6) | nothing (the microphone is asked the first time it listens) | no button in the controls, no swipe |
 | Face Unlock | Camera, Accessibility (and the login password) | the lock screen as usual |

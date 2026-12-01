@@ -1,6 +1,6 @@
 import Foundation
 
-/// Controls typed into search (DESIGN.md "Search", "Typed controls"): "wifi off", "dark mode", "focus work",
+/// Controls typed into search (DESIGN.md "Search", "Typed controls"): "wifi off", "dark mode",
 /// "volume 30", "airpods". Return does it and the island shows the result. Also the words that jump to a Stats page
 /// ("storage", "cpu", "clean up").
 enum SearchCommand: Equatable {
@@ -8,9 +8,6 @@ enum SearchCommand: Equatable {
     case wifi(Bool?)
     case bluetooth(Bool?)
     case darkMode(Bool?)
-    /// A Focus by name ("Work"), nil for Do Not Disturb; off turns the Focus that's on off.
-    case focus(String?)
-    case focusOff
     /// 0...100, or nil to show the level and open Sound.
     case volume(Int?)
     case mute(Bool)
@@ -56,16 +53,6 @@ enum SearchCommand: Equatable {
         case "gpu", "graphics": return state == nil ? .stats(.gpu) : nil
         case "stats", "mac stats", "system stats": return state == nil ? .stats(.overview) : nil
         default: break
-        }
-
-        // Focus: "focus", "focus work", "work focus", "dnd", "do not disturb", "focus off".
-        if ["dnd", "do not disturb"].contains(t) { return state == false ? .focusOff : .focus(nil) }
-        if t == "focus" { return state == false ? .focusOff : .focus(nil) }
-        if t.hasPrefix("focus ") || t.hasSuffix(" focus") {
-            let name = t.hasPrefix("focus ") ? String(t.dropFirst(6)) : String(t.dropLast(6))
-            guard !name.isEmpty, name.count <= 24 else { return nil }
-            if state == false { return .focusOff }
-            return .focus(name.split(separator: " ").map { $0.prefix(1).uppercased() + $0.dropFirst() }.joined(separator: " "))
         }
 
         // Levels: "volume", "volume 30", "vol 30%", "brightness 80".

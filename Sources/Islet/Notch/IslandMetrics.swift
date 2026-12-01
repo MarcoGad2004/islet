@@ -13,7 +13,7 @@ enum IslandLayout {
     /// Gap between the padlock's 17 pt body and the island's outer edge (30 - 13 - 8.5). The "⌘⇧" hint keeps the
     /// same gap on the left.
     static let lockEdgeGap: CGFloat = 60 / 2 - lockInset - 17 / 2
-    /// Wing width for Focus / Wi-Fi / Bluetooth events: wide enough for a name.
+    /// Wing width for Wi-Fi / Bluetooth events: wide enough for a name.
     static let eventWing: Double = 120
     static let peekExtraWidth: Double = 16
     static let peekExtraHeight: Double = 6

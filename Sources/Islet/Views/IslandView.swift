@@ -59,7 +59,6 @@ struct IslandView: View {
                             smoke: searching ? 0.3 : GlassLook.smoke)
             }
             else { IslandShape(m: m).fill(Color.black) }
-            if let start = store.launchGlow { LaunchThread(m: m, start: start).allowsHitTesting(false) }
             // Content fades in once the shape has mostly settled (0.36 s) and out quickly (0.12 s).
             Group {
                 if store.base == .scan, let scan = store.scan {
@@ -244,39 +243,5 @@ private struct LevelTray: View {
         }
         .padding(.horizontal, inset)
         .frame(width: width, height: IslandLayout.levelTrayHeight - 6)
-    }
-}
-
-
-/// The launch's thread of light (2.0): a white line along the island's edge that runs out from under the camera,
-/// round both bottom corners and up the sides, then fades. With Reduce Motion, the whole outline glows softly instead.
-struct LaunchThread: View {
-    let m: IslandMetrics
-    let start: Date
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    var body: some View {
-        TimelineView(.animation) { ctx in
-            let t = ctx.date.timeIntervalSince(start)
-            let run = min(max(t / 0.7, 0), 1)
-            let eased = 1 - pow(1 - run, 3)
-            let fade = reduceMotion ? sin(min(t / 1.0, 1) * .pi) : 1 - min(max((t - 0.55) / 0.45, 0), 1)
-            GeometryReader { geo in
-                IslandShape(m: m)
-                    .stroke(LinearGradient(colors: [.white.opacity(0.9), .white.opacity(0.35)], startPoint: .bottom, endPoint: .top),
-                            lineWidth: 1.5)
-                    .shadow(color: .white.opacity(0.6), radius: 3)
-                    // Out from the middle: a widening window, from the bottom edge up (the top edge is the screen's).
-                    .mask {
-                        // The island hangs from the top centre: `m.width` across, `m.height` down. Below the top 3 pt.
-                        let full = CGSize(width: CGFloat(m.width) + 8, height: CGFloat(m.height) - 3)
-                        let w = reduceMotion ? full.width : full.width * eased
-                        let h = reduceMotion ? full.height : max(4, full.height * min(1, eased * 1.4))
-                        Rectangle().frame(width: w, height: h)
-                            .position(x: geo.size.width / 2, y: CGFloat(m.height) + 2 - h / 2)
-                    }
-                    .opacity(fade)
-            }
-        }
     }
 }

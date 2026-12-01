@@ -94,7 +94,9 @@ struct GlassIsland: View {
                 // The glow: a soft band of colour just inside the edge, like Siri's.
                 shape.stroke(AngularGradient(colors: glowColors, center: centre), lineWidth: tint == nil ? 8 : 10)
                     .blur(radius: tint == nil ? 6 : 4)
-                    .opacity(tint == nil ? GlassLook.glow : 0.9)
+                    // The usual glow waits for the glass too (owner, 2026-12-01): blurred, it spilled past the notch as
+                    // white smudges under the launch swell and at the end of a collapse.
+                    .opacity(tint == nil ? GlassLook.glow * glassShare : 0.9)
                     .animation(.easeInOut(duration: 0.5), value: tint)
                     .clipShape(shape)
                     .mask(below)

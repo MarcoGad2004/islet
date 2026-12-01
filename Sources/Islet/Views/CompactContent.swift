@@ -12,7 +12,7 @@ struct CompactContentView: View {
     var levelBody = false
     /// Lock screen waiting for Command+Shift: the sentence sits in a short body under the wings.
     var hintBody = false
-    /// Focus / Wi-Fi / Bluetooth events: wings wide enough for a name.
+    /// Wi-Fi / Bluetooth events: wings wide enough for a name.
     var eventBar = false
 
     /// The chin's height: a notification's text makes it taller.
@@ -263,9 +263,9 @@ struct CompactContentView: View {
             }
             .animation(IsletSpring.bouncy.animation, value: IPhoneAppIcons.shared.icons.count)
         case .event(let e):
-            Text(e.kind == .focusOff ? "\(e.title) off" : e.title)
+            Text(e.title)
                 .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(e.kind == .focusOff ? Color.isletSecondary : e.kind == .disk ? eventTint(e) : Color.isletText)
+                .foregroundStyle(e.kind == .disk ? eventTint(e) : Color.isletText)
                 .lineLimit(1).minimumScaleFactor(0.8)
                 .frame(maxWidth: .infinity, alignment: .trailing).padding(.trailing, IslandLayout.levelSideInset)
         }
@@ -373,10 +373,7 @@ struct CompactContentView: View {
     private func appears(_ start: Date) -> Date { start.addingTimeInterval(wings ? 0.12 : 0.36) }
 
     private func eventTint(_ e: IslandEvent) -> Color {
-        if e.kind == .focusOn, let t = e.tint { return t }
         return switch e.kind {
-        case .focusOn: Color(hex: 0xBF5AF2)
-        case .focusOff: .isletSecondary
         case .wifi: .isletCyan
         case .hotspot: .isletGreen
         case .disk: e.tint ?? IsletColor.orange

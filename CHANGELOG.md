@@ -18,7 +18,7 @@ A redesign that makes the notch feel like part of macOS: new Controls, smoother 
 - **No more flashes in passing.** Sweeping the pointer across the notch on the way to a menu no longer pops up quick info; slowing down on it still shows it straight away.
 - **Hover for more.** Keep the pointer on a Wi-Fi change to see how strong the signal is, or on the plug-in alert to see the charger's details.
 - **Face Unlock locks on.** When it recognizes you, the face turns into a check that flies to the left of the notch while the padlock opens.
-- **A launch animation.** When Dynamic Peninsula opens, the notch breathes out and a thread of light runs round its edge. It can be turned off in Settings > General.
+- **A launch animation.** When Dynamic Peninsula opens, the notch breathes out once. It can be turned off in Settings > General.
 - **Speed test and updates you can watch.** The speed test shows a gauge and the ping in the notch while it runs. An update's bar ends in a green check, or a red cross with a shake if it fails.
 - **A new menu bar icon.** An island hanging from the menu bar, which breathes when Dynamic Peninsula opens.
 - **A new Battery panel.** The charge, health, cycles and temperature at a glance at the top.
@@ -33,6 +33,10 @@ A redesign that makes the notch feel like part of macOS: new Controls, smoother 
 - **A new Stats panel.** CPU, GPU and Memory as rings, live Power and Network tiles (download and upload, measured on the Mac), the Storage card, and Temperature and Fans. Every ring, tile and card opens its own page, with new Power, Network and Temperature pages. Point at any chart on a page to read the time and value there. A page taller than the screen scrolls.
 - **Storage and cleanup.** The Storage page shows your disk the way System Settings splits it, and a Clean up list sorted by size: app caches, old logs, old downloads, large files and unused apps, and, on Macs with developer tools, Xcode build data, simulators, device support, Android emulators, package caches and archives. Clear deletes only things that rebuild themselves or download again. Your own files are never cleared in one click: Review lists them so you can pick, and they go to the Trash. It never touches macOS's files, an open app's data, or anything changed in the last hour. Drives can be ejected from the page, and everything cleaned is listed for 30 days.
 - **Low-space alert (optional).** Turn it on in Settings > Mac Stats and the notch tells you when less than 10 GB is free, offering the biggest thing that's safe to clear.
+
+**Removed**
+
+- **Focus.** Newer macOS no longer tells other apps which Focus is on, so Dynamic Peninsula stopped showing the wrong one: the Focus icon, the Focus notice in the notch, the Focus switch in Settings and the typed "focus" commands in search are gone. Full Disk Access is no longer asked for Focus.
 
 **Fixes**
 

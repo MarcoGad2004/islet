@@ -9,7 +9,6 @@ struct OnboardingView: View {
     let face: FaceUnlockCoordinator
     let levels: LevelsController
     let media: MediaMonitor
-    let focus: FocusMonitor
     let wifi: WiFiController
     var finish: () -> Void
 
@@ -227,7 +226,7 @@ struct OnboardingView: View {
     private func permissionAllowed(_ name: String) -> Bool {
         switch name {
         case "Accessibility": accessibility
-        case "Full Disk Access": focus.accessGranted
+        case "Full Disk Access": FullDiskAccess.granted
         case "Contacts": messagesAccess.contactsAllowed
         case "Location": wifi.locationAllowed
         default: camera == .authorized
@@ -247,7 +246,7 @@ struct OnboardingView: View {
     private func permissionHow(_ name: String) -> String {
         switch name {
         case "Accessibility": "Opens System Settings: switch Dynamic Peninsula on, then come back."
-        case "Full Disk Access": "Opens System Settings: switch Dynamic Peninsula on. Dynamic Peninsula only reads Focus and Messages, never changes them. Restart Dynamic Peninsula after."
+        case "Full Disk Access": "Opens System Settings: switch Dynamic Peninsula on. Dynamic Peninsula only reads Messages, never changes it. Restart Dynamic Peninsula after."
         case "Contacts": "macOS asks right here."
         case "Location": "macOS asks right here. Your location is never used."
         default: "macOS asks right here. Only used while you set up Face Unlock or the Mac is locked."
@@ -328,7 +327,7 @@ struct OnboardingView: View {
     }
 
     private var done: some View {
-        let checks = SettingsChecks(face: face, levels: levels, media: media, focus: focus, wifi: wifi, messagesAccess: messagesAccess,
+        let checks = SettingsChecks(face: face, levels: levels, media: media, wifi: wifi, messagesAccess: messagesAccess,
                                     camera: camera, spotlightConflict: spotlightConflict, requestCamera: cameraAction)
         let on = Feature.allCases.filter { $0 == .faceUnlock ? face.unlock.enabled : $0.isOn }
         return VStack(alignment: .leading, spacing: 14) {
@@ -447,7 +446,6 @@ struct OnboardingView: View {
         accessibility = AXIsProcessTrusted()
         camera = AVCaptureDevice.authorizationStatus(for: .video)
         wifi.refresh()
-        focus.retry()
         messagesAccess.refresh()
         spotlightConflict = SearchShortcut.spotlightConflict
         if accessibility { levels.retryTap() }

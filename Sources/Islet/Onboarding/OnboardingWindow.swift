@@ -11,11 +11,10 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
     private let face: FaceUnlockCoordinator
     private let levels: LevelsController
     private let media: MediaMonitor
-    private let focus: FocusMonitor
     private let wifi: WiFiController
 
-    init(face: FaceUnlockCoordinator, levels: LevelsController, media: MediaMonitor, focus: FocusMonitor, wifi: WiFiController) {
-        self.face = face; self.levels = levels; self.media = media; self.focus = focus; self.wifi = wifi
+    init(face: FaceUnlockCoordinator, levels: LevelsController, media: MediaMonitor, wifi: WiFiController) {
+        self.face = face; self.levels = levels; self.media = media; self.wifi = wifi
     }
 
     func show() {
@@ -28,7 +27,7 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
             w.title = "Welcome to Dynamic Peninsula"
             w.isReleasedWhenClosed = false
             w.delegate = self
-            let host = NSHostingView(rootView: OnboardingView(face: face, levels: levels, media: media, focus: focus, wifi: wifi) { [weak self] in
+            let host = NSHostingView(rootView: OnboardingView(face: face, levels: levels, media: media, wifi: wifi) { [weak self] in
                 self?.window?.close()
             })
             host.sizingOptions = [.minSize] // the window's size, not the view's ideal one

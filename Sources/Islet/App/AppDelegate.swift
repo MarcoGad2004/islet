@@ -14,7 +14,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let power = PowerMonitor()
     private let levels = LevelsController()
     private let media = MediaMonitor()
-    private let focus = FocusMonitor()
     private let wifi = WiFiController()
     private let bluetooth = BluetoothController()
     private let earbuds = EarbudsWatcher()
@@ -23,9 +22,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let sidecar = SidecarController()
     private let notifications = NotificationWatcher()
     private let messages = MessagesStore()
-    private lazy var settings = SettingsWindowController(face: faceUnlock, levels: levels, media: media, focus: focus, wifi: wifi,
+    private lazy var settings = SettingsWindowController(face: faceUnlock, levels: levels, media: media, wifi: wifi,
                                                          earbuds: EarbudsList(watcher: earbuds, bluetooth: bluetooth))
-    private lazy var onboarding = OnboardingWindowController(face: faceUnlock, levels: levels, media: media, focus: focus, wifi: wifi)
+    private lazy var onboarding = OnboardingWindowController(face: faceUnlock, levels: levels, media: media, wifi: wifi)
     private var statusItem: NSStatusItem?
     /// Mac Stats' meters and readouts (1.7), a status item of its own.
     private var macStatsItem: MacStatsStatusItem?
@@ -218,14 +217,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         case "spikewatch": let s = ControlSpike(); controlSpike = s; Task { await s.watch() }
         case "spikewrites": let s = ControlSpike(); controlSpike = s; Task { await s.runWrites() }
-        case "focuson", "wificonnect", "eventchin":
+        case "wificonnect", "eventchin":
             let wide = UserDefaults.standard.string(forKey: "IsletDebugShape") != "eventchin"
             notch.store.layoutCheck = { wide }
             notch.store.eventLayoutCheck = { wide }
             notch.store.recomputeLayout()
             let e: IslandEvent
             switch UserDefaults.standard.string(forKey: "IsletDebugShape") {
-            case "focuson": e = IslandEvent(kind: .focusOn, icon: "moon.fill", title: "Do Not Disturb", detail: "On")
             case "wificonnect": e = IslandEvent(kind: .wifi, icon: "wifi", title: "NLDeco_MLO", detail: "Connected")
             default: e = IslandEvent(kind: .wifi, icon: "wifi", title: "NLDeco_MLO", detail: "Connected")
             }
@@ -398,9 +396,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             guard let g = store?.geometry else { return false }
             return g.virtual || LayoutChecker.eventWingsFit(g)
         }
-        store.focus = focus; store.wifi = wifi; store.bluetooth = bluetooth; store.display = display; store.airdrop = airdrop; store.sidecar = sidecar
-
-        focus.start()
+        store.wifi = wifi; store.bluetooth = bluetooth; store.display = display; store.airdrop = airdrop; store.sidecar = sidecar
         wifi.onConnected = { [weak store] ssid, hotspot in
             store?.showEvent(hotspot ? IslandEvent(kind: .hotspot, icon: "personalhotspot", title: ssid, detail: "Hotspot")
                                      : IslandEvent(kind: .wifi, icon: "wifi", title: ssid, detail: "Connected",

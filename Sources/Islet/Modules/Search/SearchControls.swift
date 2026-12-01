@@ -6,8 +6,6 @@ import SwiftUI
 @MainActor
 final class SearchControls {
     weak var store: IslandStore?
-    /// Your Shortcuts, for a Focus (macOS can't set one any other way).
-    var shortcuts: () -> [SearchItem] = { [] }
     /// Opens a Stats page; false when it can't (Stats turned off). Set by the app delegate (`openStats(_:)`); without
     /// it, or when it says no, storage opens System Settings and the rest Activity Monitor.
     var openStats: ((SearchCommand.StatsJump) -> Bool)?
@@ -41,24 +39,6 @@ final class SearchControls {
             it.detail = "Controls · now \(display.darkMode ? "Dark" : "Light")"
             look(&it, now: .init(symbol: "circle.lefthalf.filled", tint: display.darkMode ? 0x0A84FF : nil, toggle: display.darkMode),
                  then: .init(symbol: "circle.lefthalf.filled", tint: on ? 0x0A84FF : nil, toggle: on))
-        case .focus(let name):
-            let shown = name ?? "Do Not Disturb"
-            it.name = "Turn On \(name.map { "\($0) Focus" } ?? "Do Not Disturb")"
-            if focusShortcut(name, on: true) != nil {
-                it.detail = "Controls · until you turn it off"
-            } else {
-                it.detail = "Needs a Shortcut named “\(shown) On” · Return opens Focus settings"
-            }
-            // Without its Shortcut, Return opens Focus settings: nothing switches, so the switch doesn't flip.
-            let focusOn = store.focus?.active != nil
-            let now = CommandLook(symbol: "moon.fill", tint: focusOn ? 0x5E5CE6 : nil, toggle: focusOn)
-            look(&it, now: now, then: focusShortcut(name, on: true) != nil ? .init(symbol: "moon.fill", tint: 0x5E5CE6, toggle: true) : now)
-        case .focusOff:
-            let active = store.focus?.active
-            it.name = "Turn Off \(active.map { $0.name == "Do Not Disturb" ? $0.name : "\($0.name) Focus" } ?? "Focus")"
-            it.detail = focusShortcut(nil, on: false) != nil ? "Controls · Focus" : "Needs a Shortcut named “Focus Off” · Return opens Focus settings"
-            let now = CommandLook(symbol: "moon.fill", tint: active != nil ? 0x5E5CE6 : nil, toggle: active != nil)
-            look(&it, now: now, then: focusShortcut(nil, on: false) != nil ? .init(symbol: "moon.fill", tint: nil, toggle: false) : now)
         case .volume(let v):
             guard let levels = store.levels else { return nil }
             let now = Int((levels.volume * 100).rounded())
@@ -128,7 +108,6 @@ final class SearchControls {
         case .wifi: "wifi"
         case .bluetooth: "bluetooth"
         case .darkMode: "dark"
-        case .focus, .focusOff: "focus"
         case .volume, .mute: "volume"
         case .brightness: "brightness"
         case .airpods: "airpods"
@@ -158,11 +137,6 @@ final class SearchControls {
             let on = want ?? !display.darkMode
             display.setDarkMode(on)
             done("circle.lefthalf.filled", 0x0A84FF, on ? "Dark Mode" : "Light Mode")
-        case .focus(let name):
-            // The Focus event shows on its own once macOS has turned it on (FocusMonitor).
-            if let s = focusShortcut(name, on: true) { runShortcut(s) } else { openFocusSettings() }
-        case .focusOff:
-            if let s = focusShortcut(nil, on: false) { runShortcut(s) } else { openFocusSettings() }
         case .volume(let v):
             guard let levels = store.levels else { return }
             if let v {
@@ -216,30 +190,6 @@ final class SearchControls {
         guard let devices = store?.bluetooth?.devices else { return nil }
         let phones = devices.filter { $0.icon.hasPrefix("airpods") || $0.icon == "headphones" }
         return phones.first { $0.connected } ?? phones.first { $0.icon.hasPrefix("airpods") } ?? phones.first
-    }
-
-    // MARK: Focus
-
-    /// macOS has no public way to turn a Focus on, so it runs your Shortcut for it: "Work On", "Work Focus",
-    /// "Turn On Work Focus", "Focus Work"; "Do Not Disturb On" or "DND On" with no name; "Focus Off" to turn it off.
-    private func focusShortcut(_ name: String?, on: Bool) -> SearchItem? {
-        let all = shortcuts()
-        func find(_ names: [String]) -> SearchItem? {
-            let wanted = Set(names.map { $0.lowercased() })
-            return all.first { wanted.contains($0.name.lowercased()) }
-        }
-        guard on else { return find(["Focus Off", "Turn Off Focus", "Do Not Disturb Off", "DND Off"]) }
-        guard let name else { return find(["Do Not Disturb On", "DND On", "Turn On Do Not Disturb", "Do Not Disturb"]) }
-        return find(["\(name) On", "\(name) Focus", "\(name) Focus On", "Turn On \(name) Focus", "Turn On \(name)", "Focus \(name)"])
-    }
-
-    private func runShortcut(_ s: SearchItem) {
-        let id = s.detail
-        Task.detached { _ = SearchIndex.run("/usr/bin/shortcuts", ["run", id]) }
-    }
-
-    private func openFocusSettings() {
-        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.Focus-Settings.extension")!)
     }
 
     // MARK: Storage

@@ -53,7 +53,6 @@ final class SearchModel {
             guard let self, self.isEmpty else { return }
             self.rebuild(keepSelection: true)
         }
-        controls.shortcuts = { [weak self] in self?.index.shortcuts ?? [] }
         files.onResults = { [weak self] text, items in
             guard let self, text == self.text.trimmingCharacters(in: .whitespaces) else { return }
             self.fileResults = items

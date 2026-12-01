@@ -9,13 +9,12 @@ final class SettingsWindowController {
     private let face: FaceUnlockCoordinator
     private let levels: LevelsController
     private let media: MediaMonitor
-    private let focus: FocusMonitor
     private let wifi: WiFiController
     private let earbuds: EarbudsList
 
-    init(face: FaceUnlockCoordinator, levels: LevelsController, media: MediaMonitor, focus: FocusMonitor, wifi: WiFiController,
+    init(face: FaceUnlockCoordinator, levels: LevelsController, media: MediaMonitor, wifi: WiFiController,
          earbuds: EarbudsList) {
-        self.face = face; self.levels = levels; self.media = media; self.focus = focus; self.wifi = wifi
+        self.face = face; self.levels = levels; self.media = media; self.wifi = wifi
         self.earbuds = earbuds
     }
 
@@ -23,7 +22,7 @@ final class SettingsWindowController {
     func show(page: SettingsPage? = nil) {
         if let page { UserDefaults.standard.set(page.rawValue, forKey: SettingsPage.storageKey) }
         if window == nil {
-            let host = NSHostingController(rootView: SettingsView(face: face, levels: levels, media: media, focus: focus, wifi: wifi, earbuds: earbuds,
+            let host = NSHostingController(rootView: SettingsView(face: face, levels: levels, media: media, wifi: wifi, earbuds: earbuds,
                                                                   runSetup: { [weak self] in self?.runSetup?() },
                                                                   setTitle: { [weak self] t in DispatchQueue.main.async { self?.window?.title = t } }))
             let w = NSWindow(contentViewController: host)

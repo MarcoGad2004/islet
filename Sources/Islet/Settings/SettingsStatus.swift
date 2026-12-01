@@ -85,7 +85,6 @@ struct SettingsChecks {
     let face: FaceUnlockCoordinator
     let levels: LevelsController
     let media: MediaMonitor
-    let focus: FocusMonitor
     let wifi: WiFiController
     let messagesAccess: MessagesAccess
     let camera: AVAuthorizationStatus
@@ -97,9 +96,9 @@ struct SettingsChecks {
     let on: Set<Feature>
     let permissions: [SettingsPermission]
 
-    init(face: FaceUnlockCoordinator, levels: LevelsController, media: MediaMonitor, focus: FocusMonitor, wifi: WiFiController,
+    init(face: FaceUnlockCoordinator, levels: LevelsController, media: MediaMonitor, wifi: WiFiController,
          messagesAccess: MessagesAccess, camera: AVAuthorizationStatus, spotlightConflict: Bool, requestCamera: @escaping () -> Void) {
-        self.face = face; self.levels = levels; self.media = media; self.focus = focus; self.wifi = wifi
+        self.face = face; self.levels = levels; self.media = media; self.wifi = wifi
         self.messagesAccess = messagesAccess; self.camera = camera; self.spotlightConflict = spotlightConflict
         self.requestCamera = requestCamera
         var set = Set(Feature.allCases.filter { $0 != .faceUnlock && $0.isOn })
@@ -112,8 +111,8 @@ struct SettingsChecks {
                                allowed: trusted, usedBy: used("Accessibility"),
                                optional: set.contains(.search) ? "Search: hand questions to Siri. The island: the wider layout when the menu bar has room."
                                    : "The island: the wider layout when the menu bar has room.") { face.unlock.requestPermission() },
-            SettingsPermission(name: "Full Disk Access", purpose: "Shows which Focus is on and reads your Messages conversations",
-                               allowed: focus.accessGranted && !Self.debugIssues, usedBy: used("Full Disk Access")) { SystemSettings.open(SystemSettings.fullDisk) },
+            SettingsPermission(name: "Full Disk Access", purpose: "Reads your Messages conversations",
+                               allowed: FullDiskAccess.granted && !Self.debugIssues, usedBy: used("Full Disk Access")) { SystemSettings.open(SystemSettings.fullDisk) },
             SettingsPermission(name: "Contacts", purpose: "Names on messages, and people in search",
                                allowed: messagesAccess.contactsAllowed, usedBy: used("Contacts"),
                                optional: set.contains(.notifications) || set.contains(.search) ? "Names instead of numbers, and people in search." : nil) { messagesAccess.requestContacts() },

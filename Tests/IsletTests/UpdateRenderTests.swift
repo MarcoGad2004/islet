@@ -37,17 +37,13 @@ final class UpdateRenderTests: XCTestCase {
 
     func testRenderPanel() throws {
         Updater.shared.preview(.available("v9.9"), notes: notes)
-        let dnd = FocusMode(id: "dnd", name: "Do Not Disturb", symbol: "moon.fill")
-        for (name, flush, media, focus, page) in [("music", true, true, false, false), ("focus", true, false, true, false),
-                                                  ("music-focus", true, true, true, false), ("stem", false, false, false, false),
-                                                  ("stem-music", false, true, false, false),
-                                                  ("page", true, true, false, true), ("page-stem", false, false, false, true)] {
+        for (name, flush, media, page) in [("music", true, true, false), ("plain", true, false, false), ("stem", false, false, false),
+                                           ("stem-music", false, true, false), ("page", true, true, true), ("page-stem", false, false, true)] {
             let store = IslandStore()
             store.updater = Updater.shared
             store.power = PowerMonitor()
             store.levels = LevelsController()
             store.mediaMonitor = MediaMonitor()
-            store.focus = FocusMonitor()
             store.panelLayoutCheck = { flush }
             store.setGeometry(NotchGeometry(screenFrame: CGRect(x: 0, y: 0, width: 1512, height: 982), width: 190, height: 34))
             if media {
@@ -56,7 +52,6 @@ final class UpdateRenderTests: XCTestCase {
             }
             store.expand()
             store.showControlsPage()
-            store.focus?.preview(focus ? dnd : nil)
             if page { store.setControlDetail(.update) }
             // As the island draws it: the notch's height, then the body (moved up by the lift when flush), clipped.
             let height = 34 + store.expandedBodyHeight - store.flushLift
