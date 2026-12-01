@@ -14,13 +14,18 @@ final class MacStatsPanelRenderTests: XCTestCase {
         stats.wantsProcesses = true
         stats.panelOpen = true // the readings and charts only the open panel takes
         try await Task.sleep(for: .seconds(6))
-        // The Storage page's sizes: measured (read only) before it's drawn, as when the page opens.
+        // The Storage page's sizes. By default a made-up measurement, so the render reads no folders and can't raise
+        // a permission prompt; TEST_RUNNER_MACSTATS_RENDER_SCAN=1 measures for real (read only), as when the page opens.
         StorageCenter.shared.readDisk()
-        StorageCenter.shared.refresh()
-        let began = Date()
-        for _ in 0..<360 where StorageCenter.shared.scanning { try await Task.sleep(for: .milliseconds(500)) }
-        print("Storage scan: \(StorageCenter.shared.scanning ? "still measuring" : "done") after \(Int(Date().timeIntervalSince(began))) s;",
-              (StorageCenter.shared.report?.rows ?? []).map { "\($0.kind.rawValue) \(StorageFormat.bytes($0.bytes)) (\($0.items.count))" }.joined(separator: ", "))
+        if ProcessInfo.processInfo.environment["MACSTATS_RENDER_SCAN"] == "1" {
+            StorageCenter.shared.refresh()
+            let began = Date()
+            for _ in 0..<360 where StorageCenter.shared.scanning { try await Task.sleep(for: .milliseconds(500)) }
+            print("Storage scan: \(StorageCenter.shared.scanning ? "still measuring" : "done") after \(Int(Date().timeIntervalSince(began))) s;",
+                  (StorageCenter.shared.report?.rows ?? []).map { "\($0.kind.rawValue) \(StorageFormat.bytes($0.bytes)) (\($0.items.count))" }.joined(separator: ", "))
+        } else {
+            StorageCenter.shared.showForRendering(Self.sampleReport)
+        }
         var pages: [(String, MacStatsPage)] = [("overview", .overview), ("cpu", .cpu), ("memory", .memory), ("gpu", .gpu), ("fans", .fans),
                                                ("power", .power), ("network", .network), ("temperature", .temperature), ("storage", .storage)]
         if let review = StorageCenter.shared.report?.rows.filter({ $0.kind.action == .review && !$0.items.isEmpty }).max(by: { $0.bytes < $1.bytes }) {
@@ -39,6 +44,30 @@ final class MacStatsPanelRenderTests: XCTestCase {
             try XCTUnwrap(rep.representation(using: .png, properties: [:])).write(to: URL(fileURLWithPath: dir).appendingPathComponent("\(name).png"))
         }
         stats.stop()
+    }
+
+    static var sampleReport: CleanupReport {
+        let gb: Int64 = 1_000_000_000
+        let old = Date().addingTimeInterval(-200 * 86400)
+        func item(_ name: String, _ bytes: Int64, _ detail: String, suggested: Bool = false) -> CleanupItem {
+            CleanupItem(id: "/Users/example/" + name, name: name, bytes: bytes, detail: detail, url: nil, lastUsed: old, suggested: suggested)
+        }
+        var r = CleanupReport()
+        r.measured = Date()
+        r.trashBytes = 2 * gb
+        r.rows = [
+            CleanupRow(kind: .largeFiles, bytes: 24 * gb, detail: "Over 1 GB, biggest first", items: [
+                item("Ubuntu 24.04.utm", 18 * gb, "Last opened Jun 3"), item("Holiday 4K.mov", 6 * gb, "Last opened Feb 11")]),
+            CleanupRow(kind: .appCaches, bytes: 3 * gb, detail: "Rebuilt as the apps need them · Spotify 1.8 GB", items: []),
+            CleanupRow(kind: .unusedApps, bytes: 5 * gb, detail: "Not opened in 6 months", items: [
+                item("GarageBand.app", 4 * gb, "Last opened in March"), item("Old Game.app", gb, "Last opened in January")]),
+            CleanupRow(kind: .logs, bytes: 300_000_000, detail: "Older than 30 days", items: []),
+            CleanupRow(kind: .oldDownloads, bytes: 7 * gb, detail: "In Downloads over 30 days", items: [
+                item("Xcode_16.xip", 5 * gb, "Installer · August", suggested: true), item("Report.pdf", 2 * gb, "Added in September")]),
+            CleanupRow(kind: .xcodeBuildData, bytes: 11 * gb, detail: "Rebuilt the next time you build · Cadence 4 GB", items: []),
+            CleanupRow(kind: .packageCaches, bytes: 2 * gb, detail: "Downloaded again when needed · npm, Homebrew", items: []),
+        ]
+        return r
     }
 
     /// Settings > Mac Stats, drawn in an offscreen window (a grouped Form is AppKit underneath).
