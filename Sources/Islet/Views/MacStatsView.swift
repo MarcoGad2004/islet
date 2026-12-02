@@ -670,7 +670,6 @@ struct FansSection: View {
                         .contentShape(Capsule())
                 }
                 .buttonStyle(StatsPressStyle(shape: Capsule(), scales: false))
-                .disabled(fans.busy)
             }
         }
         .padding(2)
@@ -723,8 +722,7 @@ struct FansSection: View {
                         .contentShape(Capsule())
                 }
                 .buttonStyle(StatsPressStyle(shape: Capsule(), scales: false))
-                // Automatic stays pressable while the fans are being taken over, to call it off.
-                .disabled(fans.busy && p != .automatic)
+                // Every profile stays pressable while the fans are being taken over: a newer choice overtakes it.
             }
         }
         .padding(3)

@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import OSLog
 import ServiceManagement
 
 /// Fan control (DESIGN.md "Mac Stats (1.7)", Fans page; "Fan profiles (2.0)"): installs the root fan helper with
@@ -8,6 +9,7 @@ import ServiceManagement
 @MainActor @Observable
 final class FanControl {
     static let shared = FanControl()
+    private static let log = Logger(subsystem: "com.marcogad.islet", category: "fans")
 
     /// Settings > Mac Stats > "Let me control the fans".
     static let enabledKey = "macStatsFanControl"
@@ -42,6 +44,10 @@ final class FanControl {
     @ObservationIgnored private var heartbeat: Task<Void, Never>?
     /// Whether the running helper is this version's (checked once per connection).
     @ObservationIgnored private var helperVersionChecked = false
+    /// An older helper turned a request down: no connecting until then, so it can reach its minute with none and quit.
+    @ObservationIgnored private var outdatedUntil: Date?
+    static let outdatedWait: TimeInterval = 70
+    static let outdatedNote = "The fan helper from the last build is still running. It quits by itself within a minute, and Cool starts then.
     /// The request waiting on that check.
     @ObservationIgnored private var pendingSend: ((FanHelperProtocol, @escaping (Bool, String?) -> Void) -> Void)?
     /// Told when an older helper turned a request down, so a profile can try again once it has quit.
@@ -95,6 +101,8 @@ final class FanControl {
         mode = .automatic
         busy = false
         note = nil
+        // Nothing to give back to an older helper that never took them (and connecting would keep it running).
+        if let until = outdatedUntil, Date() < until { done?(); return }
         guard let proxy = proxy() else { done?(); return }
         proxy.setAutomatic { _ in Task { @MainActor in done?() } }
     }
@@ -117,11 +125,29 @@ final class FanControl {
     }
 
     private func send(_ call: @escaping (FanHelperProtocol, @escaping (Bool, String?) -> Void) -> Void) {
+        // Any connection now would keep the old helper alive, and it only quits after a minute with none.
+        if let until = outdatedUntil, Date() < until {
+            request += 1
+            mode = .automatic
+            busy = false
+            note = Self.outdatedNote
+            return
+        }
+        outdatedUntil = nil
         guard let proxy = proxy() else { mode = .automatic; return }
         request += 1
         let sent = request
         busy = true
         note = nil
+        Self.log.info("request \(sent) for \(String(describing: self.mode)), helper checked: \(self.helperVersionChecked)")
+        // Never left waiting: an answer that doesn't come (a stuck takeover, a lost reply) frees the page after 30 s.
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(30))
+            guard let self, sent == self.request, self.busy else { return }
+            Self.log.error("request \(sent) got no answer in 30 s")
+            self.busy = false
+            self.note = "The fan helper didn't answer. Try again."
+        }
         // An older helper still running from before an update doesn't know the newer calls: let it go (it quits a
         // minute after its last connection) and say so, rather than sending it something it can't answer.
         guard helperVersionChecked else {
@@ -129,6 +155,7 @@ final class FanControl {
             proxy.status { [weak self] status in
                 let version = status[FanHelperStatus.version] as? Int ?? 0
                 Task { @MainActor [weak self] in
+                    Self.log.info("helper version \(version) (request \(sent))")
                     guard let self, sent == self.request else { return }
                     let call = self.pendingSend
                     self.pendingSend = nil
@@ -141,7 +168,8 @@ final class FanControl {
                         self.mode = .automatic
                         self.connection?.invalidate()
                         self.connection = nil
-                        self.note = "The fan helper from the last version is still running. It stops within a minute; then try again."
+                        self.note = Self.outdatedNote
+                        self.outdatedUntil = Date().addingTimeInterval(Self.outdatedWait)
                         self.onHelperOutdated?()
                     }
                 }
@@ -152,6 +180,7 @@ final class FanControl {
         call(proxy) { [weak self] ok, message in
             Task { @MainActor [weak self] in
                 // Only the newest request's answer counts: one pressed over says nothing about the fans now.
+                Self.log.info("request \(sent) answered: \(ok) \(message ?? "")")
                 guard let self, sent == self.request else { return }
                 self.busy = false
                 if !ok {

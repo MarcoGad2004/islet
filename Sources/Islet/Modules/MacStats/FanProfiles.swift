@@ -263,7 +263,7 @@ final class FanProfiles {
         guard profile == .cool else { return }
         retry?.cancel()
         retry = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(70))
+            try? await Task.sleep(for: .seconds(FanControl.outdatedWait + 2))
             guard let self, !Task.isCancelled, self.profile == .cool, self.canUseHelper else { return }
             self.fans.setCool(chill: self.chill)
         }
