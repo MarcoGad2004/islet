@@ -220,7 +220,7 @@ final class FanControl {
         guard helperVersionChecked else {
             pendingSend = call
             awaitingReply = true
-            proxy.status { [weak self] status in
+            proxy.status { @Sendable [weak self] status in
                 let version = status[FanHelperStatus.version] as? Int ?? 0
                 Task { @MainActor [weak self] in
                     Self.log.info("helper version \(version) (request \(sent))")
@@ -248,7 +248,7 @@ final class FanControl {
         }
         startHeartbeat()
         awaitingReply = true
-        call(proxy) { [weak self] ok, message in
+        call(proxy) { @Sendable [weak self] ok, message in
             Task { @MainActor [weak self] in
                 // Only the newest request's answer counts: one pressed over says nothing about the fans now.
                 Self.log.info("request \(sent) answered: \(ok) \(message ?? "")")
@@ -273,7 +273,7 @@ final class FanControl {
                 guard let self, !Task.isCancelled, let proxy = self.proxy() else { return }
                 proxy.heartbeat()
                 let asked = self.request
-                proxy.status { [weak self] status in
+                proxy.status { @Sendable [weak self] status in
                     let helperMode = status[FanHelperStatus.mode] as? String
                     let reason = status[FanHelperStatus.reason] as? String
                     let cool = (status[FanHelperStatus.reading] as? Double).map {
@@ -329,10 +329,31 @@ final class FanControl {
             c.resume()
             connection = c
         }
-        return connection?.remoteObjectProxyWithErrorHandler { [weak self] error in
-            Task { @MainActor in
-                self?.busy = false
-                self?.note = "The fan helper didn't answer: \(error.localizedDescription)"
+        // XPC calls this on its own queue: it must not inherit the main actor (that traps, seen 2026-12-02).
+        return connection?.remoteObjectProxyWithErrorHandler { @Sendable [weak self] error in
+            let text = error.localizedDescription
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                Self.log.error("fan helper connection failed: \(text)")
+                // Right after an update the helper from the last build can still be running, and its replaced
+                // binary no longer passes the signature check: treat it like an outdated helper and try again once
+                // it has quit, rather than calling the helper broken.
+                let wasWaiting = self.awaitingReply
+                self.awaitingReply = false
+                self.pendingSend = nil
+                self.busy = false
+                self.connection?.invalidate()
+                self.connection = nil
+                self.helperVersionChecked = false
+                self.stopHeartbeat()
+                if self.mode != .automatic { self.mode = .automatic }
+                if wasWaiting {
+                    self.note = Self.outdatedNote
+                    self.outdatedUntil = Date().addingTimeInterval(Self.outdatedWait)
+                    self.onHelperOutdated?()
+                } else {
+                    self.note = "The fan helper didn't answer: \(text)"
+                }
             }
         } as? FanHelperProtocol
     }
