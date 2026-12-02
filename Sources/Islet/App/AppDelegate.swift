@@ -170,6 +170,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case "full": notch.store.showCharge(ChargeEvent(kind: .full, percent: 100))
         case "accessory": notch.store.showAccessory(AccessoryAlert(id: "demo", name: "Magic Mouse", symbol: "magicmouse", percent: 10))
         case "low": notch.store.showCharge(ChargeEvent(kind: .low, percent: 20, offersLowPower: true))
+        case "held": notch.store.showCharge(ChargeEvent(kind: .held, percent: 80, rule: "Home", limit: 80))
         case "volume": notch.store.showLevel(LevelState(kind: .volume, value: 0.5))
         case "spike": runSpike()
         case "messagesspike": let s = MessagesSpike(); messagesSpike = s; Task { await s.run() }
@@ -329,6 +330,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // The helper also gives the fans back when the app's connection closes; this is the polite way. Energy Mode goes
         // back to how it was before a fan profile changed it.
         FanProfiles.shared.prepareForQuit()
+        // The usual charge limit back in Battery settings.
+        ChargingRules.shared.prepareForQuit()
     }
 
     /// System Settings' "Quit & Reopen" (after a permission is turned on) doesn't always bring the app back, so the
@@ -445,6 +448,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         power.onEvent = { [weak store] in store?.showCharge($0) }
         power.onEventUpdate = { [weak store] in store?.updateCharge($0) }
         power.start()
+
+        // Charging rules (2.0): macOS's charge limit by place and time; the notch says when one starts holding.
+        let rules = ChargingRules.shared
+        rules.currentSSID = { [weak wifi] in wifi?.ssid }
+        rules.powerState = { [weak power] in (power?.state.onAC ?? false, power?.state.percent ?? 0) }
+        rules.onHold = { [weak store] d, percent in
+            store?.showCharge(ChargeEvent(kind: .held, percent: percent, rule: d.rule.title, limit: d.limit,
+                                          fullBy: d.rule == .overnight ? d.fullBy : nil))
+        }
+        rules.start()
 
         levels.onChange = { [weak store] in store?.showLevel($0) }
         levels.onExtendedChange = { [weak store] in store?.refresh() }

@@ -88,7 +88,19 @@ struct CompactContentView: View {
                         .frame(width: nw + IslandLayout.wingsExtra - 2 * IslandLayout.levelSideInset,
                                height: IslandLayout.levelBodyHeight).offset(y: -1)
                     }
-                    if levelBody, case .charge(let c) = content, !c.offersLowPower, let sum = store.chargerSummary {
+                    if levelBody, case .charge(let c) = content, c.kind == .held {
+                        // Hovered: what the rule is doing (Charging rules, 2.0).
+                        HStack(spacing: 8) {
+                            Text("Holding at \(c.limit ?? c.percent)%").foregroundStyle(IsletColor.label)
+                            Spacer(minLength: 4)
+                            Text(c.fullBy.map { "Full by \($0.formatted(date: .omitted, time: .shortened))" } ?? "\(c.rule ?? "Charging") rule")
+                                .foregroundStyle(IsletColor.secondary)
+                        }
+                        .font(.system(size: 12, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8)
+                        .frame(width: nw + IslandLayout.wingsExtra - 2 * IslandLayout.levelSideInset,
+                               height: IslandLayout.levelBodyHeight).offset(y: -1)
+                    }
+                    if levelBody, case .charge(let c) = content, !c.offersLowPower, c.kind != .held, let sum = store.chargerSummary {
                         // Hovered while plugged in: the charger, then when it'll be charged.
                         HStack(spacing: 8) {
                             Text(sum.leftText).foregroundStyle(sum.slow ? IsletColor.yellow : IsletColor.label)
@@ -447,6 +459,10 @@ struct CompactContentView: View {
         switch c.kind {
         case .full: return "Fully charged"
         case .low: return "Low battery"
+        case .held:
+            // "Holding · Home", or Overnight's "Full by 7:00 AM".
+            if let by = c.fullBy { return "Full by \(by.formatted(date: .omitted, time: .shortened))" }
+            return "Holding · \(c.rule ?? "Charging rule")"
         case .connected:
             guard let m = c.minutesToFull else { return "Charging" }
             return "Charging · \(m / 60):\(String(format: "%02d", m % 60)) to full"

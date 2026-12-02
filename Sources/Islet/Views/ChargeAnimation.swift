@@ -29,7 +29,7 @@ struct ChargeTimeline {
     /// The bolt's scale (springing past 1 a little) and opacity; nil before it starts or with no bolt.
     var bolt: (scale: Double, opacity: Double)? {
         let b = t - Self.boltStart
-        guard event.kind != .low, b > 0 else { return nil }
+        guard event.kind != .low, event.kind != .held, b > 0 else { return nil }
         return (Self.spring(b), min(b / 0.12, 1))
     }
 

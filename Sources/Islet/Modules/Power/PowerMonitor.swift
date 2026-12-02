@@ -180,6 +180,13 @@ final class PowerMonitor {
         if !onAC, acSince != nil { acSince = nil; chargeLimitCache = nil }
         if let c = chargeLimitCache, now.timeIntervalSince(c.at) < 20 { return c.value }
         let settled = acSince.map { now.timeIntervalSince($0) >= chargeLimitGrace } ?? true
+        // macOS's own limit through PowerUI where it can be read (on macOS 27 powerd's policy list stays empty): it's
+        // authoritative, on battery too, and changes with Charging rules. Else powerd's file, remembered.
+        if let mcl = MacChargeLimit.current() {
+            let v: Int? = mcl >= 100 ? nil : mcl
+            chargeLimitCache = (now, v)
+            return v
+        }
         let read = readChargeLimit()
         let v = rememberedChargeLimit(read, onAC: onAC, settled: settled)
         // An empty list in the grace period is read again next time rather than cached.

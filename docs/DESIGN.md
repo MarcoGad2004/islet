@@ -1265,6 +1265,29 @@ A page between Battery and Face Unlock, in the usual grouped form:
 - The Features list (status page and setup) has one row, "Mac Stats", with its switch; the parts are on this page.
 - Each meter's row has its colour as a small square (faded while "Colour each part" is off).
 
+### Charging rules (2.0, owner 2026-12-02)
+
+Approved mock-up: <https://claude.ai/artifact/7591fTa4hsz6qHhzPa3rPh> (Marco: "looks good", then asked for weekday and
+weekend limits, several home networks and location). Rules change **macOS's own charge limit** (Battery settings), so
+they can only use the limits macOS offers: 80, 85, 90, 95 and 100% (no limit). RESEARCH.md "Charging rules" says why.
+
+- Settings > Battery > Charging Rules: one switch, then three rules; the first that fits wins.
+  - **Overnight** (on by default): Starts 11:00 PM, Full by 7:00 AM, Hold at 80%. It lifts the limit to 100% in
+    time (about 2 min a percent plus 15 min) to be full by then. If the Mac sleeps through that time, it finishes
+    on waking.
+  - **Home** (on by default): any of the chosen Wi-Fi networks (from the networks this Mac knows), or within about
+    200 m of the optional home spot ("Set to Where I Am", Location). One limit, or with "Different limit on weekends"
+    one for Monday to Friday and one for Saturday and Sunday.
+  - **Away** (off by default): anywhere that isn't home, with its own limit.
+  - "Show in the notch when a rule starts holding" (on).
+- The usual limit (whatever Battery settings had) stands when no rule fits, and is put back when rules are turned
+  off and when the app quits. Changing the limit in Battery settings while rules run makes that the new usual limit.
+- Notch: once per plug-in, when a rule holds the charge, the charge event's battery (no bolt) and number, with
+  "Holding · Home" in the chin (Overnight: "Full by 7:00 AM"). Hovered, the body reads "Holding at 80%" and "Home
+  rule" (or the full-by time).
+- Battery page: under Energy Mode, the rule in force ("Home rule · holding at 80%", "Otherwise it charges to 85%")
+  and, on the charger, **Charge to Full Now**: 100% until the charger comes out.
+
 ### Fan profiles (2.0, owner 2026-12-02)
 
 Approved mock-up: <https://claude.ai/artifact/9HBjkXDcNBspXzZPoF9xeJ>. The Fans page is gone: temperatures and fans are

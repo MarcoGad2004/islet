@@ -468,6 +468,7 @@ struct SettingsView: View {
                     SettingsLabel("Accessories", "When AirPods, a mouse, a keyboard or another Bluetooth accessory drops to 20% and 10%.")
                 }
             } header: { Text("Alerts") }
+            ChargingRulesSections(rules: .shared)
             Section {
                 if powerMode.permissionInstalled {
                     LabeledContent {

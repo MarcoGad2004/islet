@@ -263,6 +263,8 @@ final class IslandStore {
             if case .charge(let ch) = c, ch.offersLowPower { return wingsFit ? .levelWings : .chin } // the button goes in the body
             // Plugged in and hovered (2.0): the charger's line in the body under the wings.
             if case .charge(let ch) = c, ch.kind == .connected, pointerInside, wingsFit, chargerSummary != nil { return .levelWings }
+            // A charging rule holding, hovered: what it's doing in the body (Charging rules, 2.0).
+            if case .charge(let ch) = c, ch.kind == .held, pointerInside, wingsFit { return .levelWings }
             if case .earbuds = c { return .earbuds }
             if case .accessory = c { return .earbuds } // the same card
             if case .shazam = c { return .shazam } // sized in targetMetrics: the bar, the chin, or the song's card

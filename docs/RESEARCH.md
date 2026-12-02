@@ -915,3 +915,24 @@ of "inaccurate" results; the app reports what the tool measured.
 - `-M` doesn't bound a stalled start: with `-I utun99` the tool printed nothing for over 90 s even with `-M 5`. Islet gives
   up after 15 s without a figure.
 - Terminating `script` also ends `networkQuality` (nothing left running).
+
+## Charging rules (2.0, 2026-12-02, macOS 27.2.1, Mac16,8 M4 Pro)
+
+- **The SMC's charging keys are gone on macOS 27.** CHTE, CH0B, CH0C, CH0I, CH0K, CHWA and BCLM are not in the key
+  list (3374 keys) and can't be read by name. CH0J and CHLS are listed but key info fails. CHIE (`hex_`, 1 byte) is
+  there: it cuts the adapter, so the Mac runs on its battery while "held" (other projects saw it micro-cycle and it is
+  ignored while macOS's own limit is set). Not used.
+- **macOS's own charge limit is reachable.** PowerUI.framework's `PowerUISmartChargeClient`, made with
+  `initWithClientName:` (a plain `init` has no XPC connection and answers 0), talks to
+  `com.apple.powerui.smartChargeManager`. Read: `isMCLSupported` (1), `getMCLLimitWithError:` (85, Marco's),
+  `isMCLCurrentlyEnabled:` (1), `availableChargeLimitsWithError:` → (80, 85, 90, 95, 100). Write:
+  `setMCLLimit:error:` from an unsigned test program, no root, no prompt: 85 → 90 → 85 took effect at once and a
+  fresh client read it back (Marco's OK, 2026-12-02). `pmset -g battlimit` doesn't show this limit. JXA can't call it
+  (selectors come back null); Objective-C runtime calls work (`MacChargeLimit`).
+- Other calls seen, not used yet: `enableMCL:`, `disableMCL:`, `temporarilyDisableMCL:`,
+  `temporarilyOverrideMCLTargetSoC:error:`, `temporarilyEnableCharging:`, `fullChargeDeadline:`, `isOBCEngaged…`.
+- powerd's `/Library/Preferences/com.apple.powerd.charging.plist` had an empty policy list with the 85% limit on, so
+  the battery page now reads the limit through PowerUI first.
+- Still to check on a real charge: that charging stops at a limit changed this way while plugged in, and how fast
+  macOS reacts when the limit drops below the charge (other projects saw it drain on AC to the limit).
+

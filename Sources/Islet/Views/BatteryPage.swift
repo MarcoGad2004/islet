@@ -62,6 +62,9 @@ struct BatteryPage: View {
                 .padding(.top, 12)
                 .onChange(of: s.onAC) { PowerModeController.shared.refresh() }
 
+            ChargingRuleRow(rules: .shared, onAC: s.onAC)
+                .padding(.top, 10)
+
             Spacer(minLength: 0)
             HStack {
                 if let now = d.currentMAh, let full = d.fullMAh {
@@ -153,6 +156,50 @@ struct BatteryPage: View {
     static func watts(_ w: Double?) -> String {
         guard let w else { return "–" }
         return w < 10 ? String(format: "%.1f W", w) : "\(Int(w.rounded())) W"
+    }
+}
+
+/// The charging rule in force (Charging rules, 2.0): "Home rule · holding at 80%" and, on the charger, Charge to Full
+/// Now, which lets it charge to 100% until it's unplugged. Nothing while no rule applies.
+struct ChargingRuleRow: View {
+    let rules: ChargingRules
+    var onAC: Bool
+
+    var body: some View {
+        if let d = rules.decision {
+            HStack(spacing: 10) {
+                Image(systemName: d.rule.symbol).font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(d.rule == .overnight ? Color(hex: 0x5E5CE6) : Color(hex: 0x0A84FF))
+                    .frame(width: 18)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(title(d)).font(.system(size: 12, weight: .semibold)).foregroundStyle(IsletInk.primary).lineLimit(1)
+                    Text(detail(d)).font(.system(size: 10)).foregroundStyle(IsletInk.secondary).lineLimit(1).minimumScaleFactor(0.8)
+                }
+                Spacer(minLength: 8)
+                if onAC, d.limit < 100, !rules.fullNow {
+                    Button { rules.chargeToFullNow() } label: {
+                        Text("Charge to Full Now").font(.system(size: 11, weight: .semibold)).foregroundStyle(IsletInk.primary)
+                            .padding(.horizontal, 10).frame(height: 22).background(IsletCard(shape: Capsule()))
+                            .contentShape(Capsule())
+                    }
+                    .buttonStyle(.isletPress)
+                }
+            }
+            .padding(.horizontal, 8)
+        }
+    }
+
+    private func title(_ d: ChargingDecision) -> String {
+        if rules.fullNow { return "Charging to full this time" }
+        if d.finishing, let by = d.fullBy { return "Overnight · full by \(by.formatted(date: .omitted, time: .shortened))" }
+        return d.limit >= 100 ? "\(d.rule.title) rule · charging to full" : "\(d.rule.title) rule · holding at \(d.limit)%"
+    }
+
+    private func detail(_ d: ChargingDecision) -> String {
+        if rules.fullNow { return "The rule is back when you unplug" }
+        if d.rule == .overnight, let by = d.fullBy { return "Charges the rest in time for \(by.formatted(date: .omitted, time: .shortened))" }
+        if let usual = rules.usualLimit { return usual >= 100 ? "Otherwise it charges to full" : "Otherwise it charges to \(usual)%" }
+        return "Charging rules in Settings"
     }
 }
 

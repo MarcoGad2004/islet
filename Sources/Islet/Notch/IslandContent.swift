@@ -120,10 +120,15 @@ struct AccessoryAlert: Equatable, Sendable {
 }
 
 struct ChargeEvent: Equatable {
-    enum Kind { case connected, full, low }
+    /// `held`: a charging rule started holding the charge (2.0, "Charging rules").
+    enum Kind { case connected, full, low, held }
     var kind: Kind
     var percent: Int
     var minutesToFull: Int?
+    /// `held`: the rule's name ("Home"), its limit, and Overnight's full-by time.
+    var rule: String?
+    var limit: Int?
+    var fullBy: Date?
     /// The 20% alert on battery with Low Power Mode off: it carries a Turn On Low Power button (2.0), like the
     /// iPhone's, and stays a little longer so it can be reached.
     var offersLowPower = false
@@ -131,6 +136,7 @@ struct ChargeEvent: Equatable {
     var seconds: Double {
         switch kind {
         case .connected, .full: 3
+        case .held: 4
         case .low: offersLowPower ? 6 : 4
         }
     }
