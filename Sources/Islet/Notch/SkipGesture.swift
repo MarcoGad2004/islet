@@ -46,11 +46,12 @@ struct SkipState: Equatable {
     static func clamp(_ x: Double) -> Double { min(max(x, 0), 1) }
 }
 
-/// A damped spring on one number, stepped at 120 Hz on the main run loop. Used for the skip swipe's release.
+/// A damped spring on one number, stepped once per display frame (`SpringValue`, solved exactly). Used for the skip swipe's release.
 @MainActor
 final class ValueSpring {
-    private var x: Double, v: Double, target: Double
-    private let k: Double, c: Double
+    private var state: SpringValue
+    private let target: Double
+    private let params: SpringParams
     private var timer: FrameClock?
     private var last = CACurrentMediaTime()
     private let update: (Double) -> Void
@@ -59,36 +60,28 @@ final class ValueSpring {
     /// `response` is the period in seconds; `damping` the damping ratio (1 = no overshoot).
     init(from: Double, to: Double, velocity: Double, response: Double, damping: Double,
          update: @escaping (Double) -> Void, done: @escaping () -> Void) {
-        x = from; v = velocity; target = to
-        let omega = 2 * Double.pi / response
-        k = omega * omega; c = 2 * damping * omega
+        state = SpringValue(from, velocity: velocity); target = to
+        params = SpringParams(response: response, damping: damping)
         self.update = update; self.done = done
-        timer = FrameClock { [weak self] clock in
+        timer = FrameClock { [weak self] clock, now in
             guard let self else { clock.stop(); return }
-            self.tick()
+            self.tick(now)
         }
     }
 
     func stop() { timer?.stop(); timer = nil }
 
-    private func tick() {
-        let now = CACurrentMediaTime()
-        let dt = min(now - last, 0.05)
+    private func tick(_ now: CFTimeInterval) {
+        let dt = min(max(now - last, 0), 0.05)
         last = now
-        let steps = max(1, Int((dt / (1.0 / 480.0)).rounded(.up)))
-        let h = dt / Double(steps)
-        for _ in 0..<steps {
-            let a = -k * (x - target) - c * v
-            v += a * h
-            x += v * h
-        }
-        if abs(x - target) < 0.002 && abs(v) < 0.05 {
+        state.advance(toward: target, params, dt: dt)
+        if state.isSettled(at: target, distance: 0.002) {
             stop()
             update(target)
             done()
             return
         }
-        update(x)
+        update(state.value)
     }
 }
 

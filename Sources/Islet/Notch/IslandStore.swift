@@ -328,6 +328,7 @@ final class IslandStore {
     func setGeometry(_ g: NotchGeometry?) {
         geometry = g
         animator.floating = g?.floating == true
+        animator.screenFrame = g?.screenFrame
         recomputeLayout()
         if let m = targetMetrics() { animator.snap(to: m) }
     }

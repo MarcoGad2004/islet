@@ -1,37 +1,6 @@
 import AppKit
 import QuartzCore
 
-/// Calls `tick` once per frame of the screen the island is on, in step with its refresh (60 or 120 Hz), instead of on a
-/// free-running timer that drifts against the display. Falls back to a 120 Hz timer when there is no screen to ask.
-/// `tick` gets the clock back, so a gone owner can stop it.
-@MainActor
-final class FrameClock: NSObject {
-    private var link: CADisplayLink?
-    private var timer: Timer?
-    private let tick: (FrameClock) -> Void
-
-    init(_ tick: @escaping (FrameClock) -> Void) {
-        self.tick = tick
-        super.init()
-        let screen = NSScreen.screens.first { $0.safeAreaInsets.top > 0 } ?? NSScreen.main ?? NSScreen.screens.first
-        if let screen {
-            let l = screen.displayLink(target: self, selector: #selector(fire))
-            l.add(to: .main, forMode: .common)
-            link = l
-        } else {
-            let t = Timer(timeInterval: 1.0 / 120.0, repeats: true) { [weak self] _ in
-                MainActor.assumeIsolated { self?.fire() }
-            }
-            RunLoop.main.add(t, forMode: .common)
-            timer = t
-        }
-    }
-
-    @objc private func fire() { tick(self) }
-
-    func stop() { link?.invalidate(); link = nil; timer?.invalidate(); timer = nil }
-}
-
 /// Drives the island metrics with one spring per dimension, so each part of the motion can have its own
 /// timing (DESIGN.md "Flow down, then bubble out"). A single SwiftUI animation can't do that for one shape.
 /// The timer only runs while something is moving, so an idle island costs nothing.
@@ -39,11 +8,7 @@ final class FrameClock: NSObject {
 final class IslandAnimator {
     private(set) var metrics: IslandMetrics
 
-    private struct Spring {
-        var response: Double; var damping: Double
-        init(response: Double, damping: Double) { self.response = response; self.damping = damping }
-        init(_ s: IsletSpring) { response = s.response; damping = s.damping }
-    }
+    private typealias Spring = SpringParams
     private struct Channel {
         var value = 0.0, velocity = 0.0, target = 0.0
         var spring = Spring(response: 0.3, damping: 1)
@@ -71,6 +36,8 @@ final class IslandAnimator {
     @ObservationIgnored private var thenSpring: Spring?
     /// Bezel mode (no notch): the island is a card that drips out of the top edge and floats (`goFloating`).
     @ObservationIgnored var floating = false
+    /// The screen the island is on (its frame), so frames are paced by that display's refresh, not the built-in one's.
+    @ObservationIgnored var screenFrame: CGRect?
 
     init(initial: IslandMetrics = IslandMetrics(sw: 190, sh: 34, bw: 190, bh: 0, tr: 0, br: 10, ic: 0, y: 0)) {
         metrics = initial
@@ -322,15 +289,18 @@ final class IslandAnimator {
     private func startTimer() {
         guard timer == nil else { return }
         lastTick = CACurrentMediaTime()
-        timer = FrameClock { [weak self] clock in
+        let screen = screenFrame.flatMap { f in NSScreen.screens.first { $0.frame == f } }
+        timer = FrameClock(screen: screen) { [weak self] clock, now in
             guard let self else { clock.stop(); return }
-            self.tick()
+            self.tick(now)
         }
     }
 
-    private func tick() {
-        let now = CACurrentMediaTime()
-        let dt = min(now - lastTick, 0.05)
+    /// `now` is when this frame will be on screen.
+    private func tick(_ now: CFTimeInterval) {
+        // A frame the display skipped is still stepped exactly (the springs are solved, not sliced); a long stall
+        // (the Mac waking) is capped so nothing jumps.
+        let dt = min(max(now - lastTick, 0), 0.05)
         lastTick = now
         var moving = false
         for i in 0..<channels.count {
@@ -347,7 +317,10 @@ final class IslandAnimator {
             apply(final, Array(repeating: (settle, 0), count: IslandMetrics.channelCount))
             moving = true
         }
-        if !moving { timer?.stop(); timer = nil; onSettled?() }
+        if !moving {
+            timer?.stats.report("island")
+            timer?.stop(); timer = nil; onSettled?()
+        }
     }
 
     /// Advances one channel by `dt`; true while it is still moving (or waiting out its delay).
@@ -361,17 +334,10 @@ final class IslandAnimator {
         if c.delay > 0 { return true }
         if c.value == c.target && c.velocity == 0 { return false }
 
-        // Mass-spring-damper from response and damping fraction; fixed substeps for stability.
-        let omega = 2 * Double.pi / c.spring.response
-        let k = omega * omega
-        let damp = 2 * c.spring.damping * omega
-        let steps = max(1, Int((remaining / (1.0 / 480.0)).rounded(.up)))
-        let h = remaining / Double(steps)
-        for _ in 0..<steps {
-            let a = -k * (c.value - c.target) - damp * c.velocity
-            c.velocity += a * h
-            c.value += c.velocity * h
-        }
+        // Solved exactly for the time that passed: the same path at any refresh rate.
+        var sv = SpringValue(c.value, velocity: c.velocity)
+        sv.advance(toward: c.target, c.spring, dt: remaining)
+        c.value = sv.value; c.velocity = sv.velocity
         if abs(c.value - c.target) < 0.01 && abs(c.velocity) < 0.05 {
             c.value = c.target; c.velocity = 0
             return false
