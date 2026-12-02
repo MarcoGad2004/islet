@@ -125,7 +125,8 @@ struct ControlStage: View {
 
     // Controls (2.0, layout A): the time and date in the left ear, the battery in the right (as in quick info, so
     // opening from it keeps them in place). A page: its back button and name in the left ear, its own control (a
-    // switch) in the right, so each has its own room.
+    // switch) in the right, so each has its own room. Pages without a switch (Display, Sound and the rest) leave the
+    // right ear empty, as Control Center does: the slider already shows the level and the list ticks the output.
 
     private func header(_ mode: Mode) -> some View {
         ZStack(alignment: .topLeading) {
@@ -155,8 +156,6 @@ struct ControlStage: View {
                     if let power = store.power, power.state.hasBattery { batteryChip(power.state) }
                 } else if mode == .wifi || mode == .bluetooth {
                     detailSwitch(mode)
-                } else if let r = earDetail(mode) {
-                    Text(r).font(IsletFont.body).foregroundStyle(IsletColor.secondary).lineLimit(1).transition(.opacity)
                 }
             }
             .frame(width: earWidth, height: 26, alignment: flush ? .center : .trailing)
@@ -180,15 +179,6 @@ struct ControlStage: View {
             let d = Text(date).font(flush ? .system(size: 9.5, weight: .medium) : IsletFont.body).foregroundStyle(IsletColor.secondary)
                 .quickInfoPiece(.clockDate, ns)
             if flush { VStack(spacing: 0) { t; d }.lineLimit(1) } else { HStack(spacing: 6) { t; d }.lineLimit(1) }
-        }
-    }
-
-    /// What a page other than Wi-Fi and Bluetooth shows in the right ear.
-    private func earDetail(_ mode: Mode) -> String? {
-        switch mode {
-        case .display: store.levels.map { "\(Int(($0.brightness * 100).rounded()))%" }
-        case .sound: store.levels.flatMap { $0.outputName.isEmpty ? nil : $0.outputName }
-        default: nil
         }
     }
 
