@@ -637,8 +637,8 @@ struct FansSection: View {
                 .frame(height: 96)
                 .animation(.easeInOut(duration: 0.25), value: profiles.chill)
             Caption(profiles.chill
-                    ? "The fans never stop: they idle at their lowest speed and reach full speed when the chip's hot spots reach \(MacStatsFormat.temperature(FanCurve.chill.full)). The coolest the Mac can run, and the loudest."
-                    : "Below \(MacStatsFormat.temperature(FanCurve.cool.start)) macOS runs the fans as usual (never slower than their lowest speed while they spin). From there Cool takes them and reaches full speed by \(MacStatsFormat.temperature(FanCurve.cool.full)). The Mac stays cooler, with more fan noise.")
+                    ? "The fans never go under \(MacStatsFormat.rpm(FanCurve.chill.base(min: s.fans.map(\.min).max() ?? 2300, max: s.fans.map(\.max).min() ?? 7800))), and reach full speed when the chip's hot spots reach \(MacStatsFormat.temperature(FanCurve.chill.full)). The coolest the Mac can run, and the loudest."
+                    : "The fans keep turning at their lowest speed, rise from \(MacStatsFormat.temperature(FanCurve.cool.start)) and are at full speed by \(MacStatsFormat.temperature(FanCurve.cool.full)). The Mac stays cooler, with more fan noise.")
             if let c = fans.cool { decision(c, s) }
             if power.hasHighPower {
                 VStack(alignment: .leading, spacing: 4) {
@@ -825,6 +825,7 @@ private struct CoolCurve: View {
             let x = { (c: Double) in CGFloat((min(max(c, Self.low), Self.high) - Self.low) / (Self.high - Self.low)) * w }
             let y = { (rpm: Double) in h - (h - top) * CGFloat(min(max(rpm / max(maxRPM, 1), 0), 1)) }
             let start = x(curve.start), full = x(curve.full), floorY = y(minRPM)
+            let baseY = y(curve.base(min: minRPM, max: maxRPM))
             // Cool leaves the fans to macOS below its start; Chill holds them from the lowest speed up.
             let handsOff = curve.release != nil
             let from: CGFloat = handsOff ? start : 0
@@ -843,8 +844,8 @@ private struct CoolCurve: View {
                     .fixedSize().position(x: w - 38, y: floorY + 7)
                 Path { p in
                     p.move(to: CGPoint(x: from, y: h))
-                    p.addLine(to: CGPoint(x: from, y: floorY))
-                    p.addLine(to: CGPoint(x: start, y: floorY))
+                    p.addLine(to: CGPoint(x: from, y: baseY))
+                    p.addLine(to: CGPoint(x: start, y: baseY))
                     p.addLine(to: CGPoint(x: full, y: top))
                     p.addLine(to: CGPoint(x: w, y: top))
                     p.addLine(to: CGPoint(x: w, y: h))
@@ -852,8 +853,8 @@ private struct CoolCurve: View {
                 }
                 .fill(Self.blue.opacity(0.14))
                 Path { p in
-                    p.move(to: CGPoint(x: from, y: floorY))
-                    p.addLine(to: CGPoint(x: start, y: floorY))
+                    p.move(to: CGPoint(x: from, y: baseY))
+                    p.addLine(to: CGPoint(x: start, y: baseY))
                     p.addLine(to: CGPoint(x: full, y: top))
                     p.addLine(to: CGPoint(x: w, y: top))
                 }
@@ -888,8 +889,9 @@ private struct CoolCurve: View {
     private var spoken: String {
         let start = MacStatsFormat.temperature(curve.start), full = MacStatsFormat.temperature(curve.full)
         let fans = actualRPM.map { " The fans are at \(MacStatsFormat.rpm($0)) now." } ?? ""
+        let base = MacStatsFormat.rpm(curve.base(min: minRPM, max: maxRPM))
         return (curve.release == nil
-            ? "Fan speed by temperature: always at least the lowest speed, rising from \(start) to full speed at \(full)."
+            ? "Fan speed by temperature: always at least \(base), rising from \(start) to full speed at \(full)."
             : "Fan speed by temperature: macOS runs the fans below \(start), then they rise to full speed at \(full).") + fans
     }
 

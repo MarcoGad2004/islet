@@ -8,7 +8,7 @@ enum FanHelperInfo {
     static let machService = "com.marcogad.islet.fanhelper"
     static let plistName = "com.marcogad.islet.fanhelper.plist"
     /// Raised when the protocol changes, so an older helper still registered is replaced.
-    static let version = 3
+    static let version = 4
 
     /// Only Dynamic Peninsula may talk to the helper, and the app only trusts that helper: each must be signed by the
     /// same team as the one checking. Development builds are signed by one team and releases (Developer ID) by another,
@@ -53,11 +53,16 @@ enum FanHelperInfo {
 struct FanCurve: Equatable, Sendable {
     let start: Double
     let full: Double
-    /// nil: never given back (Chill).
+    /// Where the fans go back to macOS when the reading falls this low; nil: never given back.
     let release: Double?
+    /// The speed the fans never go under while held, as a multiple of the fan's own minimum (1: the minimum). A
+    /// multiple, not a fixed speed, because minimums differ between Macs.
+    var floor: Double = 1
 
-    static let cool = FanCurve(start: 50, full: 75, release: 45)
-    static let chill = FanCurve(start: 45, full: 65, release: nil)
+    /// Owner, 2026-12-02: both hold the fans all the time. Cool keeps them at their lowest speed (about 2,300 rpm),
+    /// Chill at 1.3 times that (about 3,000 rpm on an M4 Pro), and each ramps up from there as needed.
+    static let cool = FanCurve(start: 50, full: 75, release: nil)
+    static let chill = FanCurve(start: 45, full: 65, release: nil, floor: 1.3)
 
     static func of(chill: Bool) -> FanCurve { chill ? .chill : .cool }
 
@@ -96,11 +101,15 @@ struct FanCurve: Equatable, Sendable {
         return top.reduce(0, +) / Double(top.count)
     }
 
-    /// The target for a CPU temperature, or nil below the start when macOS should have the fans (Cool).
+    /// The lowest speed this curve holds a fan at, from the fan's own minimum and maximum.
+    func base(min lo: Double, max hi: Double) -> Double { Swift.min(lo * Swift.max(floor, 1), hi) }
+
+    /// The target for a temperature, or nil below the start when macOS should have the fans (a curve with a release).
     func target(celsius t: Double, min lo: Double, max hi: Double) -> Double? {
-        guard t >= start else { return release == nil ? lo : nil }
+        let b = base(min: lo, max: hi)
+        guard t >= start else { return release == nil ? b : nil }
         let f = Swift.min(1, (t - start) / (full - start))
-        return lo + (hi - lo) * f
+        return b + (hi - b) * f
     }
 }
 
