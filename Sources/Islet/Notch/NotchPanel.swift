@@ -52,6 +52,13 @@ final class IslandHostingView: NSHostingView<IslandView> {
     private let threshold: CGFloat = 70
     /// This gesture's "began" landed on the island. A scroll that started elsewhere and drifted onto it never counts.
     private var began = false
+    /// The fingers' real travel (`FingerTravel`) when the gesture began, and whether this sideways swipe is measured by
+    /// it (the trackpad's touches are arriving) rather than by scroll points.
+    private var fingersAtBegan = 0.0
+    private var physical = false
+    /// Sideways, one mm of finger travel counts as this many points: 2 cm reaches the skip's commit point.
+    static let skipMillimetres = 20.0
+    private static var pointsPerMillimetre: CGFloat { CGFloat(IslandStore.skipDistance / skipMillimetres) }
 
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
@@ -70,6 +77,7 @@ final class IslandHostingView: NSHostingView<IslandView> {
             let q = CGPoint(x: p.x, y: isFlipped ? p.y : bounds.height - p.y)
             list = listAt?(q)
             upAllowed = swipeUpAllowedAt?(q) ?? true
+            fingersAtBegan = FingerTravel.shared.x
         }
         // Normalise to finger movement, regardless of the natural-scrolling setting: x + is right, y - is up.
         let inverted = event.isDirectionInvertedFromDevice
@@ -85,6 +93,7 @@ final class IslandHostingView: NSHostingView<IslandView> {
             if axis == .undecided && travel >= 8 && (clear || travel >= 24) {
                 if abs(accX) > abs(accY) {
                     axis = (onSideBegan?() ?? false) ? .horizontal : .ignored
+                    physical = FingerTravel.shared.live(at: event.timestamp)
                 } else {
                     // Over a list the fingers scroll it, and over the open panel's content an up never closes it.
                     let up = accY < 0
@@ -109,9 +118,10 @@ final class IslandHostingView: NSHostingView<IslandView> {
                     }
                 }
             case .horizontal:
-                samples.append((event.timestamp, accX))
+                let dx = physical ? CGFloat(FingerTravel.shared.x - fingersAtBegan) * Self.pointsPerMillimetre : accX
+                samples.append((event.timestamp, dx))
                 if samples.count > 12 { samples.removeFirst() }
-                onSideChanged?(accX)
+                onSideChanged?(dx)
             case .verticalTracked:
                 samples.append((event.timestamp, accY))
                 if samples.count > 12 { samples.removeFirst() }
@@ -133,7 +143,7 @@ final class IslandHostingView: NSHostingView<IslandView> {
         return (last.x - first.x) / CGFloat(last.t - first.t)
     }
 
-    private func reset() { axis = .undecided; accX = 0; accY = 0; fired = false; samples = []; list = nil; began = false }
+    private func reset() { axis = .undecided; accX = 0; accY = 0; fired = false; samples = []; list = nil; began = false; physical = false }
 }
 
 /// Owns the panel and the pointer/click/screen monitors that feed the store.
@@ -158,6 +168,7 @@ final class NotchController {
     func setIslandVisible(_ visible: Bool) { panel?.alphaValue = visible ? 1 : 0 }
 
     func start() {
+        FingerTravel.shared.start()
         let host = IslandHostingView(rootView: IslandView(store: store))
         host.sizingOptions = []
         host.onSwipe = { [weak self] swipe in

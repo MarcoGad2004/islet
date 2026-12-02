@@ -12,36 +12,47 @@ struct SkipState: Equatable {
         case tracking
         /// Lifted; the spring is taking it to 1 (`landing`) or 0.
         case releasing(landing: Bool)
-        /// Landed: the icon plays its push, the new name and artwork fade in. `fade` runs 0 to 1.
-        case landed(fade: Double)
+        /// Landed: the icon has pushed and the filled disc holds until the player reports the new song (2.5 s at
+        /// most), then `hand` springs 0 to 1 on Bouncy: the slot hands back and the real name arrives, together.
+        case landed
     }
 
     /// +1 next (fingers left), -1 previous (fingers right); 0 until the fingers pick a side.
     var dir = 0
     var progress = 0.0
+    /// How fast `progress` is changing (per second, smoothed): the names blur sideways with it.
+    var speed = 0.0
     var phase = Phase.tracking
     /// The song's name when the swipe began: it rolls out while the incoming one rolls in.
     var fromTitle: String
+    /// Where the song was when the swipe began, so a "previous" that restarts the same song still counts as arrived.
+    var fromPosition = 0.0
+    /// The player has reported the new song (a different name, or the same one restarted).
+    var arrived = false
+    /// After landing: 0 the disc holds, 1 handed back (Bouncy, so it can pass 1 for a beat).
+    var hand = 0.0
     /// Counts landings, so the skip icon plays its push each time.
     var pushes = 0
     /// The trackpad has ticked as the pull caught.
     var caught = false
 
     var armed: Bool { progress >= 0.5 }
-    var landedFade: Double? { if case .landed(let f) = phase { f } else { nil } }
+    var landed: Bool { phase == .landed }
 
     /// How much the slot on the swipe's side has made way for the icon (the app icon for next, the artwork for
     /// previous): 0 untouched, 1 fully replaced. After landing it hands back.
-    var slotTaken: Double {
-        if let f = landedFade { return 1 - Self.clamp((f - 0.55) / 0.45) }
-        return Self.clamp(progress * 2)
-    }
+    var slotTaken: Double { landed ? 1 - Self.clamp(hand) : Self.clamp(progress * 2) }
 
-    /// The skip icon's opacity in that slot.
-    var iconOpacity: Double {
-        if let f = landedFade { return 1 - Self.clamp((f - 0.55) / 0.45) }
-        return Self.clamp(progress * 2 - 0.15)
-    }
+    /// The slot's own content while it's taken: it shrinks away, and comes back from 65% through a clearing blur.
+    var contentScale: Double { landed ? 0.65 + 0.35 * hand : 1 - 0.35 * slotTaken }
+    var contentBlur: Double { landed ? 3 * Self.clamp(1 - hand) : 0 }
+
+    /// The skip icon's opacity and size in that slot.
+    var iconOpacity: Double { landed ? Self.clamp(1 - hand * 1.4) : Self.clamp(progress * 2 - 0.15) }
+    var iconScale: Double { landed ? 1 - 0.35 * Self.clamp(hand) : 0.6 + 0.4 * Self.clamp(progress * 2) }
+
+    /// The names' sideways motion blur, in points.
+    var motionBlur: Double { landed ? 0 : min(2.6, speed * 1.1) }
 
     static func clamp(_ x: Double) -> Double { min(max(x, 0), 1) }
 }
@@ -82,31 +93,5 @@ final class ValueSpring {
             return
         }
         update(state.value)
-    }
-}
-
-/// A plain clock over a duration (0 to 1), for the landing's fades.
-@MainActor
-final class Tween {
-    private var timer: FrameClock?
-    private let start = CACurrentMediaTime()
-    private let duration: Double
-    private let update: (Double) -> Void
-    private let done: () -> Void
-
-    init(duration: Double, update: @escaping (Double) -> Void, done: @escaping () -> Void) {
-        self.duration = duration; self.update = update; self.done = done
-        timer = FrameClock { [weak self] clock in
-            guard let self else { clock.stop(); return }
-            self.tick()
-        }
-    }
-
-    func stop() { timer?.stop(); timer = nil }
-
-    private func tick() {
-        let k = min((CACurrentMediaTime() - start) / duration, 1)
-        update(k)
-        if k >= 1 { stop(); done() }
     }
 }

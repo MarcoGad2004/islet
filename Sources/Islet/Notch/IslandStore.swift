@@ -32,7 +32,18 @@ final class IslandStore {
     /// A two-finger swipe left or right over media: skip or previous, following the fingers (SkipGesture.swift).
     private(set) var skip: SkipState?
     @ObservationIgnored private var skipSpring: ValueSpring?
-    @ObservationIgnored private var skipTween: Tween?
+    @ObservationIgnored private var skipHandSpring: ValueSpring?
+    @ObservationIgnored private var skipWait: Task<Void, Never>?
+    @ObservationIgnored private var skipLeanSpring: ValueSpring?
+    @ObservationIgnored private var skipLast: (t: CFTimeInterval, p: Double)?
+    /// The island leaning toward a skip swipe, in points (- left): it gives like a band as the fingers pull, and
+    /// springs back from their speed when they lift (2.0, owner 2026-12-02). The whole island moves by 0.75 of it and
+    /// widens by 0.9 of it, so the side the fingers pull toward stretches most.
+    private(set) var skipLean = 0.0
+    /// The way the last skip went (+1 next, -1 previous) for a few seconds after it lands, so the new cover slides in
+    /// from that side like a carousel when the player sends it.
+    private(set) var coverSlide = 0
+    @ObservationIgnored private var coverSlideTask: Task<Void, Never>?
     /// Finger travel that pulls the neighbouring song half way in (the commit point). The pull resists more the
     /// further it goes, like stretching a band: progress = 1 - 1 / (1 + travel / skipDistance), so the content leads
     /// the fingers a little at first and trails them more and more toward the commit point; it never gets all the way
@@ -813,18 +824,24 @@ final class IslandStore {
         let onMedia: Bool = if case .media? = content { true } else { false }
         guard onMedia || showsMediaPeek else { return false }
         finishSkipNow()
-        skip = SkipState(fromTitle: m.artist.isEmpty ? m.title : "\(m.title) · \(m.artist)")
+        skipLeanSpring?.stop(); skipLeanSpring = nil
+        skip = SkipState(fromTitle: Self.songName(m), fromPosition: m.position())
+        skipLast = nil
         refresh()
         return true
     }
 
-    /// Finger travel since the swipe began, in points: negative is left (next), positive right (previous).
+    private static func songName(_ m: MediaInfo) -> String { m.artist.isEmpty ? m.title : "\(m.title) · \(m.artist)" }
+
+    /// Finger travel since the swipe began, in points: negative is left (next), positive right (previous). With the
+    /// trackpad's own touches (`FingerTravel`) it's the fingers' real travel, scaled so `skipDistance` is 2 cm.
     func skipChanged(_ dx: Double) {
         if shazamPull != nil { shazamPullChanged(dx); return }
         guard var s = skip, case .tracking = s.phase else { return }
         if dx < 0 { s.dir = 1 } else if dx > 0 { s.dir = -1 }
         let wasArmed = s.armed
         s.progress = 1 - 1 / (1 + abs(dx) / Self.skipDistance)
+        trackSkipSpeed(&s)
         // The same feel as every tracked swipe: a light tick as it catches, a firm click crossing the commit point,
         // a light tick going back over it.
         if !s.caught, s.progress > 0.1 {
@@ -835,7 +852,22 @@ final class IslandStore {
             NSHapticFeedbackManager.defaultPerformer.perform(s.armed ? .levelChange : .alignment, performanceTime: .now)
         }
         skip = s
+        skipLean = Self.reduceMotion ? 0 : Self.lean(dx)
         updateSkipDepth()
+    }
+
+    /// The island's lean for this much finger travel: up to 12 pt, against the same kind of resistance as the pull.
+    private static func lean(_ dx: Double) -> Double { (dx < 0 ? -1 : 1) * 12 * (1 - 1 / (1 + abs(dx) / 150)) }
+    private static var reduceMotion: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
+
+    /// How fast the pull is moving, smoothed over a few frames.
+    private func trackSkipSpeed(_ s: inout SkipState) {
+        let now = CACurrentMediaTime()
+        if let last = skipLast, now > last.t {
+            let raw = abs(s.progress - last.p) / max(now - last.t, 1.0 / 240)
+            s.speed += (raw - s.speed) * min(1, (now - last.t) * 18)
+        }
+        skipLast = (now, s.progress)
     }
 
     /// The fingers lifted, moving at `velocity` (points per second, positive right). The spring starts from where
@@ -843,6 +875,17 @@ final class IslandStore {
     func skipEnded(velocity: Double) {
         if shazamPull != nil { shazamPullEnded(velocity: velocity); return }
         guard var s = skip, case .tracking = s.phase else { return }
+        // The lean springs back from the fingers' speed through its band (Swell: a flick wobbles, a slow pull settles).
+        let lean = skipLean
+        if lean != 0 {
+            let travel = 150 * (1 / max(1 - abs(lean) / 12, 0.05) - 1)
+            let d = 1 + travel / 150
+            skipLeanSpring?.stop()
+            skipLeanSpring = ValueSpring(from: lean, to: 0, velocity: velocity * 12 / 150 / (d * d),
+                                         response: IsletSpring.swell.response, damping: IsletSpring.swell.damping,
+                                         update: { [weak self] x in self?.skipLean = x; self?.updateSkipDepth() },
+                                         done: { [weak self] in self?.skipLean = 0; self?.updateSkipDepth() })
+        }
         guard s.dir != 0 else { skip = nil; refresh(); return }
         // Progress per second (+ is further in): the fingers' speed through the pull's resistance at this point.
         let pv = (s.dir == 1 ? -velocity : velocity) * (1 - s.progress) * (1 - s.progress) / Self.skipDistance
@@ -852,47 +895,100 @@ final class IslandStore {
         if land { s.dir == 1 ? mediaMonitor?.next() : mediaMonitor?.previous() }
         s.phase = .releasing(landing: land)
         skip = s
+        skipLast = nil
         // Landing: Glide's damping, quicker the faster the fingers went. Back out: Swell, a little elastic snap.
         let response = land ? min(max(0.34 - abs(pv) * 0.012, 0.18), 0.34) : IsletSpring.swell.response
         skipSpring?.stop()
         skipSpring = ValueSpring(from: s.progress, to: land ? 1 : 0, velocity: pv, response: response,
                                  damping: land ? IsletSpring.glide.damping : IsletSpring.swell.damping,
-                                 update: { [weak self] p in self?.skip?.progress = p; self?.updateSkipDepth() },
+                                 update: { [weak self] p in
+                                     guard let self, var s = self.skip else { return }
+                                     s.progress = p
+                                     self.trackSkipSpeed(&s)
+                                     self.skip = s
+                                     self.updateSkipDepth()
+                                 },
                                  done: { [weak self] in land ? self?.skipLanded() : self?.clearSkip() })
     }
 
-    /// The neighbour is in: the icon pushes, then the real name and artwork take over and the slot hands back.
+    /// The neighbour is in: the icon pushes and the filled disc holds until the player reports the new song (so the
+    /// old name and cover never come back for a beat), then everything hands back together.
     private func skipLanded() {
         guard var s = skip else { return }
         s.pushes += 1
-        s.phase = .landed(fade: 0)
+        s.phase = .landed
+        s.speed = 0
         skip = s
-        skipTween?.stop()
-        skipTween = Tween(duration: 0.6, update: { [weak self] k in
-            guard let self, var s = self.skip, case .landed = s.phase else { return }
-            s.phase = .landed(fade: k)
-            self.skip = s
-            self.updateSkipDepth()
-        }, done: { [weak self] in self?.clearSkip() })
+        setCoverSlide(s.dir)
+        if s.arrived { skipHandBack(); return }
+        skipWait?.cancel()
+        skipWait = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(2.5))
+            guard !Task.isCancelled else { return }
+            self?.skipHandBack()
+        }
+    }
+
+    /// The player's news while a skip is landing: a different song, or the same one restarted (a "previous" part way
+    /// into a song goes back to its start).
+    private func skipNoticeSong(_ info: MediaInfo?) {
+        guard var s = skip, !s.arrived, let info else { return }
+        switch s.phase {
+        case .releasing(landing: true), .landed: break
+        default: return
+        }
+        let restarted = s.fromPosition >= 3 && info.position() < 2
+        guard Self.songName(info) != s.fromTitle || restarted else { return }
+        s.arrived = true
+        skip = s
+        if s.landed { skipHandBack() }
+    }
+
+    /// The slot hands back and the real name arrives, on one Bouncy spring.
+    private func skipHandBack() {
+        skipWait?.cancel(); skipWait = nil
+        guard skip?.landed == true, skipHandSpring == nil else { return }
+        skipHandSpring = ValueSpring(from: 0, to: 1, velocity: 0, response: IsletSpring.bouncy.response,
+                                     damping: IsletSpring.bouncy.damping,
+                                     update: { [weak self] h in self?.skip?.hand = h; self?.updateSkipDepth() },
+                                     done: { [weak self] in self?.clearSkip() })
+    }
+
+    /// The new cover slides in from the side the skip came from; for a few seconds, in case the player is slow to send it.
+    private func setCoverSlide(_ dir: Int) {
+        coverSlide = Self.reduceMotion ? 0 : dir
+        coverSlideTask?.cancel()
+        coverSlideTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(4))
+            guard !Task.isCancelled else { return }
+            self?.coverSlide = 0
+        }
     }
 
     private func clearSkip() {
         skipSpring?.stop(); skipSpring = nil
-        skipTween?.stop(); skipTween = nil
+        skipHandSpring?.stop(); skipHandSpring = nil
+        skipWait?.cancel(); skipWait = nil
         skip = nil
-        animator.setExtra(.zero)
+        skipLast = nil
+        updateSkipDepth()
         refresh()
     }
 
     /// A new swipe while the last one is still settling: jump to its end.
     private func finishSkipNow() { if skip != nil { clearSkip() } }
 
-    /// On the peek, the shape deepens with the swipe to make room for the icon, and eases back after landing.
+    /// The lean widens the shape (the view moves it sideways). On the peek, the shape also deepens with the swipe to
+    /// make room for the icon, and eases back as the slot hands back.
     private func updateSkipDepth() {
-        guard let s = skip, presentation == .peek else { animator.setExtra(.zero); return }
-        var depth = 18 * SkipState.clamp(s.progress * 1.6)
-        if let f = s.landedFade { depth *= 1 - f * f * (3 - 2 * f) }
-        animator.setExtra(IslandMetrics(sw: 0, sh: depth, bw: 0, bh: 0, tr: 0, br: 0, ic: 0))
+        let widen = 0.9 * abs(skipLean)
+        var depth = 0.0
+        if let s = skip, presentation == .peek {
+            depth = 18 * SkipState.clamp(s.progress * 1.6)
+            if s.landed { depth *= 1 - SkipState.clamp(s.hand) }
+        }
+        guard widen > 0.01 || depth > 0.01 else { animator.setExtra(.zero); return }
+        animator.setExtra(IslandMetrics(sw: widen, sh: depth, bw: widen, bh: 0, tr: 0, br: 0, ic: 0))
     }
 
 
@@ -1682,6 +1778,7 @@ final class IslandStore {
         // carries on instead of restarting or ending early.
         let stillPaused = info != nil && info?.playing == false && !wasPlaying && mediaFresh && media?.bundleID == info?.bundleID
         media = info
+        skipNoticeSong(info)
         if stillPaused { refresh(); return }
         mediaStaleTask?.cancel()
         if info?.playing == true {

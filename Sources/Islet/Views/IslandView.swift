@@ -224,6 +224,8 @@ struct IslandView: View {
                     .clipShape(shape)
             }
         }
+        // Leaning with a skip swipe: the whole island gives a little toward the fingers (the store widens the shape).
+        .offset(x: CGFloat(store.skipLean) * 0.75)
         .environment(\.isletGlass, glass)
         // Reveal: content inside measures itself in the island's space and checks the shape's lookahead for room.
         .environment(\.isletAnimator, store.animator)
