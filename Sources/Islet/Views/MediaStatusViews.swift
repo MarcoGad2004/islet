@@ -146,38 +146,47 @@ struct MediaStatusStrip: View {
     }
 }
 
-/// The media buttons under the song, straight on the island (no card). Music and Spotify get shuffle, back, forward and
-/// repeat (read from and set in the app); their play button sits beside the name. Anything else, a browser or a player
-/// Islet can't script, gets three wide labelled buttons: back, play or pause, forward (10 s in a browser, like a
-/// video's own skip; 15 s elsewhere).
+/// The media buttons under the song, straight on the island (no card): three wide labelled buttons, back, play or pause,
+/// forward, for every player, so play and pause is always in the same place (2.0, owner's pick "C", 2026-12-02). Back and
+/// forward are 10 s in a browser (like a video's own skip) and 15 s elsewhere. Music's and Spotify's shuffle and repeat
+/// sit beside the name, with previous and next (`MediaModeButton`).
 struct MediaControlRow: View {
     let media: MediaInfo
     let monitor: MediaMonitor
 
     var body: some View {
-        let modes = media.hasShuffleRepeat
         let n = Int(media.skipSeconds)
-        Group {
-            if modes {
-                HStack(spacing: 0) {
-                    MediaRowButton(symbol: "shuffle", caption: "Shuffle", on: media.shuffle) { monitor.setShuffle(!media.shuffle) }
-                    MediaRowButton(symbol: "gobackward.\(n)", caption: "Back \(n) s", on: false) { monitor.skip(seconds: -media.skipSeconds) }
-                    MediaRowButton(symbol: "goforward.\(n)", caption: "Forward \(n) s", on: false) { monitor.skip(seconds: media.skipSeconds) }
-                    MediaRowButton(symbol: media.repeatMode == 2 ? "repeat.1" : "repeat", caption: "Repeat", on: media.repeatMode > 1) { monitor.cycleRepeat() }
-                }
-                .padding(.horizontal, 8)
-            } else {
-                HStack(spacing: 10) {
-                    MediaWideButton(symbol: "gobackward.\(n)", caption: "Back", help: "Back \(n) s", symbolFirst: true) { monitor.skip(seconds: -media.skipSeconds) }
-                    MediaWideButton(symbol: media.playing ? "pause.fill" : "play.fill", caption: media.playing ? "Pause" : "Play",
-                                    help: media.playing ? "Pause" : "Play", symbolFirst: true, primary: true) { monitor.togglePlayPause() }
-                    MediaWideButton(symbol: "goforward.\(n)", caption: "Forward", help: "Forward \(n) s", symbolFirst: false) { monitor.skip(seconds: media.skipSeconds) }
-                }
-                .frame(height: 48)
-            }
+        HStack(spacing: 10) {
+            MediaWideButton(symbol: "gobackward.\(n)", caption: "Back", help: "Back \(n) s", symbolFirst: true) { monitor.skip(seconds: -media.skipSeconds) }
+            MediaWideButton(symbol: media.playing ? "pause.fill" : "play.fill", caption: media.playing ? "Pause" : "Play",
+                            help: media.playing ? "Pause" : "Play", symbolFirst: true, primary: true) { monitor.togglePlayPause() }
+            MediaWideButton(symbol: "goforward.\(n)", caption: "Forward", help: "Forward \(n) s", symbolFirst: false) { monitor.skip(seconds: media.skipSeconds) }
         }
+        .frame(height: 48)
         .frame(maxHeight: .infinity)
-        .animation(.easeOut(duration: 0.2), value: modes)
+    }
+}
+
+/// Shuffle or repeat beside the name (Music and Spotify): a small symbol, green when on.
+struct MediaModeButton: View {
+    var symbol: String
+    var help: String
+    var on: Bool
+    var action: () -> Void
+    @State private var hover = false
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: symbol).font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(on ? Color.isletGreen : hover ? Color.isletText : Color.isletSecondary)
+                .frame(width: 34, height: 38)
+                .contentShape(Rectangle())
+                .contentTransition(.symbolEffect(.replace))
+        }
+        .buttonStyle(.isletPress)
+        .onHover { hover = $0 }
+        .animation(.easeOut(duration: 0.15), value: on)
+        .help(help)
     }
 }
 
@@ -216,29 +225,5 @@ private struct MediaWideButton: View {
 
     private var icon: some View {
         Image(systemName: symbol).font(.system(size: primary ? 15 : 19, weight: primary ? .semibold : .regular))
-    }
-}
-
-private struct MediaRowButton: View {
-    var symbol: String
-    var caption: String
-    var on: Bool
-    var action: () -> Void
-    @State private var hover = false
-
-    var body: some View {
-        Button(action: action) {
-            VStack(spacing: 3) {
-                Image(systemName: symbol).font(.system(size: 20, weight: .regular)).frame(height: 24)
-                Text(caption).font(.system(size: 9.5, weight: .medium)).lineLimit(1)
-            }
-            .foregroundStyle(on ? Color.isletGreen : hover ? Color.isletText : Color.isletSecondary)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.isletPress)
-        .onHover { hover = $0 }
-        .animation(.easeOut(duration: 0.15), value: on)
-        .help(caption)
     }
 }

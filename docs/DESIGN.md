@@ -319,7 +319,7 @@ The scan shape flows down at notch width (no bubble-out; it stays notch-wide).
     tertiary after it) beside it; previous / play-pause / next at the right (play is a 38 pt white disc with a black
     glyph); the scrubber with elapsed and total time under the title, level with the artwork's bottom quarter.
     Clicking the artwork brings the playing app forward.
-    - **A browser** has only the play / pause disc beside the title (owner's request, 2026-11-25): no previous or next track,
+    - **A browser** has nothing beside the title (owner's request, 2026-11-25; play is in the row below): no previous or next track,
       since those belong to the page. It also has no scrubber (owner's request, 2026-11-25: its reported position was wildly wrong, and a seek built on
       it landed in the wrong place). The line shows a globe and the website it plays from, then the browser: YouTube,
       Zen, or just the browser's name when the site isn't known. The site comes from the browser's window titles through
@@ -329,15 +329,16 @@ The scan shape flows down at notch width (no bubble-out; it stays notch-wide).
   - **Media row** (y 122, 62 pt high, straight on the island with no card: owner, 2026-11-25): each button an icon over a 9.5 pt caption, in equal columns. It adapts to
     the player (owner's request, 2026-11-25; `MediaInfo.isBrowser` matches the bundle ID against the common browsers, to pick the 10 s skip and the website line:
     Safari, Chrome, Firefox, Zen, Arc, Edge, Brave, Opera, Vivaldi, Orion and the like):
-    - **Music and Spotify**: shuffle, back 15 s, forward 15 s, repeat. Shuffle and repeat light green when on (repeat
+    - **Every player** (2.0, owner's pick "C", 2026-12-02: play / pause in the same place whatever is playing): three wide
+      buttons, Back, Play or Pause (white), Forward. A browser's are 10 s (what a video's own skip does); other players' are 15 s.
+    - **Music and Spotify** also have shuffle and repeat, small beside the name with previous and next (shuffle, previous,
+      next, repeat). Shuffle and repeat light green when on (repeat
       shows a "1" for one track). They are read from and set in the app itself through AppleScript (`PlayerControls`),
       because the system's now-playing commands don't reach them (Spotify ignores the adapter's shuffle, repeat and toggle
       commands and reports neither state; checked 2026-11-25). The page re-reads them every 3 s while it is open, and a
       button press shows at once and is then settled by the app's own answer. Repeat cycles off, all, one track in Music,
       and off and on in Spotify: Spotify's scripting only has repeat on or off, so it has no repeat-one-track (don't look for it). macOS asks once per app for permission to control it (System Settings > Privacy &
       Security > Automation); until it is given the buttons change and snap back.
-    - **Anything else** (a browser, Podcasts, VLC...): only back and forward, centred, as below. A browser's are 10 s (what a
-      video's own skip does) because a browser's media session doesn't take shuffle or repeat; other players' are 15 s.
     - Skips are seeks to the current position plus or minus the amount, like the scrubber, because players answer them more
       often than the skip commands. The seeked position is held for 2 s until the player's own update agrees, as browsers
       report it late.

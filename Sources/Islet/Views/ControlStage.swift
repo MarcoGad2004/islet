@@ -467,10 +467,11 @@ struct ControlStage: View {
                     }
                 }
 
-            // Players without shuffle and repeat put play in the button row below, so their name gets the width
-            // beside the cover (less the previous and next buttons, where the player has them) and two lines.
+            // Play is in the button row below for every player (2.0, option C). Players without shuffle and repeat give
+            // their name the width beside the cover (less previous and next, where the player has them) and two lines;
+            // Music and Spotify keep one line beside shuffle, previous, next and repeat.
             let modes = m.hasShuffleRepeat
-            let tw: CGFloat = modes ? 132 : 76
+            let tw: CGFloat = modes ? 142 : 76
             let wide = isMedia && !modes
             let wideWidth = (W - 68 - (m.isBrowser ? 0 : 76)) * 17 / 15
             // In the tile (option 6), the name stops short of play/pause and wraps to two lines; the name and artist
@@ -482,7 +483,7 @@ struct ControlStage: View {
             Text(m.title)
                 .font(.system(size: 17, weight: .semibold)).lineLimit(wide || !isMedia ? 2 : 1)
                 .foregroundStyle(Color.isletText)
-                .frame(width: wide ? wideWidth : isMedia ? 288 : tileTitle,
+                .frame(width: wide ? wideWidth : isMedia ? (W - 68 - tw - 6) * 17 / 15 : tileTitle,
                        height: wide || (!isMedia && twoLines) ? 44 : 22, alignment: .topLeading)
                 .scaleEffect(isMedia ? 15.0 / 17 : 13.0 / 17, anchor: .topLeading)
                 .offset(x: isMedia ? 68 : playerRect.minX + 64, y: isMedia ? 58 : tileTop)
@@ -493,7 +494,7 @@ struct ControlStage: View {
             (Text(m.artist).foregroundStyle(Color.isletSecondary)
                 + Text(m.album.isEmpty ? "" : (m.artist.isEmpty ? m.album : " · \(m.album)")).foregroundStyle(Color.isletTertiary))
                 .font(.system(size: 12.5)).lineLimit(1)
-                .slot(isMedia ? CGRect(x: 68, y: 79, width: 254, height: 17)
+                .slot(isMedia ? CGRect(x: 68, y: 79, width: modes ? W - 68 - tw - 6 : 254, height: 17)
                               : CGRect(x: playerRect.minX + 64, y: tileTop + (twoLines ? 34 : 17), width: tileText, height: 17),
                       visible: shown)
 
@@ -506,19 +507,17 @@ struct ControlStage: View {
             }.buttonStyle(.isletPress)
                 .slot(CGRect(x: W - 36 - 12, y: playerRect.minY + (tileH - 36) / 2, width: 36, height: 36), visible: mode == .controls)
 
-            // Music and Spotify: previous, play and next beside the name, in the tile and on the page. Other players
-            // have play in the button row below; they keep previous and next here, except a browser, whose next and
-            // previous are the page's own (a playlist, up next).
-            HStack(spacing: modes ? 4 : 8) {
-                if !m.isBrowser { transport("backward.fill", 17) { monitor.previous() } }
+            // Beside the name: Music and Spotify have shuffle, previous, next and repeat; other players previous and
+            // next; a browser nothing, as its next and previous are the page's own (a playlist, up next).
+            HStack(spacing: modes ? 2 : 8) {
                 if modes {
-                    Button { monitor.togglePlayPause() } label: {
-                        Image(systemName: m.playing ? "pause.fill" : "play.fill").font(.system(size: 17)).foregroundStyle(Color.black)
-                            .frame(width: 38, height: 38).background(Circle().fill(Color.white))
-                            .contentTransition(.symbolEffect(.replace))
-                    }.buttonStyle(.isletPress)
+                    MediaModeButton(symbol: "shuffle", help: "Shuffle", on: m.shuffle) { monitor.setShuffle(!m.shuffle) }
                 }
+                if !m.isBrowser { transport("backward.fill", 17) { monitor.previous() } }
                 if !m.isBrowser { transport("forward.fill", 17) { monitor.next() } }
+                if modes {
+                    MediaModeButton(symbol: m.repeatMode == 2 ? "repeat.1" : "repeat", help: "Repeat", on: m.repeatMode > 1) { monitor.cycleRepeat() }
+                }
             }
             .frame(width: tw, height: 40)
             .scaleEffect(isMedia ? 1 : 0.84, anchor: .trailing)
