@@ -54,7 +54,8 @@ final class IslandAnimator {
     /// Heading into the notch (closed or the peek): the body's lost area swells the stem for a moment.
     @ObservationIgnored private var closing = false
     /// The swell from that lost area: width and height, on springs of their own.
-    @ObservationIgnored private var bulgeW = Channel(), bulgeH = Channel()
+    @ObservationIgnored private var bulgeW = Channel()
+    @ObservationIgnored private var bulgeH = Channel()
     /// Where the shape will be ~60 ms from now, never larger than it is now: content checks it for room, so it arrives
     /// once there is room and is never cut by an edge that is about to pass it (Design/Reveal.swift).
     private(set) var lookahead: IslandMetrics
