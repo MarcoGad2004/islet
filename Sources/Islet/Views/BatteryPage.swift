@@ -272,17 +272,15 @@ struct BatteryGlyph: View {
     var bolt: Bool
     /// A tick across the body at the charge limit.
     var limit: Int?
-    /// The empty part, the nub and the limit tick.
-    var outline: Color = .isletText
 
     var body: some View {
         GeometryReader { geo in
             let h = geo.size.height
             let w = h * BatteryMetrics.bodyLength
-            BatteryBody(level: Double(percent) / 100, tint: tint, outline: outline) {
+            BatteryBody(level: Double(percent) / 100, tint: tint) {
                 ZStack(alignment: .leading) {
                     if let limit {
-                        Rectangle().fill(outline.opacity(0.6)).frame(width: 1.2, height: h + 4)
+                        Rectangle().fill(Color.isletText.opacity(0.6)).frame(width: 1.2, height: h + 4)
                             .offset(x: w * CGFloat(limit) / 100 - 0.6)
                     }
                     if bolt {

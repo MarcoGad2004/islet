@@ -48,7 +48,7 @@ A redesign that makes the notch feel like part of macOS: new Controls, smoother 
 
 - **Dynamic Peninsula's own cache grew with every update.** macOS kept a compiled copy of the face models for each version installed, up to hundreds of MB. Old copies are now removed when a new version first opens.
 - **The menu bar battery stayed white at 20%.** It now turns red at 20% on battery, like every other battery in the app.
-- **The battery in the Battery panel looked dim.** Its charge now fills in solid white (black on light glass), as clear as the percentage beside it, and turns yellow in Low Power Mode like the menu bar battery.
+- **The battery in the Battery panel looked dim.** It is now the menu bar battery drawn bigger: a solid white charge (black on light glass), green while charging, red at 20%, yellow in Low Power Mode, with the same bolt or plug.
 - **The charge limit could disappear on battery.** macOS sometimes doesn't list it while the Mac is unplugged; the last limit seen is now kept until you're back on the charger.
 - **The AirPods case card is more reliable.** It no longer blinks off and on when you move the case in your hand, and a card you swiped away stays away until you close the lid. A full earbud sitting in the case no longer shows as taken out, and AirPods in your ears near the Mac can't bring up the card. Taking an earbud out right after opening the lid no longer leaves the card showing it in. The exact percentages from macOS now reach the card once the AirPods connect, instead of usually staying rounded to the nearest ten, and old figures macOS still remembers (like the case's charge from hours ago) are no longer shown. The card asks less of the Mac while it opens, and the scan pauses while another user is logged in on screen.
 
