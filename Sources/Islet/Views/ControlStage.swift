@@ -162,6 +162,7 @@ struct ControlStage: View {
             .frame(width: earWidth, height: 26, alignment: flush ? .center : .trailing)
             .offset(x: rightEarX)
         }
+        .reveal(.primary)
         .offset(y: headerY)
         .opacity(headerFade)
     }
@@ -344,12 +345,12 @@ struct ControlStage: View {
         let inControls = mode == .controls
         let tileShape = RoundedRectangle(cornerRadius: IsletRadius.md, style: .continuous)
         // The cards behind the player and the rows: they stay while their contents fly to a page, and fade.
-        IsletCard(shape: tileShape).slot(playerRect, visible: inControls).opacity(rest)
+        IsletCard(shape: tileShape).slot(playerRect, visible: inControls, reveal: .primary).opacity(rest)
             .onTapGesture { if store.media != nil { store.showMediaPage() } }
         if store.media == nil {
-            NotPlayingFace().slot(playerRect, visible: inControls).opacity(rest)
+            NotPlayingFace().slot(playerRect, visible: inControls, reveal: .primary).opacity(rest)
         }
-        IsletCard(shape: tileShape).slot(columnRect, visible: inControls).opacity(rest)
+        IsletCard(shape: tileShape).slot(columnRect, visible: inControls, reveal: .primary).opacity(rest)
 
         if let wifi = store.wifi {
             card(rect: row(0), boxed: false, active: mode == .wifi, mode: mode, detailHeight: 232) {
@@ -373,7 +374,7 @@ struct ControlStage: View {
         if let ad = store.airdrop {
             RowFace(icon: "dot.radiowaves.left.and.right", title: "AirDrop", status: ad.mode.status, on: ad.mode != .off,
                     toggle: { ad.openAirDrop(); store.collapse() }, open: { ad.openAirDrop(); store.collapse() })
-                .slot(row(2), visible: inControls)
+                .slot(row(2), visible: inControls, reveal: .secondary)
                 .opacity(rest)
         }
 
@@ -388,7 +389,7 @@ struct ControlStage: View {
                     on: true, onColor: IsletColor.green, stacked: true,
                     toggle: { store.openInbox() }, open: { store.openInbox() })
                 .background(IsletCard(shape: tileShape))
-                .slot(messagesRect, visible: inControls)
+                .slot(messagesRect, visible: inControls, reveal: .secondary)
                 .opacity(rest)
         }
 
@@ -397,7 +398,7 @@ struct ControlStage: View {
             SliderCard(icon: "sun.max.fill", value: levels.brightness, enabled: levels.brightnessAvailable, large: bright,
                        iconAction: { if !bright { store.setControlDetail(.display) } },
                        set: { levels.setBrightness($0) }, expand: { store.setControlDetail(.display) }, extra: levels.brightnessExtra)
-                .slot(bright ? sliderBig : brightSmall, visible: inControls || bright)
+                .slot(bright ? sliderBig : brightSmall, visible: inControls || bright, reveal: .detail)
                 .opacity(rest)
             // Extended brightness on: what it costs, under the slider, and a way back to 100.
             XDRCard(extra: levels.brightnessExtra) { levels.endExtendedBrightness() }
@@ -411,7 +412,7 @@ struct ControlStage: View {
                        enabled: true, large: loud,
                        iconAction: { if loud { levels.toggleMute() } else { store.setControlDetail(.sound) } },
                        set: { levels.setVolume($0) }, expand: { store.setControlDetail(.sound) })
-                .slot(loud ? sliderBig : volumeSmall, visible: inControls || loud)
+                .slot(loud ? sliderBig : volumeSmall, visible: inControls || loud, reveal: .detail)
                 .opacity(rest)
             SoundOutputList(levels: levels).slot(CGRect(x: 0, y: 102, width: W, height: max(H - 102, 60)), visible: loud)
         }
@@ -439,6 +440,8 @@ struct ControlStage: View {
         .background(IsletCard(shape: shape).id(active).transition(.identity).opacity(active || !boxed ? 0 : rest))
         // While pieces glide in from quick info they start outside the tile, so the clip opens up until they land.
         .clipShape(RoundedRectangle(cornerRadius: IsletRadius.md, style: .continuous).inset(by: rest < 1 || !boxed ? -600 : 0))
+        // Rows and tiles arrive once the opening panel has room for them (Design/Reveal.swift).
+        .reveal(.secondary)
         .offset(x: r.minX, y: r.minY)
         .opacity(mode == .controls || active ? 1 : 0)
         .allowsHitTesting(mode == .controls || active)
@@ -579,9 +582,11 @@ struct ControlStage: View {
 
 extension View {
     /// Gives the view a rectangle on the stage. Changing the rectangle (or visibility) animates with the stage's spring.
-    func slot(_ r: CGRect, visible: Bool = true, clip: CGFloat = 0) -> some View {
+    /// `reveal`: as the panel opens, the piece arrives when the shape has room for it (Design/Reveal.swift).
+    func slot(_ r: CGRect, visible: Bool = true, clip: CGFloat = 0, reveal role: RevealRole? = nil) -> some View {
         frame(width: r.width, height: r.height, alignment: .topLeading)
             .clipShape(RoundedRectangle(cornerRadius: clip, style: .continuous))
+            .reveal(role ?? .primary, enabled: role != nil)
             .offset(x: r.minX, y: r.minY)
             .opacity(visible ? 1 : 0)
             .allowsHitTesting(visible)

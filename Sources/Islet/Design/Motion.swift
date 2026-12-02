@@ -116,6 +116,16 @@ extension AnyTransition {
     }
 }
 
+extension AnyTransition {
+    /// Leaving only: down to `exitScale` with a little blur, on Exit (a quick fade with Reduce Motion).
+    static func dematerialize(anchor: UnitPoint = .center, exitScale: CGFloat = 0.85, reduceMotion: Bool = false) -> AnyTransition {
+        if reduceMotion { return .opacity.animation(.easeOut(duration: 0.12)) }
+        return .modifier(active: DematerializeModifier(active: true, anchor: anchor, scale: exitScale),
+                         identity: DematerializeModifier(active: false, anchor: anchor, scale: exitScale))
+            .animation(IsletSpring.exit.animation)
+    }
+}
+
 extension View {
     /// One piece of island content arriving `index` places after the first (30 ms apart).
     func materializes(_ index: Int = 0, after delay: Double, anchor: UnitPoint = .center,

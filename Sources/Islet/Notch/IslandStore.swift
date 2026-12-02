@@ -329,6 +329,7 @@ final class IslandStore {
         geometry = g
         animator.floating = g?.floating == true
         animator.screenFrame = g?.screenFrame
+        animator.notch = g.flatMap { $0.mode == .notch ? (Double($0.width), Double($0.height)) : nil }
         recomputeLayout()
         if let m = targetMetrics() { animator.snap(to: m) }
     }

@@ -9,17 +9,22 @@ struct IslandView: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    /// Content materializes (DESIGN.md "Design language"): from 90% with a clearing blur on Bouncy, starting while the
-    /// shape is still opening rather than after it settles. Callers pass 1.7.6's delays; a body's 0.36 s becomes 0.14 s.
+    /// Content materializes (DESIGN.md "Design language"): from 90% with a clearing blur on Bouncy. 2.0 motion engine:
+    /// not after a fixed delay but when the shape has made room for it (`.reveal`, Design/Reveal.swift); this is the
+    /// leaving half, on Exit. (Callers still pass 1.7.6's delays; they no longer time anything.)
     private func fade(_ delay: Double = 0.36) -> AnyTransition {
-        .materialize(delay: delay >= 0.3 ? IsletMotion.contentDelayBody : delay, reduceMotion: reduceMotion)
+        .revealing(reduceMotion: reduceMotion)
     }
 
-    /// Wings content: arrives the same way; leaving, it draws in toward the notch with the wings (to 82%) as it fades
-    /// on Exit, so nothing is left over the glass strip or the desktop while the shape pulls in past it.
+    /// Wings content: leaving, it draws in toward the notch with the wings (to 82%) as it fades on Exit, so nothing is
+    /// left over the glass strip or the desktop while the shape pulls in past it.
     private func wingsFade(_ delay: Double) -> AnyTransition {
-        .materialize(delay: delay <= 0.12 ? IsletMotion.contentDelayWings : delay, exitScale: 0.82, reduceMotion: reduceMotion)
+        .revealing(exitScale: 0.82, reduceMotion: reduceMotion)
     }
+
+    /// A whole presentation's content arriving: once the top of it fits in the shape (the rest is clipped by the shape
+    /// while the body is still opening below).
+    private static let band: CGFloat = 48
 
     /// The level moving from the row under the unlock to its own place: one spring for every piece.
     static let glide = Animation.spring(response: 0.42, dampingFraction: 0.86)
@@ -70,7 +75,7 @@ struct IslandView: View {
                 switch pres {
                 case .enrol:
                     if let e = store.enrolment {
-                        EnrolView(model: e).frame(width: 380, height: 214).padding(.top, top).transition(fade())
+                        EnrolView(model: e).frame(width: 380, height: 214).padding(.top, top).reveal(band: Self.band).transition(fade())
                     }
                 case .scan:
                     EmptyView()
@@ -82,18 +87,22 @@ struct IslandView: View {
                     } else {
                         // From quick info its pieces glide in, so the panel itself doesn't fade (the rest of it does).
                         ExpandedView(store: store).padding(.top, top)
+                            .reveal(band: Self.band, enabled: !store.expandedFromQuickInfo)
+                            // From quick info its pieces glide into place, so nothing inside waits for room either.
+                            .environment(\.isletAnimator, store.expandedFromQuickInfo ? nil : store.animator)
                             .transition(store.expandedFromQuickInfo
                                         ? .asymmetric(insertion: .identity, removal: .opacity.animation(.easeOut(duration: 0.12)))
                                         : fade())
                     }
                 case .notification:
                     if case .notification(let n)? = content {
-                        NotificationCard(store: store, item: n).transition(fade(0.2))
+                        NotificationCard(store: store, item: n).reveal(band: Self.band).transition(fade(0.2))
                     }
                 case .wings, .lockWings, .lockHint, .levelWings, .eventWings, .chin:
                     if let c = content {
                         CompactContentView(content: c, store: store, wings: pres != .chin, lockBar: pres == .lockWings || pres == .lockHint,
                                            levelBody: pres == .levelWings, hintBody: pres == .lockHint, eventBar: pres == .eventWings)
+                            .reveal(band: Self.band, enabled: !levelGlide(content))
                             .id(key).transition(levelGlide(content) ? .asymmetric(insertion: .identity, removal: .opacity.animation(.easeOut(duration: 0.1)))
                                                 : pres == .chin ? fade(0.36) : wingsFade(pres == .levelWings || pres == .lockHint ? 0.2 : 0.12))
                         // A speed test: its glow bar fills along the bottom edge, inside the corners.
@@ -108,10 +117,10 @@ struct IslandView: View {
                 case .earbuds:
                     if case .earbuds(let e)? = content {
                         EarbudsView(store: store, reading: e)
-                            .transition(.materialize(delay: 0.1, reduceMotion: reduceMotion))
+                            .reveal(band: Self.band).transition(.revealing(reduceMotion: reduceMotion))
                     } else if case .accessory(let a)? = content {
                         AccessoryAlertView(store: store, alert: a)
-                            .transition(.materialize(delay: 0.1, reduceMotion: reduceMotion))
+                            .reveal(band: Self.band).transition(.revealing(reduceMotion: reduceMotion))
                     }
                 case .shazam:
                     if case .shazam(let s)? = content {
@@ -216,6 +225,10 @@ struct IslandView: View {
             }
         }
         .environment(\.isletGlass, glass)
+        // Reveal: content inside measures itself in the island's space and checks the shape's lookahead for room.
+        .environment(\.isletAnimator, store.animator)
+        .environment(\.isletSpaceWidth, NotchGeometry.panelWidth)
+        .coordinateSpace(.named(Reveal.space))
         .contentShape(shape)
         .onTapGesture { store.click() }
         .frame(width: NotchGeometry.panelWidth,
