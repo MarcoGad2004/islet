@@ -47,7 +47,19 @@ final class FanControl {
     /// An older helper turned a request down: no connecting until then, so it can reach its minute with none and quit.
     @ObservationIgnored private var outdatedUntil: Date?
     static let outdatedWait: TimeInterval = 70
-    static let outdatedNote = "The fan helper from the last build is still running. It quits by itself within a minute, and Cool starts then.
+    static let outdatedNote = "The fan helper from the last build is still running. It quits by itself within a minute, and Cool starts then."
+    /// The helper is registered but never answers: launchd can't start it (seen 2026-12-02 on the M4 Pro: a
+    /// registration left over from an older copy of the app, "Could not find and/or execute program"). Only
+    /// registering it again fixes that.
+    static let brokenNote = "The fan helper isn't starting. Reinstall it to fix this."
+    private static let brokenKey = "fanHelperBroken"
+    /// Kept across launches: macOS still calls the helper allowed, so only this says it isn't working.
+    private var broken: Bool {
+        get { UserDefaults.standard.bool(forKey: Self.brokenKey) }
+        set { UserDefaults.standard.set(newValue, forKey: Self.brokenKey) }
+    }
+    /// A request is out and nothing has come back yet.
+    @ObservationIgnored private var awaitingReply = false
     /// The request waiting on that check.
     @ObservationIgnored private var pendingSend: ((FanHelperProtocol, @escaping (Bool, String?) -> Void) -> Void)?
     /// Told when an older helper turned a request down, so a profile can try again once it has quit.
@@ -61,7 +73,7 @@ final class FanControl {
     /// Re-reads the helper's registration (it can change in System Settings at any time).
     func refresh() {
         switch service.status {
-        case .enabled: helper = .ready
+        case .enabled: helper = broken ? .failed(Self.brokenNote) : .ready
         case .requiresApproval: helper = .needsApproval
         case .notRegistered, .notFound: helper = .notInstalled
         @unknown default: helper = .notInstalled
@@ -71,6 +83,20 @@ final class FanControl {
 
     /// Registers the helper. macOS then asks for it to be allowed in Login Items, which takes the admin password.
     func install() {
+        // A registration that doesn't work is taken away first, so launchd forgets where it looked for the helper.
+        guard !broken && service.status != .enabled else {
+            dropConnection()
+            Task {
+                try? await service.unregister()
+                broken = false
+                register()
+            }
+            return
+        }
+        register()
+    }
+
+    private func register() {
         do {
             try service.register()
         } catch {
@@ -79,6 +105,21 @@ final class FanControl {
         }
         refresh()
         if helper == .needsApproval { SMAppService.openSystemSettingsLoginItems() }
+    }
+
+    /// No answer came before the connection dropped or the wait ran out: the helper isn't running.
+    private func helperNotAnswering() {
+        guard awaitingReply else { return }
+        awaitingReply = false
+        Self.log.error("the fan helper isn't answering")
+        broken = true
+        helper = .failed(Self.brokenNote)
+        busy = false
+        // The profile stays chosen, so its page shows what's wrong and the Reinstall button.
+        mode = .automatic
+        stopHeartbeat()
+        connection?.invalidate()
+        connection = nil
     }
 
     func openLoginItems() { SMAppService.openSystemSettingsLoginItems() }
@@ -146,16 +187,19 @@ final class FanControl {
             guard let self, sent == self.request, self.busy else { return }
             Self.log.error("request \(sent) got no answer in 30 s")
             self.busy = false
-            self.note = "The fan helper didn't answer. Try again."
+            if self.awaitingReply { self.helperNotAnswering() } else { self.note = "The fan helper didn't answer. Try again." }
         }
         // An older helper still running from before an update doesn't know the newer calls: let it go (it quits a
         // minute after its last connection) and say so, rather than sending it something it can't answer.
         guard helperVersionChecked else {
             pendingSend = call
+            awaitingReply = true
             proxy.status { [weak self] status in
                 let version = status[FanHelperStatus.version] as? Int ?? 0
                 Task { @MainActor [weak self] in
                     Self.log.info("helper version \(version) (request \(sent))")
+                    self?.awaitingReply = false
+                    self?.broken = false
                     guard let self, sent == self.request else { return }
                     let call = self.pendingSend
                     self.pendingSend = nil
@@ -177,10 +221,12 @@ final class FanControl {
             return
         }
         startHeartbeat()
+        awaitingReply = true
         call(proxy) { [weak self] ok, message in
             Task { @MainActor [weak self] in
                 // Only the newest request's answer counts: one pressed over says nothing about the fans now.
                 Self.log.info("request \(sent) answered: \(ok) \(message ?? "")")
+                self?.awaitingReply = false
                 guard let self, sent == self.request else { return }
                 self.busy = false
                 if !ok {
@@ -232,6 +278,7 @@ final class FanControl {
             let lost: @Sendable () -> Void = { [weak self] in
                 Task { @MainActor [weak self] in
                     guard let self else { return }
+                    if self.awaitingReply { self.helperNotAnswering(); return }
                     self.connection = nil
                     self.helperVersionChecked = false
                     if self.mode != .automatic {
