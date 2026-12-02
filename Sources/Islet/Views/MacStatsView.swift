@@ -696,7 +696,10 @@ struct FansSection: View {
                     if case .failed(let why) = fans.helper {
                         Text(why).font(.system(size: 11)).foregroundStyle(Color.isletRedText).padding(.top, 6)
                     }
-                    Pill(title: "Install Fan Helper…", chevron: false) { fans.install() }.padding(.top, 8)
+                    Pill(title: fans.helper == .notInstalled ? "Install Fan Helper…" : "Reinstall Fan Helper…", chevron: false) {
+                        fans.install()
+                    }
+                    .padding(.top, 8)
                 }
             }
         }
