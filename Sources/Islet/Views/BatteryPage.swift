@@ -182,6 +182,8 @@ struct EnergyModeRow: View {
                     picker(mode, fill: true)
                     if let e = controller.error {
                         Text(e).font(.system(size: 11)).foregroundStyle(Color.isletRedText).lineLimit(2)
+                    } else if let p = profileNote {
+                        Text(p).font(.system(size: 11)).foregroundStyle(IsletInk.secondary).fixedSize(horizontal: false, vertical: true)
                     }
                 }
             } else {
@@ -190,6 +192,8 @@ struct EnergyModeRow: View {
                         Text("Energy Mode").font(.system(size: 12, weight: .semibold)).foregroundStyle(IsletInk.primary)
                         if let e = controller.error {
                             Text(e).font(.system(size: 10)).foregroundStyle(Color.isletRedText).lineLimit(1).minimumScaleFactor(0.8)
+                        } else if let p = profileNote {
+                            Text(p).font(.system(size: 10)).foregroundStyle(IsletInk.secondary).lineLimit(1).minimumScaleFactor(0.8)
                         } else {
                             Text(onAC ? "On power adapter" : "On battery").font(.system(size: 10)).foregroundStyle(IsletInk.secondary)
                         }
@@ -202,9 +206,18 @@ struct EnergyModeRow: View {
         }
     }
 
+    /// While a fan profile set Energy Mode (Fan profiles, 2.0). Choosing a mode here ends it.
+    private var profileNote: String? {
+        let profiles = FanProfiles.shared
+        if profiles.profile == .quiet { return "Set by the Quiet fan profile" }
+        if profiles.profile == .cool && profiles.highPower { return "Set by the Cool fan profile" }
+        return nil
+    }
+
     private func picker(_ mode: PowerModeController.Mode, fill: Bool) -> some View {
         HStack(spacing: 2) {
-            ForEach(Self.order, id: \.0) { item in
+            // High Power only where this Mac has it.
+            ForEach(Self.order.filter { $0.0 != .high || controller.hasHighPower || mode == .high }, id: \.0) { item in
                 let selected = item.0 == mode
                 Button { controller.set(item.0, onAC: onAC) } label: {
                     HStack(spacing: 5) {

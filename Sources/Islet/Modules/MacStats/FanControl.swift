@@ -2,8 +2,8 @@ import Foundation
 import Observation
 import ServiceManagement
 
-/// Manual fan control (DESIGN.md "Mac Stats (1.7)", Fans page): installs the root fan helper with `SMAppService`, asks
-/// it for Automatic, a speed, or Full Speed, and checks in while it holds the fans, so the helper gives them back as soon
+/// Fan control (DESIGN.md "Mac Stats (1.7)", Fans page; "Fan profiles (2.0)"): installs the root fan helper with
+/// `SMAppService`, asks it for Automatic, a speed, Full Speed or the Cool curve, and checks in while it holds the fans, so the helper gives them back as soon
 /// as the app goes away (RESEARCH.md "Mac Stats").
 @MainActor @Observable
 final class FanControl {
@@ -25,6 +25,8 @@ final class FanControl {
         case automatic
         case manual(rpm: Double)
         case full
+        /// The Cool profile's curve, run by the helper (`FanHelperInfo.coolTarget`).
+        case cool
     }
 
     private(set) var helper: Helper = .notInstalled
@@ -38,6 +40,14 @@ final class FanControl {
     /// Counts requests, so an older one's late answer can't undo a newer choice.
     @ObservationIgnored private var request = 0
     @ObservationIgnored private var heartbeat: Task<Void, Never>?
+    /// Whether the running helper is this version's (checked once per connection).
+    @ObservationIgnored private var helperVersionChecked = false
+    /// The request waiting on that check.
+    @ObservationIgnored private var pendingSend: ((FanHelperProtocol, @escaping (Bool, String?) -> Void) -> Void)?
+    /// Told when an older helper turned a request down, so a profile can try again once it has quit.
+    @ObservationIgnored var onHelperOutdated: (() -> Void)?
+    /// Told when the helper gave the fans back on its own (hot, asleep, the helper stopped), so the profile follows.
+    @ObservationIgnored var onHandedBack: (() -> Void)?
     @ObservationIgnored private let service = SMAppService.daemon(plistName: FanHelperInfo.plistName)
 
     init() { refresh() }
@@ -100,12 +110,44 @@ final class FanControl {
         send { proxy, reply in proxy.setFullSpeed(reply: reply) }
     }
 
-    private func send(_ call: (FanHelperProtocol, @escaping (Bool, String?) -> Void) -> Void) {
+    /// The Cool profile. Quick: the helper takes the fans itself once the CPU is warm enough.
+    func setCool() {
+        mode = .cool
+        send { proxy, reply in proxy.setCool(reply: reply) }
+    }
+
+    private func send(_ call: @escaping (FanHelperProtocol, @escaping (Bool, String?) -> Void) -> Void) {
         guard let proxy = proxy() else { mode = .automatic; return }
         request += 1
         let sent = request
         busy = true
         note = nil
+        // An older helper still running from before an update doesn't know the newer calls: let it go (it quits a
+        // minute after its last connection) and say so, rather than sending it something it can't answer.
+        guard helperVersionChecked else {
+            pendingSend = call
+            proxy.status { [weak self] status in
+                let version = status[FanHelperStatus.version] as? Int ?? 0
+                Task { @MainActor [weak self] in
+                    guard let self, sent == self.request else { return }
+                    let call = self.pendingSend
+                    self.pendingSend = nil
+                    if version >= FanHelperInfo.version, let call {
+                        self.helperVersionChecked = true
+                        self.request -= 1
+                        self.send(call)
+                    } else {
+                        self.busy = false
+                        self.mode = .automatic
+                        self.connection?.invalidate()
+                        self.connection = nil
+                        self.note = "The fan helper from the last version is still running. It stops within a minute; then try again."
+                        self.onHelperOutdated?()
+                    }
+                }
+            }
+            return
+        }
         startHeartbeat()
         call(proxy) { [weak self] ok, message in
             Task { @MainActor [weak self] in
@@ -138,6 +180,7 @@ final class FanControl {
                         self.mode = .automatic
                         self.note = reason
                         self.stopHeartbeat()
+                        self.onHandedBack?()
                     }
                 }
             }
@@ -161,9 +204,11 @@ final class FanControl {
                 Task { @MainActor [weak self] in
                     guard let self else { return }
                     self.connection = nil
+                    self.helperVersionChecked = false
                     if self.mode != .automatic {
                         self.mode = .automatic
                         self.note = "The fan helper stopped, so macOS has the fans again."
+                        self.onHandedBack?()
                     }
                     self.busy = false
                     self.stopHeartbeat()
@@ -186,6 +231,7 @@ final class FanControl {
         stopHeartbeat()
         connection?.invalidate()
         connection = nil
+        helperVersionChecked = false
         mode = .automatic
     }
 }

@@ -8,8 +8,13 @@ import Foundation
 ///
 /// It gives the fans back when the app goes away or stops checking in, when the CPU gets hot, before sleep, on SIGTERM,
 /// and once when it starts, in case a crash left them held.
+///
+/// Cool (2.0): the helper follows a curve from the CPU temperature (`FanHelperInfo.coolTarget`). It takes the fans only
+/// once the CPU reaches the curve's start and gives them back to macOS (which stops them) once it has cooled below the
+/// release point for a while; through all of that the mode stays `cool`. At the hand-back temperature it holds them at
+/// full speed rather than giving them back, since that's already the most cooling there is.
 final class FanController {
-    enum Mode: String { case automatic, manual, full }
+    enum Mode: String { case automatic, manual, full, cool }
 
     let queue = DispatchQueue(label: "com.marcogad.islet.fanhelper.smc")
     private let smc: SMC
@@ -28,11 +33,17 @@ final class FanController {
     private var _latest = 0
     func arrived() -> Int { latestLock.withLock { _latest += 1; return _latest } }
     private func overtaken(_ request: Int) -> Bool { latestLock.withLock { _latest != request } }
+    /// The newest request's number, for the helper's own takeovers: a request from the app arriving meanwhile wins.
+    private func currentRequest() -> Int { latestLock.withLock { _latest } }
     /// Connections from the app that are open.
     var connections = 0 {
         didSet { if connections == 0 { idleSince = Date(); handBack("Dynamic Peninsula closed") } }
     }
     private var idleSince = Date()
+    /// Cool: whether the helper holds the fans now (false while macOS has them, below the curve's start).
+    private var engaged = false
+    /// Cool: since when the CPU has been at or below the release point while engaged.
+    private var coolSince: Date?
 
     init?() {
         guard let smc = SMC() else { return nil }
@@ -66,29 +77,104 @@ final class FanController {
         guard !overtaken(request) else { return (true, nil) }
         lastHeard = Date()
         reason = nil
+        if mode == .cool && !engaged { mode = .automatic }
         if mode == .automatic {
-            // A takeover already started keeps its unlock: writing it again would start the SMC's wait over.
-            if !unlocked {
-                guard smc.write("Ftst", [1]) else { return (false, "The fans can't be changed.") }
-                unlocked = true
+            switch takeOver(request: request) {
+            case .overtaken: return (true, nil)
+            case .failed(let why): return (false, why)
+            case .taken: break
             }
-            // The mode is refused for a few seconds after the unlock (about 6 s on an M4 Pro), longer right after the
-            // fans were given back.
-            var taken = false
-            for _ in 0..<40 where !taken {
-                if overtaken(request) { return (true, nil) }
-                taken = (0..<fans).allSatisfy { smc.write("F\($0)Md", [1]) }
-                if !taken { Thread.sleep(forTimeInterval: 0.5) }
-            }
-            guard taken else {
-                handBack(nil, force: true)
-                return (false, "macOS didn't hand over the fans. Try again in a few seconds.")
-            }
-            unlocked = false
         }
+        engaged = false
+        coolSince = nil
         mode = target == nil ? .full : .manual
         rpm = target ?? (smc.number("F0Mx") ?? 0)
         return apply() ? (true, nil) : (false, "A fan didn't take the new speed.")
+    }
+
+    /// Cool: from now on the helper follows the curve. Takes the fans at once only if the CPU is already warm enough.
+    func setCool(request: Int) -> (Bool, String?) {
+        guard fans > 0 else { return (false, "This Mac has no fans.") }
+        guard !overtaken(request) else { return (true, nil) }
+        lastHeard = Date()
+        reason = nil
+        if mode == .manual || mode == .full {
+            // Held already: stay held and let the curve set the speed (the next check may give them back).
+            mode = .cool
+            engaged = true
+            coolSince = nil
+            followCurve()
+            return (true, nil)
+        }
+        mode = .cool
+        engaged = false
+        coolSince = nil
+        if let t = cpuAverage(), t >= FanHelperInfo.coolStartCelsius { engage(request: request) }
+        return (true, nil)
+    }
+
+    private enum TakeOver { case taken, overtaken, failed(String) }
+
+    /// `Ftst` = 1, then each fan's mode to manual once the SMC accepts it.
+    private func takeOver(request: Int) -> TakeOver {
+        // A takeover already started keeps its unlock: writing it again would start the SMC's wait over.
+        if !unlocked {
+            guard smc.write("Ftst", [1]) else { return .failed("The fans can't be changed.") }
+            unlocked = true
+        }
+        // The mode is refused for a few seconds after the unlock (about 6 s on an M4 Pro), longer right after the
+        // fans were given back.
+        var taken = false
+        for _ in 0..<40 where !taken {
+            if overtaken(request) { return .overtaken }
+            taken = (0..<fans).allSatisfy { smc.write("F\($0)Md", [1]) }
+            if !taken { Thread.sleep(forTimeInterval: 0.5) }
+        }
+        guard taken else {
+            handBack(nil, force: true)
+            return .failed("macOS didn't hand over the fans. Try again in a few seconds.")
+        }
+        unlocked = false
+        return .taken
+    }
+
+    /// Cool: takes the fans and sets them from the curve. A failed takeover leaves macOS with them; the next check
+    /// tries again.
+    private func engage(request: Int) {
+        guard case .taken = takeOver(request: request) else {
+            // `takeOver` may have handed back (mode automatic): Cool is still what was asked for.
+            if !overtaken(request) { mode = .cool }
+            engaged = false
+            return
+        }
+        guard mode == .cool else { return }
+        engaged = true
+        coolSince = nil
+        followCurve()
+    }
+
+    /// Cool, engaged: each fan's target from the CPU temperature; full speed at or past the hand-back temperature.
+    private func followCurve() {
+        let t = cpuAverage() ?? FanHelperInfo.coolStartCelsius
+        for i in 0..<fans {
+            let lo = smc.number("F\(i)Mn") ?? 0, hi = smc.number("F\(i)Mx") ?? 0
+            let target = FanHelperInfo.coolTarget(celsius: max(t, FanHelperInfo.coolStartCelsius), min: lo, max: hi) ?? lo
+            _ = smc.writeFloat("F\(i)Tg", t >= FanHelperInfo.handBackCelsius ? hi : min(max(target, lo), hi))
+        }
+        rpm = smc.number("F0Tg") ?? 0
+    }
+
+    /// Cool: gives the fans to macOS but stays in Cool, to take them again when the CPU warms up.
+    func release() {
+        guard mode == .cool else { return }
+        if engaged || unlocked {
+            for i in 0..<max(fans, 0) { _ = smc.writeFloat("F\(i)Tg", 0) }
+            smc.write("Ftst", [0])
+        }
+        unlocked = false
+        engaged = false
+        coolSince = nil
+        rpm = 0
     }
 
     /// Writes each fan's target for the mode held now.
@@ -110,13 +196,42 @@ final class FanController {
         for i in 0..<max(fans, 0) { _ = smc.writeFloat("F\(i)Tg", 0) }
         smc.write("Ftst", [0])
         unlocked = false
+        engaged = false
+        coolSince = nil
         if mode != .automatic, let reason { self.reason = reason }
         mode = .automatic
         rpm = 0
     }
 
+    /// Before sleep: the fans go back to macOS. Cool stays chosen and picks up again after the wake.
+    func willSleep() {
+        if mode == .cool { release() } else { handBack("The Mac went to sleep") }
+    }
+
+    /// After a wake the app hasn't had a chance to check in yet: don't count the sleep against it.
+    func didWake() { lastHeard = Date() }
+
     private func check() {
-        if mode != .automatic {
+        if mode == .cool {
+            if Date().timeIntervalSince(lastHeard) > FanHelperInfo.heartbeatTimeout {
+                handBack("Dynamic Peninsula stopped answering")
+            } else if let t = cpuAverage() {
+                if !engaged {
+                    if t >= FanHelperInfo.coolStartCelsius { engage(request: currentRequest()) }
+                } else if t <= FanHelperInfo.coolReleaseCelsius {
+                    if coolSince == nil { coolSince = Date() }
+                    if let since = coolSince, Date().timeIntervalSince(since) >= FanHelperInfo.coolReleaseSeconds { release() }
+                    else { followCurve() }
+                } else {
+                    coolSince = nil
+                    // The SMC can still be putting a fan back to automatic from just before: take it again.
+                    if (0..<fans).contains(where: { smc.number("F\($0)Md") != 1 }) {
+                        for i in 0..<fans { smc.write("F\(i)Md", [1]) }
+                    }
+                    followCurve()
+                }
+            }
+        } else if mode != .automatic {
             if Date().timeIntervalSince(lastHeard) > FanHelperInfo.heartbeatTimeout {
                 handBack("Dynamic Peninsula stopped answering")
             } else if let t = cpuAverage(), t >= FanHelperInfo.handBackCelsius {

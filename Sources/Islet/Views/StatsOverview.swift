@@ -276,7 +276,7 @@ struct LegendDot: View {
 
 // MARK: - Temperature and fans
 
-/// CPU, GPU and SSD in three chips (Temperature page), then the fans' speeds with their mode chip (Fans page).
+/// CPU, GPU and SSD in three chips, then the fans' speeds with their profile chip. Both open the Temperature & Fans page.
 struct TemperatureCard: View {
     let snapshot: MacStatsSnapshot
     let openTemperature: () -> Void
@@ -308,9 +308,12 @@ struct TemperatureCard: View {
                 HStack(spacing: 6) {
                     Text("Fans").font(IsletFont.headline).foregroundStyle(IsletColor.label)
                     Spacer()
-                    Text(s.fans.map { MacStatsFormat.rpm($0.rpm).replacingOccurrences(of: " rpm", with: "") }.joined(separator: " · ") + " rpm")
+                    // "Off" once when they're all stopped, not "Off · Off rpm".
+                    Text(s.fans.allSatisfy { $0.rpm < 1 } ? "Off"
+                         : s.fans.map { MacStatsFormat.rpm($0.rpm).replacingOccurrences(of: " rpm", with: "") }.joined(separator: " · ") + " rpm")
                         .font(IsletFont.numbers(IsletFont.body)).foregroundStyle(IsletColor.label)
-                    Chip(title: s.fansHeld ? "Manual" : "Auto", chevron: true, action: openFans)
+                    Chip(title: FanProfiles.shared.profile == .automatic ? "Auto" : FanProfiles.shared.profile.title,
+                         chevron: true, action: openFans)
                 }
             }
         }

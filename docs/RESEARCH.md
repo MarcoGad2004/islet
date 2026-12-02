@@ -798,6 +798,23 @@ helper before the app. Checked with `codesign -v -R` on both builds (and `/bin/l
 works from a Debug build in DerivedData, what Login Items shows for it, and that the 6 s take-over doesn't trip XPC
 timeouts.
 
+## Fan profiles (2.0, 2026-12-02)
+
+- **Levers**: Quiet = Energy Mode Low Power (`pmset -b|-c powermode 1`, or `lowpowermode 1` on Macs without High Power
+  and Intel laptops), through the existing sudoers rule, which now also covers `lowpowermode 0|1` (an older rule is
+  installed again once on a Mac that needs it). Cool = the fan helper (protocol version 2, `setCool`) following a curve
+  from the CPU average, taking the fans with the usual `Ftst` unlock only once the CPU reaches 60°C, so the fans stay
+  off (macOS's) when cool. Below the minimum (2,317 rpm here) the fans can't turn, so Cool goes from off straight to a
+  low hum.
+- **Which Macs have High Power**: assumed where `pmset -g` lists `powermode` rather than `lowpowermode`; after setting
+  it the app reads it back, and if it didn't hold anywhere remembers that (`powerModeNoHighPower`) and hides it.
+- **An old helper after an update**: the new app asks the running helper's version before its first request; a 1.x
+  helper (version 1) doesn't know `setCool`, so the app lets go of it (it quits a minute after its last connection)
+  and retries Cool after 70 s.
+- **To check on the M4 Pro**: that Cool engages at 60°C and lets go after 30 s at 55°C without the fans pulsing; sleep
+  with Cool engaged (released before sleep, taken again after the wake when warm); `pmset -g custom` lists both
+  sources' `powermode`; High Power on battery on this Mac; quitting restores Energy Mode.
+
 ## AirPods case (1.7.1, 2026-11-24)
 
 Can the Mac tell the AirPods are in the case with its lid open? Yes. An open case advertises over Bluetooth LE (Apple

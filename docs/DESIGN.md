@@ -1265,6 +1265,37 @@ A page between Battery and Face Unlock, in the usual grouped form:
 - The Features list (status page and setup) has one row, "Mac Stats", with its switch; the parts are on this page.
 - Each meter's row has its colour as a small square (faded while "Colour each part" is off).
 
+### Fan profiles (2.0, owner 2026-12-02)
+
+Approved mock-up: <https://claude.ai/artifact/9HBjkXDcNBspXzZPoF9xeJ>. The Fans page is gone: temperatures and fans are
+one page, "Temperature & Fans" ("Temperature" on a Mac without fans), opened from both rows of the Stats panel's
+Temperature card (owner, 2026-12-02). Under the temperatures: "Fans", the count and range, each fan with its bar, then
+"Profile", a four-way switch styled like Energy Mode: **Automatic · Quiet · Cool · Manual**. Full Speed is no longer a
+mode: it's the Manual slider's far end ("Quietest" to "Full Speed").
+
+- **Automatic**: macOS runs the fans and the power.
+- **Quiet**: Low Power Mode on battery and on the power adapter; the fans stay with macOS (never forced off). Shows
+  "Energy Mode · Low Power" (yellow, tortoise) and two lines: what it does, and that another profile puts Energy Mode
+  back. Works without the fan helper or "Let me control the fans" (it needs only the Energy Mode password, once).
+- **Cool**: the helper's curve: off below 60°C (macOS has the fans), their minimum at 60°C rising to their maximum at
+  85°C, given back to macOS after 30 s at or under 55°C, held at full speed from 90°C. A small chart of the curve in
+  teal with the CPU now marked; temperatures in the Mac's own unit. Energy Mode untouched, but on Macs with High Power
+  an "Also use High Power" switch (off by default; owner: offer it, never force it), "Off again when you leave Cool".
+  Where High Power only takes on the power adapter the line says so.
+- **Manual**: the 1.7 slider. Cool and Manual show the shield line (back to Automatic when the app quits, the Mac
+  sleeps or restarts, or at 90°C). Without "Let me control the fans" they show a "Let Me Control the Fans" pill;
+  without the helper, the 1.7 install or Login Items steps.
+- Energy Mode set by a profile goes back to how it was when another profile is chosen and when the app quits.
+  Changing Energy Mode by hand (battery page or System Settings) ends Quiet, or Cool's High Power, and the choice
+  stands. The battery page's Energy Mode then reads "Set by the Quiet (Cool) fan profile" under the switch, and only
+  offers High Power on Macs that have it.
+- Quiet and Cool are remembered and picked up at launch (without a password prompt; if the Energy Mode permission is
+  missing, it starts Automatic). Manual isn't. Sleep: Cool gives the fans to macOS and picks up after the wake.
+- The Stats panel's Fans row: "Off" when all are stopped, else each fan's rpm, and a chip with the profile ("Auto",
+  "Quiet", "Cool", "Manual"). The menu bar's fan unit reads "cool" while Cool holds the fans ("manual" for Manual).
+- Intel Macs: Automatic and Quiet work; Cool and Manual need Apple silicon's fan sequence (untested on Intel). A Mac
+  without fans has no Fans section (Low Power is already on the battery page).
+
 ## AirPods case (1.7.1, owner's request, 2026-11-24)
 
 - Only for AirPods that were added (1.7.6, owner's request, 2026-11-28: other people's cases nearby set it off). Under

@@ -159,4 +159,22 @@ final class MacStatsTests: XCTestCase {
         let c = MacStatsMenuBarContent.make(s, levels: [:], temperatureLevel: .normal, fahrenheit: false, on: { _ in true })
         XCTAssertEqual(c.bars.map(\.part), [.performance, .gpu, .memory])
     }
+
+    /// The Cool fan profile's curve (Fan profiles, 2.0): off below the start, the minimum there, the maximum at full.
+    func testCoolCurve() {
+        XCTAssertNil(FanHelperInfo.coolTarget(celsius: 59.9, min: 2300, max: 7800))
+        XCTAssertEqual(FanHelperInfo.coolTarget(celsius: 60, min: 2300, max: 7800), 2300)
+        XCTAssertEqual(FanHelperInfo.coolTarget(celsius: 72.5, min: 2300, max: 7800) ?? 0, 5050, accuracy: 1e-6)
+        XCTAssertEqual(FanHelperInfo.coolTarget(celsius: 85, min: 2300, max: 7800), 7800)
+        XCTAssertEqual(FanHelperInfo.coolTarget(celsius: 95, min: 2300, max: 7800), 7800)
+    }
+
+    func testHeldFansUnit() {
+        var s = MacStatsSnapshot()
+        s.fans = [FanSample(rpm: 3000, min: 2300, max: 7800)]
+        s.fansHeld = true
+        let c = MacStatsMenuBarContent.make(s, levels: [:], temperatureLevel: .normal, fahrenheit: false, on: { _ in true },
+                                            heldUnit: "cool")
+        XCTAssertEqual(c.fan?.unit, "cool")
+    }
 }

@@ -8,7 +8,7 @@ enum FanHelperInfo {
     static let machService = "com.marcogad.islet.fanhelper"
     static let plistName = "com.marcogad.islet.fanhelper.plist"
     /// Raised when the protocol changes, so an older helper still registered is replaced.
-    static let version = 1
+    static let version = 2
 
     /// Only Dynamic Peninsula may talk to the helper, and the app only trusts that helper: each must be signed by the
     /// same team as the one checking. Development builds are signed by one team and releases (Developer ID) by another,
@@ -40,11 +40,26 @@ enum FanHelperInfo {
     static let heartbeatInterval: TimeInterval = 3
     /// Hand the fans back to macOS at this average CPU temperature (°C), whatever speed was set.
     static let handBackCelsius: Double = 90
+
+    /// The Cool profile's curve (owner, 2026-12-02): the fans start at their minimum at `coolStartCelsius` and reach
+    /// their maximum at `coolFullCelsius`. Below the start macOS has them (off when cool). The helper gives them back
+    /// once the CPU is `coolReleaseCelsius` or cooler for `coolReleaseSeconds`, so they don't start and stop at the edge.
+    static let coolStartCelsius: Double = 60
+    static let coolFullCelsius: Double = 85
+    static let coolReleaseCelsius: Double = 55
+    static let coolReleaseSeconds: TimeInterval = 30
+
+    /// The Cool curve's target for a CPU temperature, or nil below the start (macOS has the fans).
+    static func coolTarget(celsius t: Double, min lo: Double, max hi: Double) -> Double? {
+        guard t >= coolStartCelsius else { return nil }
+        let f = Swift.min(1, (t - coolStartCelsius) / (coolFullCelsius - coolStartCelsius))
+        return lo + (hi - lo) * f
+    }
 }
 
 /// Keys of the helper's status dictionary.
 enum FanHelperStatus {
-    static let mode = "mode"           // "automatic", "manual" or "full"
+    static let mode = "mode"           // "automatic", "manual", "full" or "cool"
     static let rpm = "rpm"             // the target while manual
     static let reason = "reason"       // why the fans were last handed back by the helper itself, if they were
     static let version = "version"
@@ -56,6 +71,9 @@ protocol FanHelperProtocol {
     /// Both fans at `rpm` (kept within each fan's range). Taking them over takes a few seconds the first time.
     func setSpeed(_ rpm: Double, reply: @escaping (Bool, String?) -> Void)
     func setFullSpeed(reply: @escaping (Bool, String?) -> Void)
+    /// The Cool profile: the helper follows `FanHelperInfo.coolTarget` from the CPU temperature, taking the fans only
+    /// while it's warm enough to need them and giving them back to macOS below that.
+    func setCool(reply: @escaping (Bool, String?) -> Void)
     /// Gives the fans back to macOS.
     func setAutomatic(reply: @escaping (Bool) -> Void)
     /// The app is still there; without one every `heartbeatTimeout` seconds the helper hands the fans back.

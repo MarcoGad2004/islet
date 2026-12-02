@@ -49,7 +49,8 @@ struct MacStatsView: View {
             case .cpu: MacStatsCPUPage(stats: stats, back: back)
             case .memory: MacStatsMemoryPage(stats: stats, back: back)
             case .gpu: MacStatsGPUPage(stats: stats, back: back)
-            case .fans: MacStatsFansPage(stats: stats, back: back)
+            // Temperature and fans are one page (owner, 2026-12-02): both rows of the overview open it.
+            case .fans: StatsTemperaturePage(stats: stats, back: back)
             }
         }
         .opacity(opacity)
@@ -152,7 +153,7 @@ extension MacStatsView {
             AnyView(MacStatsCPUPage(stats: stats, back: {})),
             AnyView(MacStatsMemoryPage(stats: stats, back: {})),
             AnyView(MacStatsGPUPage(stats: stats, back: {})),
-            AnyView(MacStatsFansPage(stats: stats, back: {})),
+            AnyView(StatsTemperaturePage(stats: stats, back: {})),
         ]
         for page in pages {
             _ = ImageRenderer(content: page.padding(16).frame(width: 300)).nsImage
@@ -239,7 +240,7 @@ private struct MacStatsOverview: View {
                 HStack {
                     Text("Fans").font(.system(size: 13)).foregroundStyle(IsletInk.secondary)
                     Spacer()
-                    Pill(title: s.fansHeld ? "Manual" : "Automatic", chevron: true) { open(.fans) }
+                    Pill(title: FanProfiles.shared.profile.title, chevron: true) { open(.fans) }
                 }
                 .padding(.bottom, 8)
                 VStack(spacing: 7) {
@@ -508,25 +509,24 @@ private struct MacStatsGPUPage: View {
 
 // MARK: - Fans
 
-private struct MacStatsFansPage: View {
+/// The fans and their profile (DESIGN.md "Fan profiles (2.0)"), on the Temperature & Fans page under the temperatures:
+/// each fan's speed, then Profile: Automatic, Quiet, Cool, Manual.
+struct FansSection: View {
     let stats: MacStats
-    let back: () -> Void
     let fans = FanControl.shared
+    let profiles = FanProfiles.shared
+    let power = PowerModeController.shared
+    @AppStorage(FanControl.enabledKey) private var fanControl = false
     /// The slider while it's being dragged; sent when it's let go.
     @State private var dragging: Double?
-    /// The mode picker's selection slides between the modes.
+    /// The profile picker's selection slides between the profiles.
     @Namespace private var picker
 
     var body: some View {
         let s = stats.snapshot
         VStack(alignment: .leading, spacing: 0) {
-            PageHeader(title: "Fans", trailing: nil, back: back) {
-                if let t = s.thermal.cpuAverage {
-                    Text("CPU \(MacStatsFormat.temperature(t))").font(.system(size: 13)).foregroundStyle(IsletInk.secondary)
-                }
-            }
-            SpecLine(title: s.fans.isEmpty ? nil : s.fans.count == 1 ? "1 fan" : "\(s.fans.count) fans",
-                     detail: MacStatsFormat.fanRange(s.fans))
+            StatsSectionLabel("Fans")
+            SpecLine(title: s.fans.count == 1 ? "1 fan" : "\(s.fans.count) fans", detail: MacStatsFormat.fanRange(s.fans))
             VStack(spacing: 10) {
                 ForEach(Array(s.fans.enumerated()), id: \.offset) { i, fan in
                     VStack(spacing: 5) {
@@ -535,120 +535,179 @@ private struct MacStatsFansPage: View {
                     }
                 }
             }
-
             Rule()
-            if FanControl.isEnabled {
-                // What's under the switch fades in and out with the mode, the takeover and any note, while the panel
-                // eases to its new size, rather than popping in.
-                control(s)
-                    .animation(.easeInOut(duration: 0.2), value: modeIndex)
-                    .animation(.easeInOut(duration: 0.2), value: fans.busy)
-                    .animation(.easeInOut(duration: 0.2), value: fans.note)
-                    .animation(.easeInOut(duration: 0.2), value: helperIndex)
-            } else {
-                StatRow("Control", s.fansHeld ? "Manual" : "Automatic")
-                Caption(Self.automaticNote).padding(.top, 8)
-            }
+            // What's under the switch fades in and out with the profile, the takeover and any note, while the panel
+            // eases to its new size, rather than popping in.
+            control(s)
+                .animation(.easeInOut(duration: 0.2), value: profiles.profile)
+                .animation(.easeInOut(duration: 0.2), value: fans.busy)
+                .animation(.easeInOut(duration: 0.2), value: fans.note)
+                .animation(.easeInOut(duration: 0.2), value: profiles.note)
+                .animation(.easeInOut(duration: 0.2), value: helperIndex)
+                .animation(.easeInOut(duration: 0.2), value: fanControl)
         }
-        .onAppear { fans.refresh() }
+        .onAppear { profiles.refresh(); power.refresh() }
+        .onChange(of: fanControl) { _, on in if on { profiles.refresh() } }
     }
 
-    static let automaticNote = "macOS runs the fans. On this Mac they stay off until it gets warm, then speed up as it heats."
-
-    private var modeIndex: Int { switch fans.mode { case .automatic: 0; case .manual: 1; case .full: 2 } }
+    static let automaticNote = "macOS runs the fans and the power. On this Mac the fans stay off until it gets warm, then speed up as it heats."
 
     private var helperIndex: Int {
         switch fans.helper { case .ready: 0; case .needsApproval: 1; case .notInstalled: 2; case .failed: 3 }
     }
 
     @ViewBuilder private func control(_ s: MacStatsSnapshot) -> some View {
-        StatsSectionLabel("Control")
-        switch fans.helper {
-        case .ready:
-            modePicker
-            // Overlapping while one fades into the other, so the two never stack up for a moment.
-            ZStack(alignment: .topLeading) {
-                Group {
-                    switch fans.mode {
-                    case .automatic:
-                        Caption(Self.automaticNote).padding(.top, 10)
-                    case .manual(let rpm):
+        StatsSectionLabel("Profile")
+        profilePicker
+        // Overlapping while one fades into the other, so the two never stack up for a moment.
+        ZStack(alignment: .topLeading) {
+            Group {
+                switch profiles.profile {
+                case .automatic:
+                    Caption(Self.automaticNote).padding(.top, 10)
+                case .quiet:
+                    quiet
+                case .cool:
+                    if profiles.canUseHelper { cool(s) } else { setup("Cool") }
+                case .manual:
+                    if profiles.canUseHelper, case .manual(let rpm) = fans.mode {
                         slider(rpm: rpm, range: range(s))
-                    case .full:
-                        Caption("Both fans at full speed, for cooling down fast. Loud.").padding(.top, 10)
+                    } else if profiles.canUseHelper {
+                        slider(rpm: manualStart, range: range(s))
+                    } else {
+                        setup("Manual")
                     }
                 }
-                .id(modeIndex)
+            }
+            .id(profiles.profile)
+            .transition(.opacity)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        if fans.busy && profiles.profile == .manual {
+            HStack(spacing: 6) {
+                ProgressView().controlSize(.mini)
+                Caption("Taking over the fans…")
+            }
+            .padding(.top, 8)
+            .transition(.opacity)
+        }
+        if let note = profiles.note ?? fans.note {
+            Text(note).font(.system(size: 11)).foregroundStyle(Color.isletRedText).padding(.top, 8)
+                .fixedSize(horizontal: false, vertical: true)
                 .transition(.opacity)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            if fans.busy {
-                HStack(spacing: 6) {
-                    ProgressView().controlSize(.mini)
-                    Caption("Taking over the fans…")
-                }
-                .padding(.top, 8)
-                .transition(.opacity)
-            }
-            if let note = fans.note {
-                Text(note).font(.system(size: 11)).foregroundStyle(Color.isletRedText).padding(.top, 8)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .transition(.opacity)
-            }
+        }
+        if profiles.profile.needsHelper && profiles.canUseHelper {
             Rule()
             HStack(alignment: .top, spacing: 8) {
                 Image(systemName: "checkmark.shield").font(.system(size: 11)).foregroundStyle(IsletInk.secondary)
                 Caption("Back to Automatic when Dynamic Peninsula quits, the Mac sleeps or restarts, or the CPU reaches \(MacStatsFormat.temperature(FanHelperInfo.handBackCelsius)).")
             }
-        case .needsApproval:
-            Caption("Allow Dynamic Peninsula's fan helper in Login Items, under Allow in the Background.")
-            Pill(title: "Open Login Items…", chevron: false) { fans.openLoginItems() }.padding(.top, 8)
-        case .notInstalled, .failed:
-            Caption("Changing the fans needs a small helper that runs as an administrator. macOS asks you to allow it once.")
-            if case .failed(let why) = fans.helper {
-                Text(why).font(.system(size: 11)).foregroundStyle(Color.isletRedText).padding(.top, 6)
-            }
-            Pill(title: "Install Fan Helper…", chevron: false) { fans.install() }.padding(.top, 8)
         }
     }
 
-    /// Automatic / Manual / Full Speed, like the battery's Energy Mode switch.
-    private var modePicker: some View {
-        let current = modeIndex
-        let items: [(String, String)] = [("Automatic", "gauge.with.dots.needle.33percent"), ("Manual", "slider.horizontal.3"),
-                                         ("Full Speed", "fanblades.fill")]
-        return HStack(spacing: 2) {
-            ForEach(Array(items.enumerated()), id: \.offset) { i, item in
-                let selected = i == current
-                Button {
-                    switch i {
-                    case 0: fans.setAutomatic()
-                    case 1: fans.setManual(rpm: manualStart)
-                    default: fans.setFull()
-                    }
-                } label: {
+    // MARK: Profiles
+
+    private var quiet: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("Energy Mode").font(.system(size: 13)).foregroundStyle(IsletInk.primary)
+                Spacer()
+                if profiles.busy {
+                    ProgressView().controlSize(.mini)
+                } else {
                     HStack(spacing: 5) {
-                        Image(systemName: item.1).font(.system(size: 10, weight: .semibold))
-                            .foregroundStyle(selected ? IsletInk.primary : IsletInk.tertiary)
-                        Text(item.0).font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(selected ? IsletInk.primary : IsletInk.secondary)
-                            .lineLimit(1).fixedSize()
+                        Image(systemName: "tortoise.fill").font(.system(size: 10, weight: .semibold))
+                        Text("Low Power").font(.system(size: 13))
                     }
-                    .padding(.horizontal, 4).frame(maxWidth: .infinity).frame(height: 26)
-                    .background {
-                        if selected { IsletCard(shape: Capsule()).matchedGeometryEffect(id: "selection", in: picker) }
+                    .foregroundStyle(Color(hex: 0xFFD60A))
+                }
+            }
+            Caption("The Mac draws less power, so it makes less heat and the fans rarely need to start. macOS still runs them. Apps can feel a little slower.")
+            Caption("On battery and on the power adapter. Choosing another profile puts Energy Mode back to how it was.")
+        }
+        .padding(.top, 12)
+    }
+
+    private func cool(_ s: MacStatsSnapshot) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            CoolCurve(now: s.thermal.cpuAverage)
+                .frame(height: 78)
+                .padding(.top, 12)
+            Caption("The fans start at \(MacStatsFormat.temperature(FanHelperInfo.coolStartCelsius)) instead of waiting, and reach full speed by \(MacStatsFormat.temperature(FanHelperInfo.coolFullCelsius)). The Mac stays cooler, with more fan noise.")
+            if power.hasHighPower {
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 6) {
+                        Image(systemName: "hare.fill").font(.system(size: 10, weight: .semibold)).foregroundStyle(Color(hex: 0xFF9F0A))
+                        Text("Also use High Power").font(.system(size: 13)).foregroundStyle(IsletInk.primary)
+                        Spacer()
+                        if profiles.busy { ProgressView().controlSize(.mini) }
+                        Toggle("Also use High Power", isOn: Binding(get: { profiles.highPower }, set: { profiles.setHighPower($0) }))
+                            .toggleStyle(.switch).controlSize(.mini).labelsHidden()
+                            .disabled(profiles.busy)
                     }
-                    .contentShape(Capsule())
+                    Caption(profiles.highPowerAdapterOnly
+                            ? "On this Mac High Power only works on the power adapter. Off again when you leave Cool."
+                            : "Lets the chip run faster for longer, with the fans ready for it. Uses more battery. Off again when you leave Cool.")
+                }
+                .padding(.top, 4)
+            }
+        }
+    }
+
+    /// Cool or Manual chosen without fan control: turn it on, install the helper, or allow it.
+    @ViewBuilder private func setup(_ name: String) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if !fanControl {
+                Caption("\(name) changes the fans itself, which is off in Settings > Mac Stats.")
+                Pill(title: "Let Me Control the Fans", chevron: false) { fanControl = true }.padding(.top, 8)
+            } else {
+                switch fans.helper {
+                case .ready:
+                    EmptyView()
+                case .needsApproval:
+                    Caption("Allow Dynamic Peninsula's fan helper in Login Items, under Allow in the Background.")
+                    Pill(title: "Open Login Items…", chevron: false) { fans.openLoginItems() }.padding(.top, 8)
+                case .notInstalled, .failed:
+                    Caption("Changing the fans needs a small helper that runs as an administrator. macOS asks you to allow it once.")
+                    if case .failed(let why) = fans.helper {
+                        Text(why).font(.system(size: 11)).foregroundStyle(Color.isletRedText).padding(.top, 6)
+                    }
+                    Pill(title: "Install Fan Helper…", chevron: false) { fans.install() }.padding(.top, 8)
+                }
+            }
+        }
+        .padding(.top, 10)
+    }
+
+    /// Automatic / Quiet / Cool / Manual, like the battery's Energy Mode switch.
+    private var profilePicker: some View {
+        let current = profiles.profile
+        return HStack(spacing: 2) {
+            ForEach(FanProfiles.Profile.allCases, id: \.self) { p in
+                let selected = p == current
+                Button {
+                    profiles.select(p, manualRPM: manualStart)
+                } label: {
+                    Text(p.title).font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(selected ? IsletInk.primary : IsletInk.secondary)
+                        .lineLimit(1).fixedSize()
+                        .frame(maxWidth: .infinity).frame(height: 26)
+                        .background {
+                            if selected { IsletCard(shape: Capsule()).matchedGeometryEffect(id: "selection", in: picker) }
+                        }
+                        .contentShape(Capsule())
                 }
                 .buttonStyle(StatsPressStyle(shape: Capsule(), scales: false))
                 // Automatic stays pressable while the fans are being taken over, to call it off.
-                .disabled(fans.busy && i != 0)
+                .disabled(fans.busy && p != .automatic)
             }
         }
         .padding(3)
         .background(Capsule().fill(IsletInk.faint))
         .animation(.spring(response: 0.3, dampingFraction: 0.8), value: current)
     }
+
+    // MARK: Manual
 
     /// Where Manual starts: the fans' speed now if they're turning, else a quiet 3,000 rpm.
     private var manualStart: Double {
@@ -668,7 +727,7 @@ private struct MacStatsFansPage: View {
             Slider(value: Binding(get: { dragging ?? rpm }, set: { dragging = $0 }), in: range, step: 100) { editing in
                 if !editing, let value = dragging {
                     dragging = nil
-                    fans.setManual(rpm: value)
+                    profiles.setManual(rpm: value)
                 }
             }
             .controlSize(.small)
@@ -676,7 +735,7 @@ private struct MacStatsFansPage: View {
             HStack {
                 Text("Quietest")
                 Spacer()
-                Text("Fastest")
+                Text("Full Speed")
             }
             .font(.system(size: 10)).foregroundStyle(IsletInk.tertiary)
             Caption("If the Mac gets too hot for this speed, macOS takes over again.")
@@ -684,6 +743,69 @@ private struct MacStatsFansPage: View {
                 .padding(.top, 2)
         }
         .padding(.top, 12)
+    }
+}
+
+/// Cool's curve: fan speed against the CPU temperature, off below the start, the minimum there rising to the maximum,
+/// with the CPU now marked. Temperatures in the Mac's own unit.
+private struct CoolCurve: View {
+    let now: Double?
+    private static let low = 40.0, high = 90.0
+
+    var body: some View {
+        GeometryReader { geo in
+            let w = geo.size.width, h = geo.size.height - 14
+            let x = { (c: Double) in CGFloat((c - Self.low) / (Self.high - Self.low)) * w }
+            let start = x(FanHelperInfo.coolStartCelsius), full = x(FanHelperInfo.coolFullCelsius)
+            // The minimum sits about a third of the way up, as on most Macs (2,300 of 7,800 rpm).
+            let minY = h * 0.7, top: CGFloat = 4
+            let curve = Path { p in
+                p.move(to: CGPoint(x: 0, y: h))
+                p.addLine(to: CGPoint(x: start, y: h))
+                p.addLine(to: CGPoint(x: start, y: minY))
+                p.addLine(to: CGPoint(x: full, y: top))
+                p.addLine(to: CGPoint(x: w, y: top))
+            }
+            ZStack(alignment: .topLeading) {
+                Path { p in p.move(to: CGPoint(x: 0, y: h)); p.addLine(to: CGPoint(x: w, y: h)) }
+                    .stroke(IsletInk.faint, lineWidth: 1)
+                Path { p in
+                    p.move(to: CGPoint(x: start, y: h))
+                    p.addLine(to: CGPoint(x: start, y: minY))
+                    p.addLine(to: CGPoint(x: full, y: top))
+                    p.addLine(to: CGPoint(x: w, y: top))
+                    p.addLine(to: CGPoint(x: w, y: h))
+                    p.closeSubpath()
+                }
+                .fill(Color(hex: 0x64D2FF).opacity(0.14))
+                curve.stroke(Color(hex: 0x64D2FF), style: StrokeStyle(lineWidth: 2, lineJoin: .round))
+                if let now {
+                    let c = min(max(now, Self.low), Self.high)
+                    let nx = x(c)
+                    let ny: CGFloat = c < FanHelperInfo.coolStartCelsius ? h
+                        : c >= FanHelperInfo.coolFullCelsius ? top
+                        : minY - (minY - top) * CGFloat((c - FanHelperInfo.coolStartCelsius) / (FanHelperInfo.coolFullCelsius - FanHelperInfo.coolStartCelsius))
+                    Path { p in p.move(to: CGPoint(x: nx, y: top)); p.addLine(to: CGPoint(x: nx, y: h)) }
+                        .stroke(IsletInk.tertiary, style: StrokeStyle(lineWidth: 1, dash: [2, 3]))
+                    Circle().fill(IsletInk.primary).frame(width: 8, height: 8).position(x: nx, y: ny)
+                }
+                let ly = geo.size.height - 5
+                label(Self.low, x: 14, y: ly)
+                label(FanHelperInfo.coolStartCelsius, x: start, y: ly)
+                label(FanHelperInfo.coolFullCelsius, x: min(full, w - 18), y: ly)
+                Text("Now").font(.system(size: 9.5)).foregroundStyle(IsletInk.secondary)
+                    .position(x: min(max(x(min(max(now ?? Self.low, Self.low), Self.high)) + 14, 14), w - 14), y: top + 6)
+                    .opacity(now == nil ? 0 : 1)
+            }
+            .frame(width: w, height: geo.size.height)
+        }
+        .accessibilityElement()
+        .accessibilityLabel("Fan speed by CPU temperature: off below \(MacStatsFormat.temperature(FanHelperInfo.coolStartCelsius)), then rising to full speed at \(MacStatsFormat.temperature(FanHelperInfo.coolFullCelsius))")
+    }
+
+    private func label(_ celsius: Double, x: CGFloat, y: CGFloat) -> some View {
+        Text(MacStatsFormat.temperature(celsius)).font(.system(size: 9.5)).foregroundStyle(IsletInk.secondary).fixedSize()
+            .position(x: x, y: y)
     }
 }
 
@@ -1565,6 +1687,9 @@ enum MacStatsFormat {
         f.numberFormatter.maximumFractionDigits = 0
         return f
     }()
+
+    /// Whether temperatures show in Fahrenheit: the formatter follows the Mac's own Temperature setting.
+    static var fahrenheit: Bool { temperature(0).contains("F") }
 
     static func temperatures(_ average: Double?, hottest: Double?) -> String {
         guard average != nil else { return "–" }

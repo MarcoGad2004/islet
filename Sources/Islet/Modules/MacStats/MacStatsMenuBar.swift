@@ -141,7 +141,7 @@ struct MacStatsMenuBarContent: Equatable {
     /// `levels` are the held warning levels (`LevelHold`); without warnings everything is `.normal`.
     static func make(_ s: MacStatsSnapshot, levels: [Part: StatLevel], temperatureLevel: StatLevel,
                      fahrenheit: Bool, on: (String) -> Bool = MacStatsSettings.on,
-                     source: TemperatureSource = .current) -> MacStatsMenuBarContent {
+                     source: TemperatureSource = .current, heldUnit: String = "manual") -> MacStatsMenuBarContent {
         var c = MacStatsMenuBarContent()
         if on(MacStatsSettings.readouts) {
             if on(MacStatsSettings.temperature), let celsius = celsius(s, source) {
@@ -153,7 +153,7 @@ struct MacStatsMenuBarContent: Equatable {
             }
             if on(MacStatsSettings.fan), let fan = s.fastestFan {
                 c.fan = fan.rpm < 1 ? Readout(text: "Off", level: .normal, unit: "fans")
-                    : Readout(text: rpm(fan.rpm), level: .normal, unit: s.fansHeld ? "manual" : "rpm")
+                    : Readout(text: rpm(fan.rpm), level: .normal, unit: s.fansHeld ? heldUnit : "rpm")
                 c.fansHeld = s.fansHeld
             }
         }
@@ -425,7 +425,7 @@ final class MacStatsStatusItem {
             if MacStatsSettings.isEnabled == false { stats.stop() }
             // With no item (and no panel) there is nowhere to see or change the fans: give them back to macOS, rather
             // than leaving them held, with the heartbeat keeping the helper from doing it, until the app quits.
-            if FanControl.shared.mode != .automatic { FanControl.shared.setAutomatic() }
+            FanProfiles.shared.fansTakenAway()
         }
     }
 
@@ -473,8 +473,11 @@ final class MacStatsStatusItem {
         }
         let celsius = MacStatsMenuBarContent.celsius(s, .current)
         let tempLevel = MacStatsSettings.warns(.temperature) ? temperatureHold.update(celsius.map { StatLevel(celsius: $0) } ?? .normal, at: s.date) : .normal
+        // The same unit as the panel's temperatures (the Mac's own Temperature setting), and "cool" while the Cool fan
+        // profile holds the fans.
         let content = MacStatsMenuBarContent.make(s, levels: levels, temperatureLevel: tempLevel,
-                                                  fahrenheit: Locale.current.measurementSystem == .us)
+                                                  fahrenheit: MacStatsFormat.fahrenheit,
+                                                  heldUnit: FanProfiles.shared.profile == .cool ? "cool" : "manual")
         // Most readings at rest give the same picture: building it (measuring the text, drawing) is the cost.
         let colourParts = MacStatsSettings.on(MacStatsSettings.colourParts)
         let signature = MacStatsSettings.signature

@@ -35,6 +35,7 @@ A redesign that makes the notch feel like part of macOS: new Controls, smoother 
 - **A new Stats panel.** CPU, GPU and Memory as rings, live Power and Network tiles (download and upload, measured on the Mac), the Storage card, and Temperature and Fans. Every ring, tile and card opens its own page, with new Power, Network and Temperature pages. Point at any chart on a page to read the time and value there. A page taller than the screen scrolls.
 - **Storage and cleanup.** The Storage page shows your disk the way System Settings splits it, and a Clean up list sorted by size: app caches, old logs, old downloads, large files and unused apps, and, on Macs with developer tools, Xcode build data, simulators, device support, Android emulators, package caches and archives. Clear deletes only things that rebuild themselves or download again. Your own files are never cleared in one click: Review lists them so you can pick, and they go to the Trash. It never touches macOS's files, an open app's data, or anything changed in the last hour. Drives can be ejected from the page, and everything cleaned is listed for 30 days.
 - **Low-space alert (optional).** Turn it on in Settings > Mac Stats and the notch tells you when less than 10 GB is free, offering the biggest thing that's safe to clear.
+- **Fan profiles.** Temperature and fans are now one page, opened from either row of the Stats panel, with four profiles. Automatic leaves it all to macOS. Quiet turns on Low Power Mode, so the Mac makes less heat and the fans rarely need to start. Cool starts the fans as soon as the CPU reaches 60°C and has them at full speed by 85°C (shown in your Mac's temperature unit), with an optional "Also use High Power" switch on Macs that have it. Manual sets one speed, with full speed at the slider's end. Whatever a profile changes in Energy Mode goes back when you pick another one or quit, and changing Energy Mode yourself ends it. Quiet and Cool carry on after a restart of Dynamic Peninsula. Cool and Manual need fan control turned on, as Manual did.
 
 **Removed**
 
@@ -42,6 +43,7 @@ A redesign that makes the notch feel like part of macOS: new Controls, smoother 
 
 **Fixes**
 
+- The Stats panel's Fans row reads "Off" when the fans are stopped, not "Off · Off rpm". The menu bar's temperature follows your Mac's temperature unit, as the panel does.
 - **Dragging a slider out of the panel closed it.** Dragging volume, brightness or the timeline past the panel's edge no longer starts it closing while you still hold the button.
 
 - **Dynamic Peninsula's own cache grew with every update.** macOS kept a compiled copy of the face models for each version installed, up to hundreds of MB. Old copies are now removed when a new version first opens.

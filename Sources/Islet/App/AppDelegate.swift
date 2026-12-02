@@ -326,8 +326,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         notifications.restoreAll()
         media.stop()
         faceUnlock.unlock.shutdown() // camera off, glow down, brightness back if a dark-room scan raised it
-        // The helper also gives the fans back when the app's connection closes; this is the polite way.
-        FanControl.shared.setAutomatic()
+        // The helper also gives the fans back when the app's connection closes; this is the polite way. Energy Mode goes
+        // back to how it was before a fan profile changed it.
+        FanProfiles.shared.prepareForQuit()
     }
 
     /// System Settings' "Quit & Reopen" (after a permission is turned on) doesn't always bring the app back, so the
@@ -548,6 +549,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             item.menu = nil
         }
         macStatsItem = stats
+        // Quiet and Cool carry on from the last launch (Fan profiles, 2.0).
+        FanProfiles.shared.resumeOnLaunch()
     }
 
     /// Opens the Stats panel on one of its pages (Search's jumps, the low-space alert's More…). False when Mac Stats

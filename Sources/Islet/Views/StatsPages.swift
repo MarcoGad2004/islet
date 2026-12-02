@@ -1,7 +1,7 @@
 import SwiftUI
 
-// The 2.0 pages behind the Power and Network tiles and the Temperature card. CPU, GPU, Memory and Fans keep their
-// 1.7 pages (MacStatsView.swift).
+// The 2.0 pages behind the Power and Network tiles and the Temperature card (temperatures and fans on one page). CPU,
+// GPU and Memory keep their 1.7 pages (MacStatsView.swift), where the fans' section lives too (`FansSection`).
 
 struct StatsPowerPage: View {
     let stats: MacStats
@@ -80,7 +80,7 @@ struct StatsTemperaturePage: View {
         let t = stats.snapshot.thermal
         let fans = stats.snapshot.fans
         VStack(alignment: .leading, spacing: 0) {
-            PageHeader(title: "Temperature", trailing: MacStatsFormat.temperature(t.cpuAverage), number: t.cpuAverage, back: back)
+            PageHeader(title: fans.isEmpty ? "Temperature" : "Temperature & Fans", trailing: MacStatsFormat.temperature(t.cpuAverage), number: t.cpuAverage, back: back)
             VStack(spacing: 7) {
                 StatRow("CPU", MacStatsFormat.temperatures(t.cpuAverage, hottest: t.cpuHottest),
                         colour: t.cpuAverage.flatMap { MacStatsColour.level(StatLevel(celsius: $0), for: .temperature) })
@@ -89,14 +89,10 @@ struct StatsTemperaturePage: View {
                 if t.ssd != nil { StatRow("SSD", MacStatsFormat.temperature(t.ssd), number: t.ssd) }
             }
             Caption("Average, then the hottest sensor. Yellow from \(MacStatsFormat.temperature(80).replacingOccurrences(of: " ", with: "\u{00A0}")), red from \(MacStatsFormat.temperature(95).replacingOccurrences(of: " ", with: "\u{00A0}")) when warnings are on.").padding(.top, 8)
+            // The fans and their profile, here rather than on a page of their own (owner, 2026-12-02).
             if !fans.isEmpty {
                 Rule()
-                StatsSectionLabel("Fans")
-                VStack(spacing: 7) {
-                    ForEach(Array(fans.enumerated()), id: \.offset) { i, fan in
-                        StatRow(MacStatsFormat.fanName(i, of: fans.count), MacStatsFormat.rpm(fan.rpm), number: fan.rpm)
-                    }
-                }
+                FansSection(stats: stats)
             }
             Rule()
             Footer()

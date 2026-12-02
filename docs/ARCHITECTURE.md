@@ -58,7 +58,10 @@ What it should look like and do is in [DESIGN.md](DESIGN.md). This file is how t
     (`Contents/MacOS/IsletFanHelper`, plist in `Contents/Library/LaunchDaemons`), with `SMAppService.daemon`, and talks
     to it over XPC (`Sources/Shared/FanHelperProtocol.swift`); each side checks the other's code signature (team and
     identifier). The helper runs as root, is the only thing that writes the SMC, and gives the fans back on its own
-    (RESEARCH.md "Mac Stats"). `MacStatsStatusItem` draws the menu bar item
+    (RESEARCH.md "Mac Stats"). `FanProfiles` (2.0) sits on top: Automatic, Quiet (Energy Mode Low Power through
+    `PowerModeController`), Cool (the helper's own curve, `setCool`) and Manual, and puts Energy Mode back when it
+    changes profile or the app quits; the fans' section of the Temperature & Fans page is `FansSection`.
+    `MacStatsStatusItem` draws the menu bar item
     (`MacStatsMenuBar`, with the fan as a turning layer, `FanSpinView`) and opens `MacStatsView` in a `MenuBarPanel`,
     the drop-down window the battery stats use too. `ProcessNames` groups processes into app rows.
 
