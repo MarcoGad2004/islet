@@ -670,7 +670,6 @@ struct FansSection: View {
                         .contentShape(Capsule())
                 }
                 .buttonStyle(StatsPressStyle(shape: Capsule(), scales: false))
-                .disabled(fans.busy)
             }
         }
         .padding(2)
@@ -697,7 +696,10 @@ struct FansSection: View {
                     if case .failed(let why) = fans.helper {
                         Text(why).font(.system(size: 11)).foregroundStyle(Color.isletRedText).padding(.top, 6)
                     }
-                    Pill(title: "Install Fan Helper…", chevron: false) { fans.install() }.padding(.top, 8)
+                    Pill(title: fans.helper == .notInstalled ? "Install Fan Helper…" : "Reinstall Fan Helper…", chevron: false) {
+                        fans.install()
+                    }
+                    .padding(.top, 8)
                 }
             }
         }
@@ -723,8 +725,7 @@ struct FansSection: View {
                         .contentShape(Capsule())
                 }
                 .buttonStyle(StatsPressStyle(shape: Capsule(), scales: false))
-                // Automatic stays pressable while the fans are being taken over, to call it off.
-                .disabled(fans.busy && p != .automatic)
+                // Every profile stays pressable while the fans are being taken over: a newer choice overtakes it.
             }
         }
         .padding(3)

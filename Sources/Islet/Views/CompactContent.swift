@@ -186,7 +186,7 @@ struct CompactContentView: View {
         case .media:
             if let m = store.media {
                 MediaSlot(store: store, forward: false) {
-                    ArtworkView(image: m.artwork, size: 22, radius: 6, playing: m.playing, compact: true)
+                    ArtworkView(image: m.artwork, size: 22, radius: 6, playing: m.playing, compact: true, slide: store.coverSlide)
                         .opacity(store.morphFromPeek == nil ? 1 : 0)
                 }
             }
@@ -293,7 +293,7 @@ struct CompactContentView: View {
             if let m = store.media {
                 HStack(spacing: 10) {
                     MediaSlot(store: store, forward: false) {
-                        ArtworkView(image: m.artwork, size: 22, radius: 6, playing: m.playing, compact: true)
+                        ArtworkView(image: m.artwork, size: 22, radius: 6, playing: m.playing, compact: true, slide: store.coverSlide)
                             .opacity(store.morphFromPeek == nil ? 1 : 0)
                     }
                     MediaTitleLane(store: store, fontSize: 13, spacing: 100)

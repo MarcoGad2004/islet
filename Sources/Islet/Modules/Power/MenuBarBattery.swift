@@ -32,18 +32,22 @@ enum MenuBarBattery {
     /// while charging, a plug when plugged in and not charging. The fill is green while the battery is actually charging
     /// (not merely plugged in), red when low, yellow in Low Power Mode; otherwise a template image, so it follows the menu
     /// bar's colours. The empty part, the nub and the bolt keep the menu bar's colour.
-    static func image(percent: Int, charging: Bool, onAC: Bool, lowPower: Bool) -> NSImage {
+    ///
+    /// The battery stats panel draws the same icon bigger (`height`, no `pad`) in its own `ink`, which also makes it a
+    /// plain (non-template) image, so it matches the menu bar's exactly (owner, 2026-12-02).
+    static func image(percent: Int, charging: Bool, onAC: Bool, lowPower: Bool,
+                      height h: CGFloat = 13.5, pad: CGFloat = 3, ink fixedInk: NSColor? = nil) -> NSImage {
         let low = !onAC && percent <= lowPercent
         let fillColor: NSColor? = charging ? .systemGreen : low ? .systemRed : lowPower ? .systemYellow : nil
         let mark: String? = charging ? "bolt.fill" : onAC ? "powerplug.portrait.fill" : nil
-        // The shared shape (`BatteryMetrics`), 13.5 pt tall.
-        let h: CGFloat = 13.5
-        // Clear space either side so it doesn't crowd the menu bar icons next to it.
-        let pad: CGFloat = 3
-        let size = NSSize(width: ceil(BatteryMetrics.width(height: h)) + 1 + 2 * pad, height: 15)
+        // The shared shape (`BatteryMetrics`), 13.5 pt tall in the menu bar, in a canvas 1.5 pt taller.
+        let canvas = h + 1.5 * h / 13.5
+        // `pad`: clear space either side so it doesn't crowd the menu bar icons next to it.
+        let size = NSSize(width: ceil(BatteryMetrics.width(height: h)) + 1 + 2 * pad, height: canvas)
+        let scale = h / 13.5
         let image = NSImage(size: size, flipped: false) { _ in
-            let ink = fillColor == nil ? NSColor.black : NSColor.labelColor
-            let body = NSRect(x: pad, y: (15 - h) / 2, width: h * BatteryMetrics.bodyLength, height: h)
+            let ink = fixedInk ?? (fillColor == nil ? NSColor.black : NSColor.labelColor)
+            let body = NSRect(x: pad, y: (canvas - h) / 2, width: h * BatteryMetrics.bodyLength, height: h)
             let corner = h * BatteryMetrics.corner
             let shape = NSBezierPath(roundedRect: body, xRadius: corner, yRadius: corner)
             ink.withAlphaComponent(BatteryMetrics.trackOpacity).setFill()
@@ -55,20 +59,20 @@ enum MenuBarBattery {
             NSRect(x: body.minX, y: body.minY, width: fillWidth, height: h).fill()
             NSGraphicsContext.restoreGraphicsState()
 
-            if let mark, let symbol = symbol(mark) {
+            if let mark, let symbol = symbol(mark, scale: scale) {
                 let s = symbol.size
                 let at = NSRect(x: body.midX - s.width / 2, y: body.midY - s.height / 2, width: s.width, height: s.height)
                 // A gap around the mark so it reads over the fill.
                 for i in 0..<16 {
                     let angle = Double(i) / 16 * 2 * .pi
-                    symbol.draw(in: at.offsetBy(dx: 1.1 * cos(angle), dy: 1.1 * sin(angle)), from: .zero,
+                    symbol.draw(in: at.offsetBy(dx: 1.1 * scale * cos(angle), dy: 1.1 * scale * sin(angle)), from: .zero,
                                 operation: .destinationOut, fraction: 1)
                 }
                 tinted(symbol, ink).draw(in: at)
             }
 
             let nubW = h * BatteryMetrics.nubWidth, nubH = h * BatteryMetrics.nubHeight
-            let nubRect = NSRect(x: pad + h * (BatteryMetrics.bodyLength + BatteryMetrics.gap), y: 7.5 - nubH / 2, width: nubW, height: nubH)
+            let nubRect = NSRect(x: pad + h * (BatteryMetrics.bodyLength + BatteryMetrics.gap), y: canvas / 2 - nubH / 2, width: nubW, height: nubH)
             // Flat against the body, round on the outside.
             let nub = NSBezierPath()
             nub.move(to: NSPoint(x: nubRect.minX, y: nubRect.minY))
@@ -80,14 +84,14 @@ enum MenuBarBattery {
             nub.fill()
             return true
         }
-        image.isTemplate = fillColor == nil
+        image.isTemplate = fillColor == nil && fixedInk == nil
         image.accessibilityDescription = "Battery \(percent)%" + (charging ? ", charging" : onAC ? ", plugged in" : "")
         return image
     }
 
-    private static func symbol(_ name: String) -> NSImage? {
+    private static func symbol(_ name: String, scale: CGFloat) -> NSImage? {
         NSImage(systemSymbolName: name, accessibilityDescription: nil)?
-            .withSymbolConfiguration(.init(pointSize: name.hasPrefix("bolt") ? 8.5 : 7.5, weight: .heavy))
+            .withSymbolConfiguration(.init(pointSize: (name.hasPrefix("bolt") ? 8.5 : 7.5) * scale, weight: .heavy))
     }
 
     private static func tinted(_ image: NSImage, _ color: NSColor) -> NSImage {

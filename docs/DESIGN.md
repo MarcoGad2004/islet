@@ -303,7 +303,17 @@ The scan shape flows down at notch width (no bubble-out; it stays notch-wide).
     the fingers left it at their speed through the resistance: past the line,
     the command goes at once and it lands (response 0.18-0.34 s by speed, damping 0.8); otherwise it snaps back out with
     a little elastic overshoot (0.3 s, damping 0.7).
-    After landing the new name fades in over 0.24 s and the slot hands back from 0.33 s.
+    After landing (2.0, owner 2026-12-02) the filled disc holds until the player reports the new song (a different
+    name, or the same song restarted), 2.5 s at most, then everything hands back on one Bouncy spring: the disc shrinks
+    away, the slot's own content returns from 65% through a clearing blur, "Next song" carries on out the way the
+    fingers went and the real name materializes from the other side. The old name and cover never come back for a beat.
+  - 2.0 polish (owner, 2026-12-02; mock-up `/mnt/project-files/skip-swipe/skip-swipe.html`): the island leans toward
+    the swipe (12 pt x (1 - 1 / (1 + travel / 150 pt)); it moves 0.75 of that and widens 0.9 of it) and springs back
+    from the fingers' speed on Swell. The names blur sideways with their speed. A new cover arriving within 4 s of a
+    landing slides in from the side the song came from on Glide, the old one leaving the way the fingers went.
+  - Travel is the fingers' real travel (2.0, owner 2026-12-02: "about 2 cm on the trackpad"): from the trackpad's
+    touches, 20 mm counts as the 135 pt above, whatever the swipe's speed. Without touches (a mouse with a scroll
+    surface) it falls back to scroll points.
 - **Expanded (media playing)**: media only (owner's redesign, 2026-11-25; mockup `docs/mockups/media-player.html`).
   Top to bottom, in the stage's 468 x 184 pt:
   - Header: collapse chevron, "NOW PLAYING", the app's icon and the gear, as before.

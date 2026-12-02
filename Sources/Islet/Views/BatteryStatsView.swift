@@ -9,6 +9,14 @@ struct BatteryStatsView: View {
     let power: PowerMonitor
     /// Opens the island's control center, for when the icon's click shows these stats instead.
     var openControls: () -> Void
+    @Environment(\.isletAdaptiveInk) private var adaptiveInk
+    @Environment(\.colorScheme) private var colorScheme
+
+    /// The battery's ink: the panel's text colour, opaque, as the menu bar battery is in the menu bar. On the adaptive
+    /// glass it follows the appearance (black on light glass, white on dark).
+    private var glyphInk: NSColor {
+        adaptiveInk ? (colorScheme == .dark ? .white : .black) : NSColor(red: 0xF5 / 255, green: 0xF5 / 255, blue: 0xF7 / 255, alpha: 1)
+    }
 
     var body: some View {
         let s = power.state, d = power.details
@@ -17,9 +25,12 @@ struct BatteryStatsView: View {
             // 2.0: a hero card (the battery, the big percentage and one status line), then the battery's condition as
             // three tiles, then Energy Mode.
             HStack(spacing: 14) {
-                BatteryGlyph(percent: s.percent, tint: s.charging || s.onAC ? IsletColor.green : s.percent <= 20 ? IsletColor.red : Color.primary,
-                             bolt: s.charging || s.onAC, limit: d.chargeLimit)
-                    .frame(width: BatteryMetrics.width(height: 24), height: 24)
+                // The menu bar battery, drawn bigger (owner, 2026-12-02): the same colours (green only while it charges,
+                // red at 20% on battery, yellow in Low Power Mode), the bolt or plug, in the panel's solid text colour.
+                // It used to be its own glyph whose `Color.primary` fill came out a dim grey on the glass.
+                Image(nsImage: MenuBarBattery.image(percent: s.percent, charging: s.charging, onAC: s.onAC, lowPower: d.lowPower,
+                                                    height: 24, pad: 0, ink: glyphInk))
+                    .accessibilityLabel("Battery \(s.percent)%")
                 VStack(alignment: .leading, spacing: 1) {
                     CountingText(value: Double(s.percent), style: .integer(suffix: "%"))
                         .font(IsletFont.numbers(.system(size: 24, weight: .semibold)))

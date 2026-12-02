@@ -9,6 +9,9 @@ struct ArtworkView: View {
     var radius: CGFloat
     var playing = true
     var compact = false
+    /// Right after a skip swipe (+1 next, -1 previous): a new cover slides in from that side and the old one leaves the
+    /// way the fingers went, like a carousel, on Glide. 0 cross-fades.
+    var slide = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -17,7 +20,9 @@ struct ArtworkView: View {
             Image(systemName: "music.note").font(.system(size: size * 0.4, weight: .semibold)).foregroundStyle(.white.opacity(0.9))
             if let image {
                 Image(nsImage: image).resizable().scaledToFill()
-                    .transition(.opacity)
+                    .transition(slide == 0 || reduceMotion ? .opacity : .asymmetric(
+                        insertion: .offset(x: CGFloat(slide) * size),
+                        removal: .offset(x: -CGFloat(slide) * size * 1.1).combined(with: .scale(scale: 0.85)).combined(with: .opacity)))
                     .id(image.hash)
             }
         }
@@ -36,7 +41,7 @@ struct ArtworkView: View {
             }
         }
         .scaleEffect(compact && !playing && !reduceMotion ? 0.86 : 1)
-        .animation(.easeInOut(duration: 0.3), value: image?.hash)
+        .animation(slide == 0 || reduceMotion ? .easeInOut(duration: 0.3) : IsletSpring.glide.animation, value: image?.hash)
         .animation(reduceMotion ? .easeOut(duration: 0.2) : playing ? IsletMotion.release : IsletSpring.snappy.animation,
                    value: playing)
     }
