@@ -171,7 +171,9 @@ final class FanControl {
         // Nothing to give back to an older helper that never took them (and connecting would keep it running).
         if let until = outdatedUntil, Date() < until { done?(); return }
         guard let proxy = proxy() else { done?(); return }
-        proxy.setAutomatic { _ in Task { @MainActor in done?() } }
+        // XPC answers on its own queue: the reply must not inherit the main actor.
+        nonisolated(unsafe) let done = done
+        proxy.setAutomatic { @Sendable _ in Task { @MainActor in done?() } }
     }
 
     /// Both fans at `rpm`. A change while already manual is quick; the first takes a few seconds.
