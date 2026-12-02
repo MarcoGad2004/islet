@@ -135,7 +135,14 @@ final class FanController {
         mode = .cool
         engaged = false
         coolSince = nil
-        if curve.release == nil || (smoothed ?? 0) >= curve.start { engage(request: request) }
+        // Answer first and take the fans just after: the takeover waits several seconds for the SMC, and the app
+        // shouldn't sit on that.
+        if curve.release == nil || (smoothed ?? 0) >= curve.start {
+            queue.async { [self] in
+                guard !overtaken(request), mode == .cool, !engaged else { return }
+                engage(request: request)
+            }
+        }
         return (true, nil)
     }
 

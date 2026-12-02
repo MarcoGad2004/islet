@@ -631,12 +631,14 @@ struct FansSection: View {
     private func cool(_ s: MacStatsSnapshot) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             chillPicker.padding(.top, 12)
-            CoolCurve(curve: .of(chill: profiles.chill), now: fans.cool?.smoothed ?? s.thermal.hotSpots, raw: fans.cool?.raw)
-                .frame(height: 78)
+            CoolCurve(curve: .of(chill: profiles.chill), now: fans.cool?.smoothed ?? s.thermal.hotSpots, raw: fans.cool?.raw,
+                      minRPM: s.fans.map(\.min).max() ?? 2300, maxRPM: s.fans.map(\.max).min() ?? 7800,
+                      actualRPM: s.fastestFan?.rpm)
+                .frame(height: 96)
                 .animation(.easeInOut(duration: 0.25), value: profiles.chill)
             Caption(profiles.chill
                     ? "The fans never stop: they idle at their lowest speed and reach full speed when the chip's hot spots reach \(MacStatsFormat.temperature(FanCurve.chill.full)). The coolest the Mac can run, and the loudest."
-                    : "The fans start when the chip's hot spots reach \(MacStatsFormat.temperature(FanCurve.cool.start)), and are at full speed by \(MacStatsFormat.temperature(FanCurve.cool.full)). The Mac stays cooler, with more fan noise.")
+                    : "Below \(MacStatsFormat.temperature(FanCurve.cool.start)) macOS runs the fans as usual (never slower than their lowest speed while they spin). From there Cool takes them and reaches full speed by \(MacStatsFormat.temperature(FanCurve.cool.full)). The Mac stays cooler, with more fan noise.")
             if let c = fans.cool { decision(c, s) }
             if power.hasHighPower {
                 VStack(alignment: .leading, spacing: 4) {
@@ -677,7 +679,7 @@ struct FansSection: View {
             if c.engaged {
                 StatRow("Fans", "\(MacStatsFormat.rpm(c.targetRPM)) asked · \(MacStatsFormat.rpm(actual)) now")
             } else {
-                StatRow("Fans", "macOS has them until \(MacStatsFormat.temperature(FanCurve.of(chill: profiles.chill).start))")
+                StatRow("Fans", "\(MacStatsFormat.rpm(actual)) set by macOS until \(MacStatsFormat.temperature(FanCurve.of(chill: profiles.chill).start))")
             }
             if c.driver == "Battery" || c.driver == "SSD" {
                 Caption("Battery and SSD are put on the chip's scale, so the chart shows how much cooling they ask for.")
@@ -806,80 +808,89 @@ struct FansSection: View {
 /// to the maximum, with the CPU now marked. Temperatures in the Mac's own unit.
 private struct CoolCurve: View {
     let curve: FanCurve
-    /// The smoothed reading the fans follow (the white dot).
+    /// The smoothed reading the fans follow (where the dot sits across).
     let now: Double?
-    /// This moment's reading before smoothing (a faint ring), when the helper says.
+    /// This moment's reading before smoothing (a tick on the axis), when the helper says.
     var raw: Double? = nil
+    /// The fans' lowest and highest speeds, and the faster fan's speed now (where the dot sits up).
+    var minRPM: Double = 2300
+    var maxRPM: Double = 7800
+    var actualRPM: Double? = nil
     private static let low = 30.0, high = 90.0
+    private static let blue = Color(hex: 0x64D2FF)
 
     var body: some View {
         GeometryReader { geo in
-            let w = geo.size.width, h = geo.size.height - 14
-            let x = { (c: Double) in CGFloat((c - Self.low) / (Self.high - Self.low)) * w }
-            let start = x(curve.start), full = x(curve.full)
-            // The minimum sits about a third of the way up, as on most Macs (2,300 of 7,800 rpm).
-            let minY = h * 0.7, top: CGFloat = 4
-            let floor = curve.release == nil
-            let line = Path { p in
-                p.move(to: CGPoint(x: 0, y: floor ? minY : h))
-                p.addLine(to: CGPoint(x: start, y: floor ? minY : h))
-                p.addLine(to: CGPoint(x: start, y: minY))
-                p.addLine(to: CGPoint(x: full, y: top))
-                p.addLine(to: CGPoint(x: w, y: top))
-            }
+            let w = geo.size.width, h = geo.size.height - 14, top: CGFloat = 4
+            let x = { (c: Double) in CGFloat((min(max(c, Self.low), Self.high) - Self.low) / (Self.high - Self.low)) * w }
+            let y = { (rpm: Double) in h - (h - top) * CGFloat(min(max(rpm / max(maxRPM, 1), 0), 1)) }
+            let start = x(curve.start), full = x(curve.full), floorY = y(minRPM)
+            // Cool leaves the fans to macOS below its start; Chill holds them from the lowest speed up.
+            let handsOff = curve.release != nil
+            let from: CGFloat = handsOff ? start : 0
             ZStack(alignment: .topLeading) {
+                if handsOff {
+                    Rectangle().fill(IsletInk.faint.opacity(0.5)).frame(width: start, height: h - top).offset(y: top)
+                    Text("macOS").font(.system(size: 9.5, weight: .medium)).foregroundStyle(IsletInk.tertiary)
+                        .position(x: start / 2, y: top + 9)
+                }
                 Path { p in p.move(to: CGPoint(x: 0, y: h)); p.addLine(to: CGPoint(x: w, y: h)) }
                     .stroke(IsletInk.faint, lineWidth: 1)
+                // The lowest speed: the fans can't turn slower than this while they spin, whoever runs them.
+                Path { p in p.move(to: CGPoint(x: 0, y: floorY)); p.addLine(to: CGPoint(x: w, y: floorY)) }
+                    .stroke(IsletInk.tertiary, style: StrokeStyle(lineWidth: 1, dash: [2, 3]))
+                Text("Lowest \(MacStatsFormat.rpm(minRPM))").font(.system(size: 9)).foregroundStyle(IsletInk.tertiary)
+                    .fixedSize().position(x: w - 38, y: floorY + 7)
                 Path { p in
-                    p.move(to: CGPoint(x: floor ? 0 : start, y: h))
-                    p.addLine(to: CGPoint(x: floor ? 0 : start, y: minY))
-                    p.addLine(to: CGPoint(x: start, y: minY))
+                    p.move(to: CGPoint(x: from, y: h))
+                    p.addLine(to: CGPoint(x: from, y: floorY))
+                    p.addLine(to: CGPoint(x: start, y: floorY))
                     p.addLine(to: CGPoint(x: full, y: top))
                     p.addLine(to: CGPoint(x: w, y: top))
                     p.addLine(to: CGPoint(x: w, y: h))
                     p.closeSubpath()
                 }
-                .fill(Color(hex: 0x64D2FF).opacity(0.14))
-                line.stroke(Color(hex: 0x64D2FF), style: StrokeStyle(lineWidth: 2, lineJoin: .round))
+                .fill(Self.blue.opacity(0.14))
+                Path { p in
+                    p.move(to: CGPoint(x: from, y: floorY))
+                    p.addLine(to: CGPoint(x: start, y: floorY))
+                    p.addLine(to: CGPoint(x: full, y: top))
+                    p.addLine(to: CGPoint(x: w, y: top))
+                }
+                .stroke(Self.blue, style: StrokeStyle(lineWidth: 2, lineJoin: .round))
                 if let now {
-                    let c = min(max(now, Self.low), Self.high)
-                    let nx = x(c)
-                    let ny: CGFloat = c < curve.start ? (floor ? minY : h)
-                        : c >= curve.full ? top
-                        : minY - (minY - top) * CGFloat((c - curve.start) / (curve.full - curve.start))
+                    let nx = x(now)
                     Path { p in p.move(to: CGPoint(x: nx, y: top)); p.addLine(to: CGPoint(x: nx, y: h)) }
                         .stroke(IsletInk.tertiary, style: StrokeStyle(lineWidth: 1, dash: [2, 3]))
                     if let raw {
-                        let rc = min(max(raw, Self.low), Self.high)
-                        Circle().stroke(IsletInk.tertiary, lineWidth: 1.5).frame(width: 8, height: 8)
-                            .position(x: x(rc), y: y(rc, minY: minY, top: top, h: h, floor: floor))
+                        // This second's reading: it jumps about; the dot follows the smoothed one.
+                        Path { p in p.move(to: CGPoint(x: x(raw), y: h - 5)); p.addLine(to: CGPoint(x: x(raw), y: h + 1)) }
+                            .stroke(IsletInk.secondary, lineWidth: 1.5)
                     }
-                    Circle().fill(IsletInk.primary).frame(width: 8, height: 8).position(x: nx, y: ny)
+                    if let actualRPM {
+                        let ny = y(actualRPM)
+                        Circle().fill(IsletInk.primary).frame(width: 8, height: 8).position(x: nx, y: ny)
+                        Text(actualRPM < 1 ? "Fans off" : MacStatsFormat.rpm(actualRPM))
+                            .font(.system(size: 9.5, weight: .medium)).foregroundStyle(IsletInk.primary).fixedSize()
+                            .position(x: min(max(nx + (nx > w - 60 ? -32 : 32), 30), w - 30), y: max(ny - 9, top + 6))
+                    }
                 }
                 let ly = geo.size.height - 5
-                label(curve.start, x: start, y: ly)
+                label(curve.start, x: max(start, 18), y: ly)
                 label(curve.full, x: min(full, w - 18), y: ly)
-                Text("Now").font(.system(size: 9.5)).foregroundStyle(IsletInk.secondary)
-                    .position(x: min(max(x(min(max(now ?? Self.low, Self.low), Self.high)) + 14, 14), w - 14), y: top + 6)
-                    .opacity(now == nil ? 0 : 1)
             }
             .frame(width: w, height: geo.size.height)
         }
         .accessibilityElement()
-        .accessibilityLabel(floorLabel)
+        .accessibilityLabel(spoken)
     }
 
-    private var floorLabel: String {
+    private var spoken: String {
         let start = MacStatsFormat.temperature(curve.start), full = MacStatsFormat.temperature(curve.full)
-        return curve.release == nil
-            ? "Fan speed by CPU temperature: always at least the lowest speed, rising from \(start) to full speed at \(full)"
-            : "Fan speed by CPU temperature: off below \(start), then rising to full speed at \(full)"
-    }
-
-    private func y(_ c: Double, minY: CGFloat, top: CGFloat, h: CGFloat, floor: Bool) -> CGFloat {
-        c < curve.start ? (floor ? minY : h)
-            : c >= curve.full ? top
-            : minY - (minY - top) * CGFloat((c - curve.start) / (curve.full - curve.start))
+        let fans = actualRPM.map { " The fans are at \(MacStatsFormat.rpm($0)) now." } ?? ""
+        return (curve.release == nil
+            ? "Fan speed by temperature: always at least the lowest speed, rising from \(start) to full speed at \(full)."
+            : "Fan speed by temperature: macOS runs the fans below \(start), then they rise to full speed at \(full).") + fans
     }
 
     private func label(_ celsius: Double, x: CGFloat, y: CGFloat) -> some View {

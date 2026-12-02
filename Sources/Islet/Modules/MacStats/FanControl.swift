@@ -79,7 +79,21 @@ final class FanControl {
     @ObservationIgnored var onHandedBack: (() -> Void)?
     @ObservationIgnored private let service = SMAppService.daemon(plistName: FanHelperInfo.plistName)
 
-    init() { refresh() }
+    init() {
+        refresh()
+        repairIfBroken()
+    }
+
+    /// A helper found not starting last time is registered again at launch, once per build, so nobody has to find
+    /// Reinstall: macOS then asks for it to be allowed in Login Items.
+    private func repairIfBroken() {
+        let key = "fanHelperRepairedBuild"
+        let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""
+        guard FanControl.isEnabled, broken, UserDefaults.standard.string(forKey: key) != build else { return }
+        UserDefaults.standard.set(build, forKey: key)
+        Self.log.info("re-registering the fan helper at launch (build \(build))")
+        install()
+    }
 
     /// Re-reads the helper's registration (it can change in System Settings at any time).
     func refresh() {
