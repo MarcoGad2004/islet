@@ -20,6 +20,17 @@ final class FanController {
     private let smc: SMC
     private let fans: Int
     private let cpuKeys: [String]
+    /// The GPU's sensors: Cool follows the hottest of these and the CPU's (owner, 2026-12-02).
+    private let gpuKeys: [String]
+    /// Each other part's keys (`FanZone.all`).
+    private let zoneKeys: [[String]]
+    /// Cool: the smoothed reading the curve follows, and each fan's last target (for the ramps).
+    private var smoothed: Double?
+    private var lastTargets: [Int: Double] = [:]
+    /// Cool: this moment's reading, which part gave it, and that part's own temperature (shown on the Fans page).
+    private var raw: Double?
+    private var driver: String?
+    private var partCelsius: Double?
     private(set) var mode: Mode = .automatic
     private var rpm: Double = 0
     private var lastHeard = Date()
@@ -51,7 +62,10 @@ final class FanController {
         guard let smc = SMC() else { return nil }
         self.smc = smc
         fans = Int(smc.number("FNum") ?? 0)
-        cpuKeys = smc.allKeys().filter { $0.hasPrefix("Tp") || $0.hasPrefix("Te") }
+        let all = smc.allKeys()
+        cpuKeys = all.filter { $0.hasPrefix("Tp") || $0.hasPrefix("Te") }
+        gpuKeys = all.filter { $0.hasPrefix("Tg") }
+        zoneKeys = FanZone.all.map { z in all.filter { k in z.prefixes.contains { k.hasPrefix($0) } } }
     }
 
     func start() {
@@ -67,6 +81,13 @@ final class FanController {
         var d: [String: Any] = [FanHelperStatus.mode: mode.rawValue, FanHelperStatus.rpm: rpm,
                                 FanHelperStatus.version: FanHelperInfo.version]
         if let reason { d[FanHelperStatus.reason] = reason }
+        if mode == .cool {
+            if let smoothed { d[FanHelperStatus.reading] = smoothed }
+            if let raw { d[FanHelperStatus.raw] = raw }
+            if let driver { d[FanHelperStatus.driver] = driver }
+            if let partCelsius { d[FanHelperStatus.partCelsius] = partCelsius }
+            d[FanHelperStatus.engaged] = engaged
+        }
         return d as NSDictionary
     }
 
@@ -101,6 +122,8 @@ final class FanController {
         lastHeard = Date()
         reason = nil
         curve = .of(chill: chill)
+        smoothed = nil
+        _ = sample()
         if mode == .manual || mode == .full || (mode == .cool && engaged) {
             // Held already: stay held and let the curve set the speed (the next check may give them back).
             mode = .cool
@@ -112,7 +135,7 @@ final class FanController {
         mode = .cool
         engaged = false
         coolSince = nil
-        if curve.release == nil || (cpuAverage() ?? 0) >= curve.start { engage(request: request) }
+        if curve.release == nil || (smoothed ?? 0) >= curve.start { engage(request: request) }
         return (true, nil)
     }
 
@@ -153,18 +176,40 @@ final class FanController {
         guard mode == .cool else { return }
         engaged = true
         coolSince = nil
+        // Ramp from where the fans are now (stopped, or macOS's own speed) rather than jumping.
+        lastTargets = Dictionary(uniqueKeysWithValues: (0..<fans).map { ($0, smc.number("F\($0)Ac") ?? 0) })
         followCurve()
     }
 
     /// Cool, engaged: each fan's target from the CPU temperature; full speed at or past the hand-back temperature.
     private func followCurve() {
-        let t = cpuAverage() ?? curve.start
+        let t = smoothed ?? curve.start
         for i in 0..<fans {
             let lo = smc.number("F\(i)Mn") ?? 0, hi = smc.number("F\(i)Mx") ?? 0
-            let target = curve.target(celsius: t, min: lo, max: hi) ?? lo
-            _ = smc.writeFloat("F\(i)Tg", t >= FanHelperInfo.handBackCelsius ? hi : min(max(target, lo), hi))
+            let wanted = (cpuAverage() ?? 0) >= FanHelperInfo.handBackCelsius ? hi : (curve.target(celsius: t, min: lo, max: hi) ?? lo)
+            // Never below the minimum (the fan can't turn slower), and gliding towards the curve, not jumping.
+            let next = min(max(FanCurve.ramp(from: lastTargets[i].map { max($0, lo) }, to: wanted), lo), hi)
+            if lastTargets[i] != next || smc.number("F\(i)Tg") != next { _ = smc.writeFloat("F\(i)Tg", next) }
+            lastTargets[i] = next
         }
         rpm = smc.number("F0Tg") ?? 0
+    }
+
+    /// Cool: takes a reading of every watched part, puts each on the curve's scale, keeps the one that needs cooling
+    /// most, and smooths it (`FanCurve.smooth`). Once per check (every 2 s).
+    @discardableResult
+    private func sample() -> Double? {
+        // (on the curve's scale, the part, its own temperature)
+        var parts: [(Double, String, Double)] = []
+        if let chip = hottest() { parts.append((chip, "Chip", chip)) }
+        for (zone, keys) in zip(FanZone.all, zoneKeys) {
+            let xs = keys.compactMap { smc.number($0) }.filter { $0 >= 10 && $0 < 130 }
+            if let t = xs.max() { parts.append((curve.equivalent(t, of: zone), zone.name, t)) }
+        }
+        guard let top = parts.max(by: { $0.0 < $1.0 }) else { return smoothed }
+        (raw, driver, partCelsius) = top
+        smoothed = FanCurve.smooth(smoothed, top.0)
+        return smoothed
     }
 
     /// Cool: gives the fans to macOS but stays in Cool, to take them again when the CPU warms up.
@@ -177,6 +222,7 @@ final class FanController {
         unlocked = false
         engaged = false
         coolSince = nil
+        lastTargets = [:]
         rpm = 0
     }
 
@@ -218,7 +264,7 @@ final class FanController {
         if mode == .cool {
             if Date().timeIntervalSince(lastHeard) > FanHelperInfo.heartbeatTimeout {
                 handBack("Dynamic Peninsula stopped answering")
-            } else if let t = cpuAverage() {
+            } else if let t = sample() {
                 if !engaged {
                     if curve.release == nil || t >= curve.start { engage(request: currentRequest()) }
                 } else if let r = curve.release, t <= r {
@@ -248,6 +294,11 @@ final class FanController {
             // Nothing to do: launchd starts it again when the app next connects.
             exit(0)
         }
+    }
+
+    /// Cool's reading: the CPU and GPU hot spots (`FanCurve.reading`), as macOS reacts to those rather than the average.
+    private func hottest() -> Double? {
+        FanCurve.reading((cpuKeys + gpuKeys).compactMap { smc.number($0) })
     }
 
     private func cpuAverage() -> Double? {

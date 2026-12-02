@@ -1314,7 +1314,14 @@ mode: it's the Manual slider's far end ("Quietest" to "Full Speed").
   small Cool | Chill switch above the chart. Cool: off below 50°C (macOS has the fans), their minimum at 50°C rising
   to their maximum at 75°C, given back to macOS after 30 s at or under 45°C. Chill: never off, the minimum below
   45°C, full at 65°C ("The coolest the Mac can run, and the loudest"). A small chart of the curve in teal with the CPU
-  now marked; temperatures in the Mac's own unit. The chip and menu bar read "Chill" / "chill" for it. Energy Mode untouched, but on Macs with High Power
+  now marked; temperatures in the Mac's own unit. The chip and menu bar read "Chill" / "chill" for it.
+  What the curves follow (owner, 2026-12-02, after the first try): not the CPU average but the mean of the hottest
+  quarter of the CPU and GPU sensors, plus the battery (35 to 45°C) and SSD (55 to 70°C) put on the curve's scale;
+  the one asking for most cooling wins. That reading is smoothed (a rise counts 35% per 2 s, a fall 12%) and the
+  fan target glides (at most 400 rpm up, 200 down per 2 s, nothing for under 60 rpm), so the fans don't flutter.
+  Under the chart (owner: show what it sees and why): "Following" (Chip hot spots, Battery or SSD, with its own
+  temperature), "Reading" (now · smoothed; the chart shows the smoothed one as the white dot and this moment's as a
+  faint ring) and "Fans" (the speed asked · the speed now, or "macOS has them until …"). Energy Mode untouched, but on Macs with High Power
   an "Also use High Power" switch (off by default; owner: offer it, never force it), "Off again when you leave Cool".
   Where High Power only takes on the power adapter the line says so.
 - **Manual**: the 1.7 slider. Cool and Manual show the shield line (back to Automatic when the app quits, the Mac

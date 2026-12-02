@@ -179,4 +179,22 @@ final class MacStatsTests: XCTestCase {
                                             heldUnit: "cool")
         XCTAssertEqual(c.fan?.unit, "cool")
     }
+
+    /// Cool's input (Fan profiles, 2.0): hot spots, other parts on the chip's scale, smoothing and ramps.
+    func testCoolInputSmoothingAndRamps() {
+        // The hottest quarter of eight sensors: the top two.
+        XCTAssertEqual(FanCurve.reading([40, 41, 42, 43, 44, 45, 60, 70]) ?? 0, 65, accuracy: 1e-9)
+        XCTAssertNil(FanCurve.reading([5, 200]))
+        // The battery's 40°C is halfway between its 35 and 45: halfway up Cool's 50 to 75.
+        XCTAssertEqual(FanCurve.cool.equivalent(40, of: .battery), 62.5, accuracy: 1e-9)
+        // A spike counts for 35%, a drop for 12%.
+        XCTAssertEqual(FanCurve.smooth(50, 70), 57, accuracy: 1e-9)
+        XCTAssertEqual(FanCurve.smooth(50, 40), 48.8, accuracy: 1e-9)
+        XCTAssertEqual(FanCurve.smooth(nil, 40), 40)
+        // At most 400 rpm up and 200 down per step; under 60 rpm stays put.
+        XCTAssertEqual(FanCurve.ramp(from: 2300, to: 5000), 2700)
+        XCTAssertEqual(FanCurve.ramp(from: 5000, to: 2300), 4800)
+        XCTAssertEqual(FanCurve.ramp(from: 3000, to: 3040), 3000)
+        XCTAssertEqual(FanCurve.ramp(from: nil, to: 3040), 3040)
+    }
 }

@@ -631,12 +631,13 @@ struct FansSection: View {
     private func cool(_ s: MacStatsSnapshot) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             chillPicker.padding(.top, 12)
-            CoolCurve(curve: .of(chill: profiles.chill), now: s.thermal.cpuAverage)
+            CoolCurve(curve: .of(chill: profiles.chill), now: fans.cool?.smoothed ?? s.thermal.hotSpots, raw: fans.cool?.raw)
                 .frame(height: 78)
                 .animation(.easeInOut(duration: 0.25), value: profiles.chill)
             Caption(profiles.chill
-                    ? "The fans never stop: they idle at their lowest speed and reach full speed by \(MacStatsFormat.temperature(FanCurve.chill.full)). The coolest the Mac can run, and the loudest."
-                    : "The fans start at \(MacStatsFormat.temperature(FanCurve.cool.start)) instead of waiting, and reach full speed by \(MacStatsFormat.temperature(FanCurve.cool.full)). The Mac stays cooler, with more fan noise.")
+                    ? "The fans never stop: they idle at their lowest speed and reach full speed when the chip's hot spots reach \(MacStatsFormat.temperature(FanCurve.chill.full)). The coolest the Mac can run, and the loudest."
+                    : "The fans start when the chip's hot spots reach \(MacStatsFormat.temperature(FanCurve.cool.start)), and are at full speed by \(MacStatsFormat.temperature(FanCurve.cool.full)). The Mac stays cooler, with more fan noise.")
+            if let c = fans.cool { decision(c, s) }
             if power.hasHighPower {
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 6) {
@@ -655,6 +656,35 @@ struct FansSection: View {
                 .padding(.top, 4)
             }
         }
+    }
+
+    /// What Cool sees and why the fans are where they are (owner, 2026-12-02): the part setting the pace, its reading
+    /// now and smoothed, and the speed it asks for against what the fans do.
+    private func decision(_ c: FanControl.CoolStatus, _ s: MacStatsSnapshot) -> some View {
+        let actual = s.fastestFan?.rpm ?? 0
+        let part: String = {
+            switch c.driver {
+            case "Battery": return "Battery"
+            case "SSD": return "SSD"
+            default: return "Chip hot spots"
+            }
+        }()
+        return VStack(spacing: 5) {
+            StatRow("Following", part + (c.partCelsius.map { " · \(MacStatsFormat.temperature($0))" } ?? ""))
+            if let raw = c.raw {
+                StatRow("Reading", "\(MacStatsFormat.temperature(raw)) now · \(MacStatsFormat.temperature(c.smoothed)) smoothed")
+            }
+            if c.engaged {
+                StatRow("Fans", "\(MacStatsFormat.rpm(c.targetRPM)) asked · \(MacStatsFormat.rpm(actual)) now")
+            } else {
+                StatRow("Fans", "macOS has them until \(MacStatsFormat.temperature(FanCurve.of(chill: profiles.chill).start))")
+            }
+            if c.driver == "Battery" || c.driver == "SSD" {
+                Caption("Battery and SSD are put on the chip's scale, so the chart shows how much cooling they ask for.")
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+        .padding(.top, 2)
     }
 
     /// Cool | Chill: how hard Cool works (owner, 2026-12-02).
@@ -776,7 +806,10 @@ struct FansSection: View {
 /// to the maximum, with the CPU now marked. Temperatures in the Mac's own unit.
 private struct CoolCurve: View {
     let curve: FanCurve
+    /// The smoothed reading the fans follow (the white dot).
     let now: Double?
+    /// This moment's reading before smoothing (a faint ring), when the helper says.
+    var raw: Double? = nil
     private static let low = 30.0, high = 90.0
 
     var body: some View {
@@ -816,6 +849,11 @@ private struct CoolCurve: View {
                         : minY - (minY - top) * CGFloat((c - curve.start) / (curve.full - curve.start))
                     Path { p in p.move(to: CGPoint(x: nx, y: top)); p.addLine(to: CGPoint(x: nx, y: h)) }
                         .stroke(IsletInk.tertiary, style: StrokeStyle(lineWidth: 1, dash: [2, 3]))
+                    if let raw {
+                        let rc = min(max(raw, Self.low), Self.high)
+                        Circle().stroke(IsletInk.tertiary, lineWidth: 1.5).frame(width: 8, height: 8)
+                            .position(x: x(rc), y: y(rc, minY: minY, top: top, h: h, floor: floor))
+                    }
                     Circle().fill(IsletInk.primary).frame(width: 8, height: 8).position(x: nx, y: ny)
                 }
                 let ly = geo.size.height - 5
@@ -836,6 +874,12 @@ private struct CoolCurve: View {
         return curve.release == nil
             ? "Fan speed by CPU temperature: always at least the lowest speed, rising from \(start) to full speed at \(full)"
             : "Fan speed by CPU temperature: off below \(start), then rising to full speed at \(full)"
+    }
+
+    private func y(_ c: Double, minY: CGFloat, top: CGFloat, h: CGFloat, floor: Bool) -> CGFloat {
+        c < curve.start ? (floor ? minY : h)
+            : c >= curve.full ? top
+            : minY - (minY - top) * CGFloat((c - curve.start) / (curve.full - curve.start))
     }
 
     private func label(_ celsius: Double, x: CGFloat, y: CGFloat) -> some View {

@@ -61,6 +61,41 @@ struct FanCurve: Equatable, Sendable {
 
     static func of(chill: Bool) -> FanCurve { chill ? .chill : .cool }
 
+    /// What the curves follow (owner, 2026-12-02: hot spots, not the CPU average): the mean of the hottest quarter of
+    /// the CPU and GPU sensors that read sensibly. Closer to what macOS reacts to than the average, without one odd
+    /// sensor (some read 75°C at idle) setting the fans off on its own.
+    /// Another part's temperature put on this curve's scale: its `start` lands on the curve's start, its `full` on
+    /// the curve's full, so whichever part needs cooling most can set the speed.
+    func equivalent(_ celsius: Double, of zone: FanZone) -> Double {
+        start + (celsius - zone.start) / (zone.full - zone.start) * (full - start)
+    }
+
+    /// Smoothing (owner, 2026-12-02: no fluttering as one part's temperature jumps every second): readings come in
+    /// every 2 s; a rise counts for 35% of the gap, a fall for 12% (about 10 s and 30 s to settle).
+    static func smooth(_ previous: Double?, _ reading: Double) -> Double {
+        guard let previous else { return reading }
+        return previous + (reading > previous ? 0.35 : 0.12) * (reading - previous)
+    }
+
+    /// The fan target's steps: at most this much per 2 s up and down, and nothing written for less than `deadband`.
+    static let rampUp: Double = 400
+    static let rampDown: Double = 200
+    static let deadband: Double = 60
+
+    /// The next target from the last one written: no faster than the ramps, and the same while within the deadband.
+    static func ramp(from last: Double?, to wanted: Double) -> Double {
+        guard let last else { return wanted }
+        let step = Swift.min(Swift.max(wanted - last, -rampDown), rampUp)
+        return abs(wanted - last) < deadband ? last : last + step
+    }
+
+    static func reading(_ celsius: [Double]) -> Double? {
+        let xs = celsius.filter { $0 >= 10 && $0 < 130 }.sorted(by: >)
+        guard !xs.isEmpty else { return nil }
+        let top = xs.prefix(Swift.max(1, xs.count / 4))
+        return top.reduce(0, +) / Double(top.count)
+    }
+
     /// The target for a CPU temperature, or nil below the start when macOS should have the fans (Cool).
     func target(celsius t: Double, min lo: Double, max hi: Double) -> Double? {
         guard t >= start else { return release == nil ? lo : nil }
@@ -69,12 +104,30 @@ struct FanCurve: Equatable, Sendable {
     }
 }
 
+/// Parts besides the chip that Cool watches, each with its own "warm" and "hot" (SMC key prefixes; the battery keeps
+/// below about 45°C, the SSD below about 70°C).
+struct FanZone: Sendable {
+    let name: String
+    let prefixes: [String]
+    let start: Double
+    let full: Double
+
+    static let battery = FanZone(name: "Battery", prefixes: ["TB"], start: 35, full: 45)
+    static let ssd = FanZone(name: "SSD", prefixes: ["TH0x"], start: 55, full: 70)
+    static let all = [battery, ssd]
+}
+
 /// Keys of the helper's status dictionary.
 enum FanHelperStatus {
     static let mode = "mode"           // "automatic", "manual", "full" or "cool"
     static let rpm = "rpm"             // the target while manual
     static let reason = "reason"       // why the fans were last handed back by the helper itself, if they were
     static let version = "version"
+    static let reading = "reading"     // Cool: the smoothed temperature the curve follows, on the chip's scale
+    static let raw = "raw"             // Cool: this moment's reading before smoothing, on the same scale
+    static let driver = "driver"       // Cool: which part set it: "Chip", "Battery" or "SSD"
+    static let partCelsius = "part"    // Cool: that part's own temperature
+    static let engaged = "engaged"     // Cool: whether the helper holds the fans (else macOS has them)
 }
 
 @objc(IsletFanHelperProtocol)

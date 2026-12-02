@@ -806,6 +806,12 @@ timeouts.
   from the CPU average (protocol version 3: `setCool(chill)`), taking the fans with the usual `Ftst` unlock only once the
   CPU reaches 50°C, so the fans stay off (macOS's) when cool; Chill takes them at once and never lets go. Below the minimum (2,317 rpm here) the fans can't turn, so Cool goes from off straight to a
   low hum.
+- **The helper never started on the M4 Pro (found 2026-12-02)**: `launchctl print system/com.marcogad.islet.fanhelper`
+  showed 22,000+ runs, last exit 78 (EX_CONFIG), "Could not find and/or execute program … Contents/MacOS/IsletFanHelper",
+  parent bundle version 224 against an installed 384, and a BTM UUID that didn't match `sfltool dumpbtm`'s entry: a
+  registration from an older copy of the app (likely a build folder since deleted). Every fan request since 1.7 went
+  unanswered there. `SMAppService.unregister()` then `register()` (Reinstall Fan Helper…) is the fix; the app now
+  notices a request with no answer and offers it.
 - **Which Macs have High Power**: assumed where `pmset -g` lists `powermode` rather than `lowpowermode`; after setting
   it the app reads it back, and if it didn't hold anywhere remembers that (`powerModeNoHighPower`) and hides it.
 - **An old helper after an update**: the new app asks the running helper's version before its first request; a 1.x

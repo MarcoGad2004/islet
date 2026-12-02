@@ -37,6 +37,17 @@ final class FanControl {
     private(set) var busy = false
     /// What went wrong last, or why the helper gave the fans back on its own.
     private(set) var note: String?
+    /// Cool: what the helper sees and decided, read with each check-in (every 3 s), for the Fans page.
+    private(set) var cool: CoolStatus?
+
+    struct CoolStatus: Equatable {
+        var smoothed: Double
+        var raw: Double?
+        var driver: String?
+        var partCelsius: Double?
+        var engaged: Bool
+        var targetRPM: Double
+    }
 
     @ObservationIgnored private var connection: NSXPCConnection?
     /// Counts requests, so an older one's late answer can't undo a newer choice.
@@ -140,6 +151,7 @@ final class FanControl {
         request += 1
         stopHeartbeat()
         mode = .automatic
+        cool = nil
         busy = false
         note = nil
         // Nothing to give back to an older helper that never took them (and connecting would keep it running).
@@ -250,7 +262,15 @@ final class FanControl {
                 proxy.status { [weak self] status in
                     let helperMode = status[FanHelperStatus.mode] as? String
                     let reason = status[FanHelperStatus.reason] as? String
+                    let cool = (status[FanHelperStatus.reading] as? Double).map {
+                        CoolStatus(smoothed: $0, raw: status[FanHelperStatus.raw] as? Double,
+                                   driver: status[FanHelperStatus.driver] as? String,
+                                   partCelsius: status[FanHelperStatus.partCelsius] as? Double,
+                                   engaged: status[FanHelperStatus.engaged] as? Bool ?? false,
+                                   targetRPM: status[FanHelperStatus.rpm] as? Double ?? 0)
+                    }
                     Task { @MainActor [weak self] in
+                        self?.cool = helperMode == "cool" ? cool : nil
                         guard let self, !self.busy, asked == self.request, helperMode == "automatic", self.mode != .automatic else { return }
                         self.mode = .automatic
                         self.note = reason

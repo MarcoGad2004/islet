@@ -331,6 +331,8 @@ struct ThermalSample: Sendable, Equatable {
     var gpuAverage: Double?
     var gpuHottest: Double?
     var ssd: Double?
+    /// What the Cool and Chill fan curves follow (`FanCurve.reading`), for the curve's "Now".
+    var hotSpots: Double?
 }
 
 struct FanSample: Sendable, Equatable {
@@ -380,7 +382,8 @@ final class ThermalReader {
         let v = SMCSensors.values(keys.cpu + keys.gpu + keys.ssd + fanKeys + ["PSTR"])
         let thermal = ThermalSample(cpuAverage: Self.mean(keys.cpu, v), cpuHottest: Self.hottest(keys.cpu, v),
                                     gpuAverage: Self.mean(keys.gpu, v), gpuHottest: Self.hottest(keys.gpu, v),
-                                    ssd: Self.mean(keys.ssd, v))
+                                    ssd: Self.mean(keys.ssd, v),
+                                    hotSpots: FanCurve.reading((keys.cpu + keys.gpu).compactMap { v[$0] }))
         let fans = (0..<fanCount).compactMap { i -> FanSample? in
             guard let rpm = v["F\(i)Ac"] else { return nil }
             return FanSample(rpm: max(rpm, 0), min: v["F\(i)Mn"] ?? 0, max: v["F\(i)Mx"] ?? 0)
