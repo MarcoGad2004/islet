@@ -33,7 +33,7 @@ final class PowerModeController {
     private static let ruleVersion = 2
 
     static let rulePath = "/etc/sudoers.d/islet-powermode"
-    private static let pmset = "/usr/bin/pmset"
+    nonisolated private static let pmset = "/usr/bin/pmset"
     static var ruleInstalled: Bool { FileManager.default.fileExists(atPath: rulePath) }
 
     func refresh() {
