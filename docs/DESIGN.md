@@ -1277,9 +1277,11 @@ mode: it's the Manual slider's far end ("Quietest" to "Full Speed").
 - **Quiet**: Low Power Mode on battery and on the power adapter; the fans stay with macOS (never forced off). Shows
   "Energy Mode · Low Power" (yellow, tortoise) and two lines: what it does, and that another profile puts Energy Mode
   back. Works without the fan helper or "Let me control the fans" (it needs only the Energy Mode password, once).
-- **Cool**: the helper's curve: off below 60°C (macOS has the fans), their minimum at 60°C rising to their maximum at
-  85°C, given back to macOS after 30 s at or under 55°C, held at full speed from 90°C. A small chart of the curve in
-  teal with the CPU now marked; temperatures in the Mac's own unit. Energy Mode untouched, but on Macs with High Power
+- **Cool**: the helper's curve (`FanCurve`; made stronger and Chill added after Marco's first try, 2026-12-02). A
+  small Cool | Chill switch above the chart. Cool: off below 50°C (macOS has the fans), their minimum at 50°C rising
+  to their maximum at 75°C, given back to macOS after 30 s at or under 45°C. Chill: never off, the minimum below
+  45°C, full at 65°C ("The coolest the Mac can run, and the loudest"). A small chart of the curve in teal with the CPU
+  now marked; temperatures in the Mac's own unit. The chip and menu bar read "Chill" / "chill" for it. Energy Mode untouched, but on Macs with High Power
   an "Also use High Power" switch (off by default; owner: offer it, never force it), "Off again when you leave Cool".
   Where High Power only takes on the power adapter the line says so.
 - **Manual**: the 1.7 slider. Cool and Manual show the shield line (back to Automatic when the app quits, the Mac

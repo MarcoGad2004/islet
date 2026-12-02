@@ -25,8 +25,8 @@ final class FanControl {
         case automatic
         case manual(rpm: Double)
         case full
-        /// The Cool profile's curve, run by the helper (`FanHelperInfo.coolTarget`).
-        case cool
+        /// The Cool profile's curve (`FanCurve`), run by the helper; `chill` for the stronger one.
+        case cool(chill: Bool)
     }
 
     private(set) var helper: Helper = .notInstalled
@@ -111,9 +111,9 @@ final class FanControl {
     }
 
     /// The Cool profile. Quick: the helper takes the fans itself once the CPU is warm enough.
-    func setCool() {
-        mode = .cool
-        send { proxy, reply in proxy.setCool(reply: reply) }
+    func setCool(chill: Bool) {
+        mode = .cool(chill: chill)
+        send { proxy, reply in proxy.setCool(chill, reply: reply) }
     }
 
     private func send(_ call: @escaping (FanHelperProtocol, @escaping (Bool, String?) -> Void) -> Void) {

@@ -8,7 +8,7 @@ enum FanHelperInfo {
     static let machService = "com.marcogad.islet.fanhelper"
     static let plistName = "com.marcogad.islet.fanhelper.plist"
     /// Raised when the protocol changes, so an older helper still registered is replaced.
-    static let version = 2
+    static let version = 3
 
     /// Only Dynamic Peninsula may talk to the helper, and the app only trusts that helper: each must be signed by the
     /// same team as the one checking. Development builds are signed by one team and releases (Developer ID) by another,
@@ -41,18 +41,30 @@ enum FanHelperInfo {
     /// Hand the fans back to macOS at this average CPU temperature (°C), whatever speed was set.
     static let handBackCelsius: Double = 90
 
-    /// The Cool profile's curve (owner, 2026-12-02): the fans start at their minimum at `coolStartCelsius` and reach
-    /// their maximum at `coolFullCelsius`. Below the start macOS has them (off when cool). The helper gives them back
-    /// once the CPU is `coolReleaseCelsius` or cooler for `coolReleaseSeconds`, so they don't start and stop at the edge.
-    static let coolStartCelsius: Double = 60
-    static let coolFullCelsius: Double = 85
-    static let coolReleaseCelsius: Double = 55
+    /// Cool's release: the helper gives the fans back to macOS once the CPU has been at or under the curve's
+    /// `release` temperature this long, so they don't start and stop at the edge.
     static let coolReleaseSeconds: TimeInterval = 30
+}
 
-    /// The Cool curve's target for a CPU temperature, or nil below the start (macOS has the fans).
-    static func coolTarget(celsius t: Double, min lo: Double, max hi: Double) -> Double? {
-        guard t >= coolStartCelsius else { return nil }
-        let f = Swift.min(1, (t - coolStartCelsius) / (coolFullCelsius - coolStartCelsius))
+/// The Cool profile's fan curves (owner, 2026-12-02; made stronger and Chill added the same day). The fans start at
+/// their minimum at `start` and reach their maximum at `full`. Cool: below `start` macOS has them (off when cool), and
+/// the helper gives them back after a while at or under `release`. Chill: they never stop; below `start` they sit at
+/// their minimum.
+struct FanCurve: Equatable, Sendable {
+    let start: Double
+    let full: Double
+    /// nil: never given back (Chill).
+    let release: Double?
+
+    static let cool = FanCurve(start: 50, full: 75, release: 45)
+    static let chill = FanCurve(start: 45, full: 65, release: nil)
+
+    static func of(chill: Bool) -> FanCurve { chill ? .chill : .cool }
+
+    /// The target for a CPU temperature, or nil below the start when macOS should have the fans (Cool).
+    func target(celsius t: Double, min lo: Double, max hi: Double) -> Double? {
+        guard t >= start else { return release == nil ? lo : nil }
+        let f = Swift.min(1, (t - start) / (full - start))
         return lo + (hi - lo) * f
     }
 }
@@ -71,9 +83,9 @@ protocol FanHelperProtocol {
     /// Both fans at `rpm` (kept within each fan's range). Taking them over takes a few seconds the first time.
     func setSpeed(_ rpm: Double, reply: @escaping (Bool, String?) -> Void)
     func setFullSpeed(reply: @escaping (Bool, String?) -> Void)
-    /// The Cool profile: the helper follows `FanHelperInfo.coolTarget` from the CPU temperature, taking the fans only
-    /// while it's warm enough to need them and giving them back to macOS below that.
-    func setCool(reply: @escaping (Bool, String?) -> Void)
+    /// The Cool profile: the helper follows `FanCurve.cool` (or `.chill`) from the CPU temperature. Cool takes the fans
+    /// only while it's warm enough to need them and gives them back to macOS below that; Chill holds them throughout.
+    func setCool(_ chill: Bool, reply: @escaping (Bool, String?) -> Void)
     /// Gives the fans back to macOS.
     func setAutomatic(reply: @escaping (Bool) -> Void)
     /// The app is still there; without one every `heartbeatTimeout` seconds the helper hands the fans back.

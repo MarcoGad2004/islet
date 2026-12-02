@@ -6,8 +6,9 @@ import Observation
 ///
 /// - Quiet: Low Power Mode on every power source (`PowerModeController`), the fans left to macOS. Less power means
 ///   less heat, so they rarely start. Never forces the fans off.
-/// - Cool: the fan helper's curve (`FanControl.setCool`, `FanHelperInfo.coolTarget`), Energy Mode untouched, plus
-///   an optional "Also use High Power" switch (off by default; only on Macs with High Power).
+/// - Cool: the fan helper's curve (`FanControl.setCool`, `FanCurve`), Energy Mode untouched, with a Cool | Chill choice
+///   (Chill: the fans never stop and ramp sooner) and an optional "Also use High Power" switch (off by default; only on
+///   Macs with High Power).
 /// - Manual: one speed for both fans (`FanControl.setManual`); its far end is full speed.
 ///
 /// Whatever a profile changed in Energy Mode is put back when another profile is chosen and when the app quits.
@@ -36,6 +37,8 @@ final class FanProfiles {
     private(set) var profile: Profile = .automatic
     /// Cool's "Also use High Power".
     private(set) var highPower = false
+    /// Cool's stronger curve, Chill (owner, 2026-12-02).
+    private(set) var chill = false
     /// Energy Mode is being changed.
     private(set) var busy = false
     /// A problem with Energy Mode (the fans' own problems are `FanControl.note`).
@@ -60,6 +63,7 @@ final class FanProfiles {
 
     private static let profileKey = "fanProfile"
     private static let highPowerKey = "fanProfileHighPower"
+    private static let chillKey = "fanProfileChill"
     private static let savedKey = "fanProfileSavedEnergyMode"
 
     init() {
@@ -83,7 +87,7 @@ final class FanProfiles {
 
         switch new {
         case .automatic, .quiet: if fans.mode != .automatic { fans.setAutomatic() }
-        case .cool: if canUseHelper { fans.setCool() }
+        case .cool: if canUseHelper { fans.setCool(chill: chill) }
         case .manual: if canUseHelper { fans.setManual(rpm: manualRPM) }
         }
         if new == .quiet {
@@ -103,10 +107,27 @@ final class FanProfiles {
         queueEnergy { if on { await self.setEnergy(.high) } else { await self.restoreEnergy() } }
     }
 
+    /// Cool's Cool | Chill.
+    func setChill(_ on: Bool) {
+        guard on != chill else { return }
+        chill = on
+        save()
+        if profile == .cool && canUseHelper { fans.setCool(chill: on) }
+    }
+
     /// Manual's slider let go.
     func setManual(rpm: Double) {
         guard profile == .manual else { return }
         fans.setManual(rpm: rpm)
+    }
+
+    /// The Stats panel's chip: "Auto", "Quiet", "Cool", "Chill", "Manual".
+    var chipTitle: String {
+        switch profile {
+        case .automatic: "Auto"
+        case .cool where chill: "Chill"
+        default: profile.title
+        }
     }
 
     /// Whether Cool and Manual can run now: "Let me control the fans" on and the helper allowed.
@@ -118,6 +139,7 @@ final class FanProfiles {
     func resumeOnLaunch() {
         profile = Profile(rawValue: UserDefaults.standard.string(forKey: Self.profileKey) ?? "") ?? .automatic
         highPower = profile == .cool && UserDefaults.standard.bool(forKey: Self.highPowerKey)
+        chill = UserDefaults.standard.bool(forKey: Self.chillKey)
         guard profile != .automatic else { return }
         // Without the Energy Mode rule, picking it up again would ask for the password at launch: start Automatic.
         if (profile == .quiet || highPower) && !PowerModeController.ruleInstalled {
@@ -126,7 +148,7 @@ final class FanProfiles {
             save()
             return
         }
-        if profile == .cool && canUseHelper { fans.setCool() }
+        if profile == .cool && canUseHelper { fans.setCool(chill: chill) }
         if profile == .quiet { queueEnergy { await self.setEnergy(.low) } }
         if highPower { queueEnergy { await self.setEnergy(.high) } }
     }
@@ -134,7 +156,7 @@ final class FanProfiles {
     /// When the page opens: the helper may have been allowed meanwhile, and Energy Mode changed in System Settings.
     func refresh() {
         fans.refresh()
-        if profile == .cool && canUseHelper && fans.mode != .cool && !fans.busy { fans.setCool() }
+        if profile == .cool && canUseHelper && fans.mode != .cool(chill: chill) && !fans.busy { fans.setCool(chill: chill) }
         guard profile == .quiet || highPower, !busy else { return }
         Task {
             let now = await PowerModeController.readSources()
@@ -243,7 +265,7 @@ final class FanProfiles {
         retry = Task { [weak self] in
             try? await Task.sleep(for: .seconds(70))
             guard let self, !Task.isCancelled, self.profile == .cool, self.canUseHelper else { return }
-            self.fans.setCool()
+            self.fans.setCool(chill: self.chill)
         }
     }
 
@@ -251,5 +273,6 @@ final class FanProfiles {
         let kept = profile == .quiet || profile == .cool
         UserDefaults.standard.set(kept ? profile.rawValue : nil, forKey: Self.profileKey)
         UserDefaults.standard.set(profile == .cool && highPower, forKey: Self.highPowerKey)
+        UserDefaults.standard.set(chill, forKey: Self.chillKey)
     }
 }

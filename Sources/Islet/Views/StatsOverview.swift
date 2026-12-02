@@ -312,7 +312,7 @@ struct TemperatureCard: View {
                     Text(s.fans.allSatisfy { $0.rpm < 1 } ? "Off"
                          : s.fans.map { MacStatsFormat.rpm($0.rpm).replacingOccurrences(of: " rpm", with: "") }.joined(separator: " · ") + " rpm")
                         .font(IsletFont.numbers(IsletFont.body)).foregroundStyle(IsletColor.label)
-                    Chip(title: FanProfiles.shared.profile == .automatic ? "Auto" : FanProfiles.shared.profile.title,
+                    Chip(title: FanProfiles.shared.chipTitle,
                          chevron: true, action: openFans)
                 }
             }

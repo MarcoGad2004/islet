@@ -9,9 +9,9 @@ import Foundation
 /// It gives the fans back when the app goes away or stops checking in, when the CPU gets hot, before sleep, on SIGTERM,
 /// and once when it starts, in case a crash left them held.
 ///
-/// Cool (2.0): the helper follows a curve from the CPU temperature (`FanHelperInfo.coolTarget`). It takes the fans only
-/// once the CPU reaches the curve's start and gives them back to macOS (which stops them) once it has cooled below the
-/// release point for a while; through all of that the mode stays `cool`. At the hand-back temperature it holds them at
+/// Cool (2.0): the helper follows a curve from the CPU temperature (`FanCurve`). Cool takes the fans only once the CPU
+/// reaches the curve's start and gives them back to macOS (which stops them) once it has cooled below the release point
+/// for a while; Chill holds them all along, never below their minimum. Through all of that the mode stays `cool`. At the hand-back temperature it holds them at
 /// full speed rather than giving them back, since that's already the most cooling there is.
 final class FanController {
     enum Mode: String { case automatic, manual, full, cool }
@@ -44,6 +44,8 @@ final class FanController {
     private var engaged = false
     /// Cool: since when the CPU has been at or below the release point while engaged.
     private var coolSince: Date?
+    /// Cool's curve: `.cool` or `.chill`.
+    private var curve = FanCurve.cool
 
     init?() {
         guard let smc = SMC() else { return nil }
@@ -93,12 +95,13 @@ final class FanController {
     }
 
     /// Cool: from now on the helper follows the curve. Takes the fans at once only if the CPU is already warm enough.
-    func setCool(request: Int) -> (Bool, String?) {
+    func setCool(chill: Bool, request: Int) -> (Bool, String?) {
         guard fans > 0 else { return (false, "This Mac has no fans.") }
         guard !overtaken(request) else { return (true, nil) }
         lastHeard = Date()
         reason = nil
-        if mode == .manual || mode == .full {
+        curve = .of(chill: chill)
+        if mode == .manual || mode == .full || (mode == .cool && engaged) {
             // Held already: stay held and let the curve set the speed (the next check may give them back).
             mode = .cool
             engaged = true
@@ -109,7 +112,7 @@ final class FanController {
         mode = .cool
         engaged = false
         coolSince = nil
-        if let t = cpuAverage(), t >= FanHelperInfo.coolStartCelsius { engage(request: request) }
+        if curve.release == nil || (cpuAverage() ?? 0) >= curve.start { engage(request: request) }
         return (true, nil)
     }
 
@@ -155,18 +158,18 @@ final class FanController {
 
     /// Cool, engaged: each fan's target from the CPU temperature; full speed at or past the hand-back temperature.
     private func followCurve() {
-        let t = cpuAverage() ?? FanHelperInfo.coolStartCelsius
+        let t = cpuAverage() ?? curve.start
         for i in 0..<fans {
             let lo = smc.number("F\(i)Mn") ?? 0, hi = smc.number("F\(i)Mx") ?? 0
-            let target = FanHelperInfo.coolTarget(celsius: max(t, FanHelperInfo.coolStartCelsius), min: lo, max: hi) ?? lo
+            let target = curve.target(celsius: t, min: lo, max: hi) ?? lo
             _ = smc.writeFloat("F\(i)Tg", t >= FanHelperInfo.handBackCelsius ? hi : min(max(target, lo), hi))
         }
         rpm = smc.number("F0Tg") ?? 0
     }
 
     /// Cool: gives the fans to macOS but stays in Cool, to take them again when the CPU warms up.
-    func release() {
-        guard mode == .cool else { return }
+    func release(force: Bool = false) {
+        guard mode == .cool, curve.release != nil || force else { return }
         if engaged || unlocked {
             for i in 0..<max(fans, 0) { _ = smc.writeFloat("F\(i)Tg", 0) }
             smc.write("Ftst", [0])
@@ -205,7 +208,7 @@ final class FanController {
 
     /// Before sleep: the fans go back to macOS. Cool stays chosen and picks up again after the wake.
     func willSleep() {
-        if mode == .cool { release() } else { handBack("The Mac went to sleep") }
+        if mode == .cool { release(force: true) } else { handBack("The Mac went to sleep") }
     }
 
     /// After a wake the app hasn't had a chance to check in yet: don't count the sleep against it.
@@ -217,8 +220,8 @@ final class FanController {
                 handBack("Dynamic Peninsula stopped answering")
             } else if let t = cpuAverage() {
                 if !engaged {
-                    if t >= FanHelperInfo.coolStartCelsius { engage(request: currentRequest()) }
-                } else if t <= FanHelperInfo.coolReleaseCelsius {
+                    if curve.release == nil || t >= curve.start { engage(request: currentRequest()) }
+                } else if let r = curve.release, t <= r {
                     if coolSince == nil { coolSince = Date() }
                     if let since = coolSince, Date().timeIntervalSince(since) >= FanHelperInfo.coolReleaseSeconds { release() }
                     else { followCurve() }

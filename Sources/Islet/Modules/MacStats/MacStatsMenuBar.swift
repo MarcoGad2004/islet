@@ -477,7 +477,7 @@ final class MacStatsStatusItem {
         // profile holds the fans.
         let content = MacStatsMenuBarContent.make(s, levels: levels, temperatureLevel: tempLevel,
                                                   fahrenheit: MacStatsFormat.fahrenheit,
-                                                  heldUnit: FanProfiles.shared.profile == .cool ? "cool" : "manual")
+                                                  heldUnit: FanProfiles.shared.profile == .cool ? (FanProfiles.shared.chill ? "chill" : "cool") : "manual")
         // Most readings at rest give the same picture: building it (measuring the text, drawing) is the cost.
         let colourParts = MacStatsSettings.on(MacStatsSettings.colourParts)
         let signature = MacStatsSettings.signature

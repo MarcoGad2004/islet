@@ -160,13 +160,15 @@ final class MacStatsTests: XCTestCase {
         XCTAssertEqual(c.bars.map(\.part), [.performance, .gpu, .memory])
     }
 
-    /// The Cool fan profile's curve (Fan profiles, 2.0): off below the start, the minimum there, the maximum at full.
-    func testCoolCurve() {
-        XCTAssertNil(FanHelperInfo.coolTarget(celsius: 59.9, min: 2300, max: 7800))
-        XCTAssertEqual(FanHelperInfo.coolTarget(celsius: 60, min: 2300, max: 7800), 2300)
-        XCTAssertEqual(FanHelperInfo.coolTarget(celsius: 72.5, min: 2300, max: 7800) ?? 0, 5050, accuracy: 1e-6)
-        XCTAssertEqual(FanHelperInfo.coolTarget(celsius: 85, min: 2300, max: 7800), 7800)
-        XCTAssertEqual(FanHelperInfo.coolTarget(celsius: 95, min: 2300, max: 7800), 7800)
+    /// The Cool fan profile's curves (Fan profiles, 2.0): Cool is off below its start, Chill never below the minimum.
+    func testCoolCurves() {
+        XCTAssertNil(FanCurve.cool.target(celsius: 49.9, min: 2300, max: 7800))
+        XCTAssertEqual(FanCurve.cool.target(celsius: 50, min: 2300, max: 7800), 2300)
+        XCTAssertEqual(FanCurve.cool.target(celsius: 62.5, min: 2300, max: 7800) ?? 0, 5050, accuracy: 1e-6)
+        XCTAssertEqual(FanCurve.cool.target(celsius: 75, min: 2300, max: 7800), 7800)
+        XCTAssertEqual(FanCurve.cool.target(celsius: 95, min: 2300, max: 7800), 7800)
+        XCTAssertEqual(FanCurve.chill.target(celsius: 35, min: 2300, max: 7800), 2300)
+        XCTAssertEqual(FanCurve.chill.target(celsius: 65, min: 2300, max: 7800), 7800)
     }
 
     func testHeldFansUnit() {

@@ -27,9 +27,9 @@ final class Service: NSObject, FanHelperProtocol {
         controller.queue.async { let r = self.controller.set(nil, request: request); reply(r.0, r.1) }
     }
 
-    func setCool(reply: @escaping (Bool, String?) -> Void) {
+    func setCool(_ chill: Bool, reply: @escaping (Bool, String?) -> Void) {
         let request = controller.arrived()
-        controller.queue.async { let r = self.controller.setCool(request: request); reply(r.0, r.1) }
+        controller.queue.async { let r = self.controller.setCool(chill: chill, request: request); reply(r.0, r.1) }
     }
 
     func setAutomatic(reply: @escaping (Bool) -> Void) {

@@ -583,7 +583,7 @@ struct FansSection: View {
             .transition(.opacity)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        if fans.busy && profiles.profile == .manual {
+        if fans.busy && (profiles.profile == .manual || (profiles.profile == .cool && profiles.chill)) {
             HStack(spacing: 6) {
                 ProgressView().controlSize(.mini)
                 Caption("Taking over the fans…")
@@ -630,10 +630,13 @@ struct FansSection: View {
 
     private func cool(_ s: MacStatsSnapshot) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            CoolCurve(now: s.thermal.cpuAverage)
+            chillPicker.padding(.top, 12)
+            CoolCurve(curve: .of(chill: profiles.chill), now: s.thermal.cpuAverage)
                 .frame(height: 78)
-                .padding(.top, 12)
-            Caption("The fans start at \(MacStatsFormat.temperature(FanHelperInfo.coolStartCelsius)) instead of waiting, and reach full speed by \(MacStatsFormat.temperature(FanHelperInfo.coolFullCelsius)). The Mac stays cooler, with more fan noise.")
+                .animation(.easeInOut(duration: 0.25), value: profiles.chill)
+            Caption(profiles.chill
+                    ? "The fans never stop: they idle at their lowest speed and reach full speed by \(MacStatsFormat.temperature(FanCurve.chill.full)). The coolest the Mac can run, and the loudest."
+                    : "The fans start at \(MacStatsFormat.temperature(FanCurve.cool.start)) instead of waiting, and reach full speed by \(MacStatsFormat.temperature(FanCurve.cool.full)). The Mac stays cooler, with more fan noise.")
             if power.hasHighPower {
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 6) {
@@ -652,6 +655,28 @@ struct FansSection: View {
                 .padding(.top, 4)
             }
         }
+    }
+
+    /// Cool | Chill: how hard Cool works (owner, 2026-12-02).
+    private var chillPicker: some View {
+        HStack(spacing: 2) {
+            ForEach([false, true], id: \.self) { chill in
+                let selected = profiles.chill == chill
+                Button { profiles.setChill(chill) } label: {
+                    Text(chill ? "Chill" : "Cool").font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(selected ? IsletInk.primary : IsletInk.secondary)
+                        .frame(maxWidth: .infinity).frame(height: 22)
+                        .background { if selected { IsletCard(shape: Capsule()) } }
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(StatsPressStyle(shape: Capsule(), scales: false))
+                .disabled(fans.busy)
+            }
+        }
+        .padding(2)
+        .background(Capsule().fill(IsletInk.faint))
+        .frame(width: 140)
+        .animation(.spring(response: 0.3, dampingFraction: 0.8), value: profiles.chill)
     }
 
     /// Cool or Manual chosen without fan control: turn it on, install the helper, or allow it.
@@ -746,22 +771,24 @@ struct FansSection: View {
     }
 }
 
-/// Cool's curve: fan speed against the CPU temperature, off below the start, the minimum there rising to the maximum,
-/// with the CPU now marked. Temperatures in the Mac's own unit.
+/// Cool's curve: fan speed against the CPU temperature, off below the start (Cool) or at the minimum (Chill), rising
+/// to the maximum, with the CPU now marked. Temperatures in the Mac's own unit.
 private struct CoolCurve: View {
+    let curve: FanCurve
     let now: Double?
-    private static let low = 40.0, high = 90.0
+    private static let low = 30.0, high = 90.0
 
     var body: some View {
         GeometryReader { geo in
             let w = geo.size.width, h = geo.size.height - 14
             let x = { (c: Double) in CGFloat((c - Self.low) / (Self.high - Self.low)) * w }
-            let start = x(FanHelperInfo.coolStartCelsius), full = x(FanHelperInfo.coolFullCelsius)
+            let start = x(curve.start), full = x(curve.full)
             // The minimum sits about a third of the way up, as on most Macs (2,300 of 7,800 rpm).
             let minY = h * 0.7, top: CGFloat = 4
-            let curve = Path { p in
-                p.move(to: CGPoint(x: 0, y: h))
-                p.addLine(to: CGPoint(x: start, y: h))
+            let floor = curve.release == nil
+            let line = Path { p in
+                p.move(to: CGPoint(x: 0, y: floor ? minY : h))
+                p.addLine(to: CGPoint(x: start, y: floor ? minY : h))
                 p.addLine(to: CGPoint(x: start, y: minY))
                 p.addLine(to: CGPoint(x: full, y: top))
                 p.addLine(to: CGPoint(x: w, y: top))
@@ -770,7 +797,8 @@ private struct CoolCurve: View {
                 Path { p in p.move(to: CGPoint(x: 0, y: h)); p.addLine(to: CGPoint(x: w, y: h)) }
                     .stroke(IsletInk.faint, lineWidth: 1)
                 Path { p in
-                    p.move(to: CGPoint(x: start, y: h))
+                    p.move(to: CGPoint(x: floor ? 0 : start, y: h))
+                    p.addLine(to: CGPoint(x: floor ? 0 : start, y: minY))
                     p.addLine(to: CGPoint(x: start, y: minY))
                     p.addLine(to: CGPoint(x: full, y: top))
                     p.addLine(to: CGPoint(x: w, y: top))
@@ -778,21 +806,20 @@ private struct CoolCurve: View {
                     p.closeSubpath()
                 }
                 .fill(Color(hex: 0x64D2FF).opacity(0.14))
-                curve.stroke(Color(hex: 0x64D2FF), style: StrokeStyle(lineWidth: 2, lineJoin: .round))
+                line.stroke(Color(hex: 0x64D2FF), style: StrokeStyle(lineWidth: 2, lineJoin: .round))
                 if let now {
                     let c = min(max(now, Self.low), Self.high)
                     let nx = x(c)
-                    let ny: CGFloat = c < FanHelperInfo.coolStartCelsius ? h
-                        : c >= FanHelperInfo.coolFullCelsius ? top
-                        : minY - (minY - top) * CGFloat((c - FanHelperInfo.coolStartCelsius) / (FanHelperInfo.coolFullCelsius - FanHelperInfo.coolStartCelsius))
+                    let ny: CGFloat = c < curve.start ? (floor ? minY : h)
+                        : c >= curve.full ? top
+                        : minY - (minY - top) * CGFloat((c - curve.start) / (curve.full - curve.start))
                     Path { p in p.move(to: CGPoint(x: nx, y: top)); p.addLine(to: CGPoint(x: nx, y: h)) }
                         .stroke(IsletInk.tertiary, style: StrokeStyle(lineWidth: 1, dash: [2, 3]))
                     Circle().fill(IsletInk.primary).frame(width: 8, height: 8).position(x: nx, y: ny)
                 }
                 let ly = geo.size.height - 5
-                label(Self.low, x: 14, y: ly)
-                label(FanHelperInfo.coolStartCelsius, x: start, y: ly)
-                label(FanHelperInfo.coolFullCelsius, x: min(full, w - 18), y: ly)
+                label(curve.start, x: start, y: ly)
+                label(curve.full, x: min(full, w - 18), y: ly)
                 Text("Now").font(.system(size: 9.5)).foregroundStyle(IsletInk.secondary)
                     .position(x: min(max(x(min(max(now ?? Self.low, Self.low), Self.high)) + 14, 14), w - 14), y: top + 6)
                     .opacity(now == nil ? 0 : 1)
@@ -800,7 +827,14 @@ private struct CoolCurve: View {
             .frame(width: w, height: geo.size.height)
         }
         .accessibilityElement()
-        .accessibilityLabel("Fan speed by CPU temperature: off below \(MacStatsFormat.temperature(FanHelperInfo.coolStartCelsius)), then rising to full speed at \(MacStatsFormat.temperature(FanHelperInfo.coolFullCelsius))")
+        .accessibilityLabel(floorLabel)
+    }
+
+    private var floorLabel: String {
+        let start = MacStatsFormat.temperature(curve.start), full = MacStatsFormat.temperature(curve.full)
+        return curve.release == nil
+            ? "Fan speed by CPU temperature: always at least the lowest speed, rising from \(start) to full speed at \(full)"
+            : "Fan speed by CPU temperature: off below \(start), then rising to full speed at \(full)"
     }
 
     private func label(_ celsius: Double, x: CGFloat, y: CGFloat) -> some View {
