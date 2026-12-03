@@ -235,7 +235,7 @@ struct IslandView: View {
         // Reveal: content inside measures itself in the island's space and checks the shape's lookahead for room.
         .environment(\.isletAnimator, store.animator)
         // Pages fit their content instead of scrolling (IslandStore.reportPanelFit).
-        .environment(\.isletPanelFit, store)
+        .environment(\.isletPanelFit, { content, visible in store.reportPanelFit(content: content, visible: visible) })
         .environment(\.isletSpaceWidth, NotchGeometry.panelWidth)
         .coordinateSpace(.named(Reveal.space))
         .contentShape(shape)
