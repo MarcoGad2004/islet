@@ -250,7 +250,10 @@ struct ControlStage: View {
     }
 
     private func back(_ mode: Mode) {
-        if mode == .media { store.showControlsPage() } else { store.setControlDetail(nil) }
+        // An item's page (a network, a device) goes back to its list first.
+        if mode == .media { store.showControlsPage() }
+        else if store.controlItem != nil { store.openControlItem(nil) }
+        else { store.setControlDetail(nil) }
     }
 
     /// The battery in the right ear, as in quick info: the glyph, then the percentage. Click it for the battery page.

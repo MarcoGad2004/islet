@@ -12,7 +12,10 @@ final class IslandStore {
     private(set) var expanded = false
     private(set) var expandedPage = ExpandedPage.displaySound
     /// The open detail of the Control Center page. Wi-Fi and Bluetooth make the panel taller.
-    private(set) var controlDetail: ControlDetail?
+    private(set) var controlDetail: ControlDetail? { didSet { if controlDetail != oldValue { controlItem = nil } } }
+    /// The item open inside the Wi-Fi or Bluetooth page (2.0): a network's SSID or a device's address, shown on its own
+    /// page; nil for the list. Changing or closing the page clears it.
+    private(set) var controlItem: String?
     private(set) var pointerInside = false
     private(set) var paused = false
     /// Set by the app; the gear in the expanded view calls it.
@@ -1813,6 +1816,13 @@ final class IslandStore {
     /// From the mini player: open the full media page.
     func showMediaPage() { if expanded { controlDetail = nil; expandedPage = .media; refresh() } }
     func showControlsPage() { if expanded { expandedPage = .displaySound; refresh() } }
+
+    /// Opens an item's page inside the current Wi-Fi or Bluetooth page, or (nil) goes back to its list.
+    func openControlItem(_ id: String?) {
+        guard controlItem != id else { return }
+        controlItem = id
+        refresh()
+    }
 
     func setControlDetail(_ d: ControlDetail?) {
         guard controlDetail != d else { return }
