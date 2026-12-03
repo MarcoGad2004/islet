@@ -47,6 +47,7 @@ struct DetailRow<Icon: View, Trailing: View>: View {
     @ViewBuilder var icon: () -> Icon
     @ViewBuilder var trailing: () -> Trailing
     @State private var hover = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
@@ -63,7 +64,11 @@ struct DetailRow<Icon: View, Trailing: View>: View {
                     // At its own width: the stack offers it only an even share of the space beside the Spacer, which
                     // wrapped "LTE" with room to spare. A long name is what gets cut off.
                     trailing().fixedSize(horizontal: true, vertical: false)
-                    if let info, hover { DetailInfoButton(action: info).transition(.opacity) }
+                    // Pops in on Bouncy (scale, blur and fade, as content arriving) and leaves on Exit.
+                    if let info, hover {
+                        DetailInfoButton(action: info)
+                            .transition(.materialize(anchor: .center, exitScale: 0.6, reduceMotion: reduceMotion))
+                    }
                 }
                 .frame(height: 34)
                 if note != nil || accessory != nil || noteView != nil {
