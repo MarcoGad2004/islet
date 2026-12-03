@@ -95,7 +95,7 @@ struct RingTile: View {
     let action: () -> Void
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: IsletRadius.md, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: IsletRadius.platter, style: .continuous)
         Button(action: action) {
             VStack(spacing: 5) {
                 ZStack {
@@ -169,7 +169,7 @@ struct LiveTile: View {
     let action: () -> Void
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: IsletRadius.md, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: IsletRadius.platter, style: .continuous)
         Button(action: action) {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 6) {
@@ -212,7 +212,7 @@ struct StorageCard: View {
     let action: () -> Void
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: IsletRadius.md, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: IsletRadius.platter, style: .continuous)
         Button(action: action) {
             VStack(alignment: .leading, spacing: 0) {
                 HStack {
@@ -284,7 +284,7 @@ struct TemperatureCard: View {
 
     var body: some View {
         let s = snapshot
-        let shape = RoundedRectangle(cornerRadius: IsletRadius.md, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: IsletRadius.platter, style: .continuous)
         VStack(alignment: .leading, spacing: 0) {
             Button(action: openTemperature) {
                 VStack(alignment: .leading, spacing: 8) {

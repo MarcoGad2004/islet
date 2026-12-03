@@ -253,6 +253,8 @@ final class MenuBarPanel {
         // Glass: the tiles and pills turn to glass too, and the text sits on the glass with a dark tint behind it.
         .environment(\.isletGlass, glass)
         .environment(\.isletAdaptiveInk, glass)
+        // One sheet of glass (2.0): what's on the panel is flat.
+        .environment(\.isletPlatters, true)
         .background(glass ? Color.clear : Color.black.opacity(0.35))
         // Kept to the top while the panel eases to a new size, so nothing moves but the bottom edge.
         .frame(maxHeight: .infinity, alignment: .top)
