@@ -362,7 +362,7 @@ struct ControlStage: View {
                         on: bt.powerOn, toggle: { bt.setPower(!bt.powerOn) }, open: { store.setControlDetail(.bluetooth) },
                         iconPiece: QuickInfoView.showsBluetooth(store) ? .bluetoothIcon : nil,
                         statusPiece: QuickInfoView.showsBluetooth(store) ? .bluetoothName : nil)
-            } detail: { BluetoothContent(bt: bt).frame(width: W, height: 232, alignment: .topLeading) }
+            } detail: { BluetoothContent(bt: bt, store: store).frame(width: W, height: 232, alignment: .topLeading) }
         }
         if let ad = store.airdrop {
             RowFace(icon: "dot.radiowaves.left.and.right", title: "AirDrop", status: ad.mode.status, on: ad.mode != .off,
