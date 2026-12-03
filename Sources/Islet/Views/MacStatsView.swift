@@ -5,13 +5,13 @@ import SwiftUI
 enum MacStatsPage: Hashable {
     case overview, cpu, memory, gpu, fans
     // 2.0
-    case power, network, temperature, storage, review(CleanupKind), cleanupLog
+    case power, network, temperature, storage, review(CleanupKind), cleanupLog, appData
 
     /// How far in: the overview, a page, a page within a page (Review, the cleanup log). Going up drifts the other way.
     var depth: Int {
         switch self {
         case .overview: 0
-        case .review, .cleanupLog: 2
+        case .review, .cleanupLog, .appData: 2
         default: 1
         }
     }
@@ -44,7 +44,9 @@ struct MacStatsView: View {
             case .network: StatsNetworkPage(stats: stats, back: back)
             case .temperature: StatsTemperaturePage(stats: stats, back: back)
             case .storage: StoragePage(open: { state.page = $0 }, back: back)
-            case .review(let kind): StorageReviewPage(kind: kind, back: { state.page = .storage })
+            // A Review opened from App data goes back there.
+            case .review(let kind): StorageReviewPage(kind: kind, back: { state.page = StorageKind.appData.contains(kind) ? .appData : .storage })
+            case .appData: AppDataPage(open: { state.page = $0 }, back: { state.page = .storage })
             case .cleanupLog: CleanupLogPage(back: { state.page = .storage })
             case .cpu: MacStatsCPUPage(stats: stats, back: back)
             case .memory: MacStatsMemoryPage(stats: stats, back: back)

@@ -10,24 +10,388 @@ struct StoragePage: View {
     let back: () -> Void
     @State private var center = StorageCenter.shared
 
+    // 2.0 (owner, 2026-12-02, layout B of https://claude.ai/artifact/LoY6emnL5cbp8Pk3JwV7E9): for everyone, not
+    // developers. The disk, a ring of what you can get back, one Clear for the caches that says exactly what it
+    // deletes, then one line per kind of thing that opens its own page. No Developer section: build data and package
+    // caches are part of Caches, and simulators, emulators and archives are one "App data" line, shown only when there
+    // are some.
     var body: some View {
-        VStack(alignment: .leading, spacing: IsletSpace.tileGap + 2) {
+        VStack(alignment: .leading, spacing: IsletSpace.tileGap) {
             PageHeader(title: "Storage", trailing: nil, back: back) {
                 Text(center.disk.name).font(IsletFont.caption).foregroundStyle(IsletColor.secondary)
             }
-            .padding(.bottom, -12)
+            .padding(.bottom, -10)
             DiskCard(disk: center.disk)
-            CleanUpCard(open: open)
-            DrivesCard()
+            if let report = center.report {
+                GetBackCard(kinds: StorageKind.all(report), scanning: center.scanning)
+                CachesCard(report: report)
+                KindsCard(report: report, open: open)
+            } else {
+                // First measurement: the cards' places, quiet, until their sizes arrive.
+                StatsCard {
+                    HStack(spacing: 8) {
+                        ProgressView().controlSize(.mini)
+                        Text("Measuring…").font(IsletFont.caption).foregroundStyle(IsletColor.secondary)
+                    }
+                    ForEach(0..<4, id: \.self) { _ in
+                        RoundedRectangle(cornerRadius: 6).fill(IsletColor.fill).frame(height: 28).padding(.top, 8)
+                    }
+                }
+            }
+            // Other drives only: the startup disk is the card at the top.
+            if center.drives.contains(where: { !$0.isStartup }) { DrivesCard() }
             HStack {
                 ControlsChip()
                 Spacer()
                 LinkButton(title: "Cleaned in the last 30 days…") { open(.cleanupLog) }
             }
-            .padding(.horizontal, 2)
+            .padding(.horizontal, 4)
+            .padding(.top, 2)
         }
         .onAppear { center.pageOpened() }
         .onDisappear { center.pageClosed() }
+    }
+}
+
+/// One kind of thing on the main page: a line in the list, a slice of the ring.
+struct StorageKind: Identifiable {
+    var id: String { title }
+    let title: String
+    let detail: String
+    let symbol: String
+    let colour: Color
+    let bytes: Int64
+    let kinds: [CleanupKind]
+
+    static let caches: [CleanupKind] = [.appCaches, .xcodeBuildData, .deviceSupport, .packageCaches, .logs]
+    static let appData: [CleanupKind] = [.simulators, .androidEmulators, .archives]
+
+    /// Biggest first; empty ones left out. The Trash is last, as it's always there.
+    static func all(_ r: CleanupReport) -> [StorageKind] {
+        func bytes(_ kinds: [CleanupKind]) -> Int64 { r.rows.filter { kinds.contains($0.kind) }.reduce(0) { $0 + $1.bytes } }
+        var list = [
+            StorageKind(title: "Large files", detail: "Over 1 GB, not opened in 3 months", symbol: "doc.fill",
+                        colour: IsletColor.indigo, bytes: bytes([.largeFiles]), kinds: [.largeFiles]),
+            StorageKind(title: "App data", detail: appDataDetail(r), symbol: "shippingbox.fill",
+                        colour: Color(hex: 0x40C8E0), bytes: bytes(appData), kinds: appData),
+            StorageKind(title: "Caches", detail: "Rebuild by themselves", symbol: "sparkles",
+                        colour: IsletColor.blue, bytes: bytes(caches), kinds: caches),
+            StorageKind(title: "Unused apps", detail: "Not opened in 6 months", symbol: "square.grid.2x2.fill",
+                        colour: IsletColor.orange, bytes: bytes([.unusedApps]), kinds: [.unusedApps]),
+            StorageKind(title: "Downloads", detail: "Installers and half-finished downloads", symbol: "arrow.down",
+                        colour: IsletColor.green, bytes: bytes([.oldDownloads]), kinds: [.oldDownloads]),
+        ].filter { $0.bytes > 0 }.sorted { $0.bytes > $1.bytes }
+        if let t = r.trashBytes, t > 0 {
+            list.append(StorageKind(title: "Trash", detail: "Frees space when emptied", symbol: "trash.fill",
+                                    colour: Color(hex: 0x8E8E93), bytes: t, kinds: []))
+        }
+        return list
+    }
+
+    /// "Simulators, emulators and archives", naming only those there are.
+    private static func appDataDetail(_ r: CleanupReport) -> String {
+        let names: [(CleanupKind, String)] = [(.simulators, "Simulators"), (.androidEmulators, "emulators"), (.archives, "archives")]
+        let here = names.filter { k in r.rows.contains { $0.kind == k.0 && $0.bytes > 0 } }.map(\.1)
+        guard !here.isEmpty else { return "" }
+        var parts = here
+        parts[0] = parts[0].prefix(1).uppercased() + parts[0].dropFirst()
+        return parts.count == 1 ? parts[0] : parts.dropLast().joined(separator: ", ") + " and " + parts.last!
+    }
+}
+
+/// A kind's icon: its symbol, white, on a rounded square of its colour, like System Settings' rows.
+private struct KindIcon: View {
+    let kind: StorageKind
+    var size: CGFloat = 24
+    var body: some View {
+        Image(systemName: kind.symbol).font(.system(size: size * 0.5, weight: .semibold)).foregroundStyle(.white)
+            .frame(width: size, height: size)
+            .background(RoundedRectangle(cornerRadius: size * 0.27, style: .continuous).fill(kind.colour))
+    }
+}
+
+/// The ring of what you can get back, each kind its slice, the total in the middle.
+private struct GetBackCard: View {
+    let kinds: [StorageKind]
+    let scanning: Bool
+    @State private var center = StorageCenter.shared
+
+    var body: some View {
+        let total = kinds.reduce(Int64(0)) { $0 + $1.bytes }
+        StatsCard {
+            HStack(spacing: 14) {
+                ZStack {
+                    Circle().stroke(IsletColor.fill, lineWidth: 11)
+                    ForEach(Array(slices(total).enumerated()), id: \.offset) { _, s in
+                        Circle().trim(from: s.from, to: s.to)
+                            .stroke(s.colour, style: StrokeStyle(lineWidth: 11, lineCap: .butt))
+                            .rotationEffect(.degrees(-90))
+                    }
+                    VStack(spacing: 0) {
+                        Text(StorageFormat.bytes(total)).font(IsletFont.numbers(.system(size: 15, weight: .semibold)))
+                            .foregroundStyle(IsletColor.label).lineLimit(1).minimumScaleFactor(0.7)
+                        Text("to get back").font(.system(size: 9.5, weight: .medium)).foregroundStyle(IsletColor.secondary)
+                    }
+                    .padding(.horizontal, 14)
+                }
+                .frame(width: 96, height: 96)
+                .animation(.spring(response: 0.6, dampingFraction: 0.9), value: kinds.map(\.bytes))
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 4) {
+                        Text("Space you can get back").font(IsletFont.headline).foregroundStyle(IsletColor.label)
+                        Spacer(minLength: 0)
+                        if scanning {
+                            ProgressView().controlSize(.mini)
+                        } else {
+                            Button { center.refresh() } label: {
+                                Image(systemName: "arrow.clockwise").font(.system(size: 10, weight: .semibold)).foregroundStyle(IsletColor.secondary)
+                                    .frame(width: 18, height: 18).contentShape(Circle())
+                            }
+                            .buttonStyle(StatsPressStyle(shape: Circle()))
+                            .help("Measure again")
+                        }
+                    }
+                    Text("Open any kind below to see what's in it before anything goes.")
+                        .font(IsletFont.caption).foregroundStyle(IsletColor.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+    }
+
+    /// Each kind's share of the ring, with a hairline gap between slices.
+    private func slices(_ total: Int64) -> [(from: CGFloat, to: CGFloat, colour: Color)] {
+        guard total > 0 else { return [] }
+        var at: CGFloat = 0
+        let gap: CGFloat = kinds.count > 1 ? 0.006 : 0
+        return kinds.map { k in
+            let share = CGFloat(Double(k.bytes) / Double(total))
+            defer { at += share }
+            return (at, max(at + 0.004, at + share - gap), k.colour)
+        }
+    }
+}
+
+/// Caches and logs: what Clear deletes, how much of each, what that means, and one button that asks once.
+private struct CachesCard: View {
+    let report: CleanupReport
+    @State private var center = StorageCenter.shared
+    @State private var confirming = false
+    @State private var pressed = false
+
+    var body: some View {
+        let rows = report.rows.filter { StorageKind.caches.contains($0.kind) && $0.bytes > 0 }.sorted { $0.bytes > $1.bytes }
+        let total = rows.reduce(Int64(0)) { $0 + $1.bytes }
+        let working = StorageKind.caches.contains { center.rowState[$0] == .working }
+        let freed = StorageKind.caches.reduce(Int64(0)) { sum, k in
+            if case .freed(let b) = center.rowState[k] { return sum + b }
+            return sum
+        }
+        let kind = StorageKind(title: "Caches", detail: "", symbol: "sparkles", colour: IsletColor.blue, bytes: total, kinds: [])
+        StatsCard {
+            HStack(spacing: 10) {
+                KindIcon(kind: kind, size: 28)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Caches and logs").font(IsletFont.headline).foregroundStyle(IsletColor.label)
+                    Text("Files apps keep to speed things up").font(IsletFont.caption).foregroundStyle(IsletColor.secondary)
+                }
+                Spacer(minLength: 4)
+                Text(StorageFormat.bytes(total)).font(IsletFont.numbers(IsletFont.headline)).foregroundStyle(IsletColor.label)
+            }
+            if !rows.isEmpty {
+                VStack(spacing: 3) {
+                    ForEach(rows) { row in
+                        HStack {
+                            Text(row.kind.title).foregroundStyle(IsletColor.secondary)
+                            Spacer()
+                            Text(StorageFormat.bytes(row.bytes)).monospacedDigit().foregroundStyle(IsletColor.label)
+                        }
+                        .font(.system(size: 11.5))
+                        .help(row.detail)
+                    }
+                }
+                .padding(.top, 9)
+                Text("Deleted for good, not moved to the Trash. Apps make them again when they need them, so some may open a little slower the first time. Your documents, photos and apps aren't touched.")
+                    .font(.system(size: 10.5, weight: .medium)).foregroundStyle(IsletColor.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 8)
+            }
+            Group {
+                if working {
+                    status("Clearing…", done: false)
+                } else if pressed && freed > 0 {
+                    status("Cleared \(StorageFormat.bytes(freed))", done: true)
+                } else if total == 0 {
+                    status("Nothing to clear", done: false)
+                } else if confirming {
+                    VStack(spacing: 8) {
+                        Text("Delete \(StorageFormat.bytes(total)) of caches? This can't be undone.")
+                            .font(.system(size: 12, weight: .semibold)).foregroundStyle(IsletColor.label)
+                            .multilineTextAlignment(.center).frame(maxWidth: .infinity)
+                        HStack(spacing: 8) {
+                            wide("Cancel", fill: IsletColor.fill) { confirming = false }
+                            wide("Delete", fill: IsletColor.blue) {
+                                confirming = false
+                                pressed = true
+                                for row in rows { center.clear(row.kind) }
+                            }
+                        }
+                    }
+                    .transition(.opacity)
+                } else {
+                    wide("Clear \(StorageFormat.bytes(total)) of Caches", fill: IsletColor.blue) { confirming = true }
+                }
+            }
+            .padding(.top, 10)
+            .animation(.spring(response: 0.3, dampingFraction: 0.86), value: confirming)
+            .animation(.spring(response: 0.3, dampingFraction: 0.86), value: working)
+        }
+    }
+
+    private func wide(_ title: String, fill: Color, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title).font(.system(size: 12, weight: .semibold)).monospacedDigit()
+                .foregroundStyle(fill == IsletColor.blue ? Color.white : IsletColor.label)
+                .frame(maxWidth: .infinity).frame(height: 28)
+                .background(Capsule().fill(fill))
+                .contentShape(Capsule())
+        }
+        .buttonStyle(StatsPressStyle(shape: Capsule()))
+    }
+
+    private func status(_ text: String, done: Bool) -> some View {
+        Text(text).font(.system(size: 12, weight: .semibold)).monospacedDigit()
+            .foregroundStyle(done ? Color(hex: 0x7EE29A) : IsletColor.secondary)
+            .frame(maxWidth: .infinity).frame(height: 28)
+    }
+}
+
+/// One line per kind (not Caches, which has its own card): icon, name, a short line, size, and its page.
+private struct KindsCard: View {
+    let report: CleanupReport
+    let open: (MacStatsPage) -> Void
+    @State private var center = StorageCenter.shared
+    @State private var confirmEmpty = false
+
+    var body: some View {
+        let kinds = StorageKind.all(report).filter { $0.title != "Caches" }
+        VStack(spacing: 0) {
+            ForEach(kinds) { k in
+                if k.title == "Trash" { trash(k) } else { line(k) }
+            }
+            if report.needsFullDiskAccess && report.trashBytes == nil {
+                KindLine(kind: StorageKind(title: "Trash", detail: "Needs Full Disk Access to measure", symbol: "trash.fill",
+                                           colour: Color(hex: 0x8E8E93), bytes: 0, kinds: []), size: nil) {
+                    if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles") { NSWorkspace.shared.open(url) }
+                } trailing: { Image(systemName: "arrow.up.forward").font(.system(size: 9, weight: .bold)).foregroundStyle(IsletColor.tertiary) }
+            }
+            KindLine(kind: StorageKind(title: "Photos, Messages and iCloud", detail: "macOS manages these itself", symbol: "icloud.fill",
+                                       colour: Color(hex: 0x5AC8FA), bytes: 0, kinds: []), size: nil) {
+                center.openStorageSettings()
+            } trailing: { Image(systemName: "arrow.up.forward").font(.system(size: 9, weight: .bold)).foregroundStyle(IsletColor.tertiary) }
+        }
+        .padding(.vertical, 6).padding(.horizontal, 6)
+        .frame(maxWidth: .infinity)
+        .background(IsletCard(shape: RoundedRectangle(cornerRadius: IsletRadius.platter, style: .continuous)))
+    }
+
+    private func line(_ k: StorageKind) -> some View {
+        // After a Review, the line says where things went.
+        let moved = k.kinds.reduce(Int64(0)) { sum, kind in
+            if case .movedToTrash(let b) = center.rowState[kind] { return sum + b }
+            return sum
+        }
+        let shown = StorageKind(title: k.title, detail: moved > 0 ? "\(StorageFormat.bytes(moved)) moved to the Trash" : k.detail,
+                                symbol: k.symbol, colour: k.colour, bytes: k.bytes, kinds: k.kinds)
+        return KindLine(kind: shown, size: k.bytes) {
+            if k.kinds.count == 1, let kind = k.kinds.first { open(.review(kind)) } else { open(.appData) }
+        } trailing: {
+            Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold)).foregroundStyle(IsletColor.tertiary)
+        }
+    }
+
+    private func trash(_ k: StorageKind) -> some View {
+        KindLine(kind: k, size: k.bytes, action: nil) {
+            switch center.trashState {
+            case .working: StateChip(text: "Emptying…", kind: .busy)
+            case .freed(let b) where b > 0: StateChip(text: "Freed \(StorageFormat.bytes(b))", kind: .done)
+            default:
+                if confirmEmpty {
+                    Chip(title: "Empty Trash?", tint: IsletColor.red) { confirmEmpty = false; center.emptyTrash() }
+                } else {
+                    Chip(title: "Empty", tint: IsletColor.blue) {
+                        confirmEmpty = true
+                        Task { try? await Task.sleep(for: .seconds(4)); confirmEmpty = false }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// A line of the kinds list. With an action the whole line is a button and lights up under the pointer.
+private struct KindLine<Trailing: View>: View {
+    let kind: StorageKind
+    let size: Int64?
+    let action: (() -> Void)?
+    @ViewBuilder let trailing: Trailing
+
+    init(kind: StorageKind, size: Int64?, action: (() -> Void)?, @ViewBuilder trailing: () -> Trailing) {
+        self.kind = kind
+        self.size = size
+        self.action = action
+        self.trailing = trailing()
+    }
+
+    var body: some View {
+        let content = HStack(spacing: 10) {
+            KindIcon(kind: kind)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(kind.title).font(.system(size: 12, weight: .semibold)).foregroundStyle(IsletColor.label).lineLimit(1)
+                if !kind.detail.isEmpty {
+                    Text(kind.detail).font(.system(size: 10.5, weight: .medium)).foregroundStyle(IsletColor.secondary).lineLimit(1)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if let size {
+                Text(StorageFormat.bytes(size)).font(IsletFont.numbers(IsletFont.caption)).foregroundStyle(IsletColor.secondary)
+            }
+            trailing
+        }
+        .padding(.horizontal, 6).padding(.vertical, 6)
+        .contentShape(Rectangle())
+        if let action {
+            Button(action: action) { content }
+                .buttonStyle(StatsPressStyle(shape: RoundedRectangle(cornerRadius: 8, style: .continuous), scales: false))
+        } else {
+            content
+        }
+    }
+}
+
+/// App data: simulators, emulators and archives, each with its Review.
+struct AppDataPage: View {
+    let open: (MacStatsPage) -> Void
+    let back: () -> Void
+    @State private var center = StorageCenter.shared
+
+    var body: some View {
+        let rows = (center.report?.rows ?? []).filter { StorageKind.appData.contains($0.kind) && $0.bytes > 0 }.sorted { $0.bytes > $1.bytes }
+        VStack(alignment: .leading, spacing: IsletSpace.tileGap) {
+            PageHeader(title: "App data", trailing: nil, back: back) {
+                Text(StorageFormat.bytes(rows.reduce(0) { $0 + $1.bytes })).font(IsletFont.numbers(IsletFont.caption)).foregroundStyle(IsletColor.secondary)
+            }
+            .padding(.bottom, -10)
+            StatsCard {
+                Text("Copies apps and developer tools can make or download again.")
+                    .font(IsletFont.caption).foregroundStyle(IsletColor.secondary).fixedSize(horizontal: false, vertical: true)
+                    .padding(.bottom, 4)
+                if rows.isEmpty {
+                    Text("Nothing here.").font(IsletFont.caption).foregroundStyle(IsletColor.secondary).padding(.vertical, 6)
+                }
+                ForEach(rows) { row in CleanupRowView(row: row, open: open) }
+            }
+        }
     }
 }
 
@@ -65,90 +429,6 @@ private struct DiskCard: View {
                 .fixedSize()
         }
         .frame(maxWidth: .infinity)
-    }
-}
-
-private struct CleanUpCard: View {
-    let open: (MacStatsPage) -> Void
-    @State private var center = StorageCenter.shared
-    @State private var confirmEmpty = false
-
-    var body: some View {
-        let report = center.report
-        StatsCard {
-            HStack(spacing: 6) {
-                Text("Clean up").font(IsletFont.headline).foregroundStyle(IsletColor.label)
-                Spacer()
-                if center.scanning {
-                    ProgressView().controlSize(.mini)
-                    Text("Measuring…").font(IsletFont.caption).foregroundStyle(IsletColor.secondary)
-                } else if let report {
-                    Text("\(StorageFormat.bytes(report.clearableBytes)) to clear now")
-                        .font(IsletFont.numbers(IsletFont.caption)).foregroundStyle(IsletColor.secondary)
-                    Button { center.refresh() } label: {
-                        Image(systemName: "arrow.clockwise").font(.system(size: 10, weight: .semibold)).foregroundStyle(IsletColor.secondary)
-                            .frame(width: 18, height: 18).contentShape(Circle())
-                    }
-                    .buttonStyle(StatsPressStyle(shape: Circle()))
-                    .help("Measure again")
-                }
-            }
-            .padding(.bottom, 4)
-
-            if let report, !report.rows.isEmpty || !center.scanning {
-                ForEach(report.rows(in: .everyone)) { row in CleanupRowView(row: row, open: open) }
-                trashRow(report)
-                let dev = report.rows(in: .developer).filter { $0.bytes > 0 }
-                if !dev.isEmpty {
-                    Text("Developer").isletSectionLabel().padding(.top, 12).padding(.bottom, 2)
-                    ForEach(dev) { row in CleanupRowView(row: row, open: open) }
-                }
-            } else {
-                // First measurement: the rows' places, quiet, until their sizes arrive.
-                ForEach(0..<4, id: \.self) { _ in
-                    RoundedRectangle(cornerRadius: 4).fill(IsletColor.fill).frame(height: 30).padding(.vertical, 4)
-                }
-            }
-            settingsRow
-            Text("Clear deletes things that rebuild or download again. Your own files only ever go to the Trash.")
-                .font(.system(size: 10.5, weight: .medium)).foregroundStyle(IsletColor.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.top, 6)
-        }
-    }
-
-    @ViewBuilder private func trashRow(_ report: CleanupReport) -> some View {
-        if let bytes = report.trashBytes {
-            let empty = bytes < 10_000_000
-            RowLayout(title: "Trash", size: bytes, detail: "Frees space when emptied", dim: empty) {
-                switch center.trashState {
-                case .working: StateChip(text: "Emptying…", kind: .busy)
-                case .freed(let b) where b > 0: StateChip(text: "Freed \(StorageFormat.bytes(b))", kind: .done)
-                default:
-                    if confirmEmpty {
-                        Chip(title: "Empty Trash?", tint: IsletColor.red) { confirmEmpty = false; center.emptyTrash() }
-                    } else {
-                        Chip(title: "Empty", tint: empty ? nil : IsletColor.blue) {
-                            guard !empty else { return }
-                            confirmEmpty = true
-                            Task { try? await Task.sleep(for: .seconds(4)); confirmEmpty = false }
-                        }
-                    }
-                }
-            }
-        } else if report.needsFullDiskAccess {
-            RowLayout(title: "Trash", size: nil, detail: "Needs Full Disk Access to measure", dim: true) {
-                Chip(title: "Settings", chevron: true) {
-                    if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles") { NSWorkspace.shared.open(url) }
-                }
-            }
-        }
-    }
-
-    private var settingsRow: some View {
-        RowLayout(title: "Photos, Messages and iCloud", size: nil, detail: "macOS manages these itself", dim: false) {
-            Chip(title: "Settings", chevron: true) { center.openStorageSettings() }
-        }
     }
 }
 
