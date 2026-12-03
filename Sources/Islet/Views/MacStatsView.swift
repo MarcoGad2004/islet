@@ -524,8 +524,10 @@ struct FansSection: View {
     @State private var dragging: Double?
     /// The profile picker's selection slides between the profiles.
     @Namespace private var picker
-    /// Manual's ⓘ open.
+    /// The ⓘ explanations open (tooltips don't show in the notch's panels; owner, 2026-12-03).
     @State private var manualInfo = false
+    @State private var noiseInfo = false
+    @State private var coolInfo = false
     private static let manualNote = "Quietest on the left, full speed on the right. If the Mac gets too hot for this speed, macOS takes over again."
 
     var body: some View {
@@ -570,7 +572,7 @@ struct FansSection: View {
             HStack(spacing: 6) {
                 ForEach(Array(s.fans.enumerated()), id: \.offset) { i, fan in
                     MeterBar(fraction: fan.rpm / max(fan.max, 1), colour: Color(nsColor: .labelColor))
-                        .help("\(MacStatsFormat.fanName(i, of: s.fans.count)): \(MacStatsFormat.rpm(fan.rpm))")
+                        .accessibilityLabel("\(MacStatsFormat.fanName(i, of: s.fans.count)): \(MacStatsFormat.rpm(fan.rpm))")
                 }
             }
             HStack(spacing: 6) {
@@ -580,11 +582,21 @@ struct FansSection: View {
                     (Text(n.word).foregroundStyle(n.colour).fontWeight(.semibold)
                         + Text(n.db > 0 ? " · about \(n.db) dB" : "").foregroundStyle(IsletInk.secondary))
                         .monospacedDigit()
-                        .help("How loud: an estimate from the fans' speed, for a quiet room. Right-click to show it in the menu bar.")
+                    FanInfo(text: "How loud", open: $noiseInfo)
                 }
             }
             .font(.system(size: 11))
+            if noiseInfo {
+                HStack(alignment: .top, spacing: 8) {
+                    Caption("How loud is an estimate from the fans' speed, for a quiet room.")
+                    Spacer(minLength: 6)
+                    Toggle("Show in menu bar", isOn: Binding(get: { profiles.noiseInMenuBar }, set: { profiles.setNoiseInMenuBar($0) }))
+                        .toggleStyle(.checkbox).controlSize(.mini).font(.system(size: 11)).fixedSize()
+                }
+                .transition(.opacity)
+            }
         }
+        .animation(.easeInOut(duration: 0.2), value: noiseInfo)
         .padding(EdgeInsets(top: 9, leading: 10, bottom: 9, trailing: 10))
         .background(FanPlatter())
         .contextMenu {
@@ -639,11 +651,10 @@ struct FansSection: View {
         if profiles.profile.needsHelper && profiles.canUseHelper {
             HStack(spacing: 6) {
                 Image(systemName: "checkmark.shield").font(.system(size: 10))
-                Text("Back to macOS on quit, sleep, or at \(MacStatsFormat.temperature(FanHelperInfo.handBackCelsius)).")
+                Text("Back to macOS on quit, sleep, restart, or at \(MacStatsFormat.temperature(FanHelperInfo.handBackCelsius)).")
             }
             .font(.system(size: 11)).foregroundStyle(IsletInk.tertiary)
             .padding(.horizontal, 4)
-            .help("The fans go back to macOS when Dynamic Peninsula quits, the Mac sleeps or restarts, or the CPU reaches \(MacStatsFormat.temperature(FanHelperInfo.handBackCelsius)).")
         }
     }
 
@@ -666,49 +677,47 @@ struct FansSection: View {
                 HStack(spacing: 8) {
                     FanMiniSwitch(options: ["Cool", "Chill"], selected: profiles.chill ? 1 : 0, width: 120) { profiles.setChill($0 == 1) }
                     Spacer(minLength: 6)
-                    if let c = fans.cool { following(c, s) }
+                    FanInfo(text: profiles.chill ? "Chill" : "Cool", open: $coolInfo)
                 }
                 CoolCurve(curve: .of(chill: profiles.chill), now: fans.cool?.smoothed ?? s.thermal.hotSpots, raw: fans.cool?.raw,
                           minRPM: lo, maxRPM: hi, actualRPM: s.fastestFan?.rpm)
                     .frame(height: 76)
                     .animation(.easeInOut(duration: 0.25), value: profiles.chill)
-                    .help(profiles.chill
+                if let c = fans.cool { following(c) }
+                if coolInfo {
+                    Caption((profiles.chill
                           ? "Chill: the fans never go under \(MacStatsFormat.rpm(FanCurve.chill.base(min: lo, max: hi))), and reach full speed when the chip's hot spots reach \(MacStatsFormat.temperature(FanCurve.chill.full)). The coolest the Mac can run, and the loudest."
                           : "Cool: the fans keep turning at their lowest speed, rise from \(MacStatsFormat.temperature(FanCurve.cool.start)) and are at full speed by \(MacStatsFormat.temperature(FanCurve.cool.full)). The Mac stays cooler, with more fan noise.")
+                            + " The fans follow whichever part needs cooling most.")
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.bottom, 4)
+                        .transition(.opacity)
+                }
             }
             .padding(EdgeInsets(top: 8, leading: 10, bottom: 6, trailing: 10))
+            .animation(.easeInOut(duration: 0.2), value: coolInfo)
             .background(FanPlatter())
             FanCoolOptions()
         }
     }
 
-    /// "Following Battery 81°F", with what Cool sees and asks for behind it (owner, 2026-12-02).
-    private func following(_ c: FanControl.CoolStatus, _ s: MacStatsSnapshot) -> some View {
-        let part: String = {
+    /// "Keeping the battery cool · 81°F": the part setting the pace, in plain words on its own line (owner,
+    /// 2026-12-03: the readings and the chip's-scale note confused more than they helped).
+    private func following(_ c: FanControl.CoolStatus) -> some View {
+        let what: String = {
             switch c.driver {
-            case "Battery": return "Battery"
-            case "SSD": return "SSD"
-            case "Case": return "Case"
-            case "Busy": return "Busy chip"
-            default: return "Chip"
+            case "Battery": return "Keeping the battery cool"
+            case "SSD": return "Keeping the SSD cool"
+            case "Case": return "Keeping the case cool to the touch"
+            case "Busy": return "The chip is busy, so the fans are starting early"
+            default: return "Keeping the chip cool"
             }
         }()
-        let value = c.driver == "Busy"
-            ? c.partCelsius.map { "\(Int($0.rounded()))%" }
-            : c.partCelsius.map { MacStatsFormat.temperature($0) }
-        let actual = s.fastestFan?.rpm ?? 0
-        var why: [String] = []
-        if let raw = c.raw { why.append("Reading \(MacStatsFormat.temperature(raw)) now, \(MacStatsFormat.temperature(c.smoothed)) smoothed.") }
-        why.append(c.engaged
-            ? "Fans \(MacStatsFormat.rpm(c.targetRPM)) asked, \(MacStatsFormat.rpm(actual)) now."
-            : "Fans set by macOS until \(MacStatsFormat.temperature(FanCurve.of(chill: profiles.chill).start)).")
-        if c.driver == "Case" { why.append("The case near the palm rests is setting the pace.") }
-        if c.driver == "Busy" { why.append("The chip is busy, so the fans start before the heat arrives.") }
-        if c.driver != nil && c.driver != "Chip" { why.append("Other parts are put on the chip's scale, so the chart shows how much cooling they ask for.") }
-        return (Text("Following ").foregroundStyle(IsletInk.secondary)
-                + Text(part + (value.map { " " + $0 } ?? "")).foregroundStyle(IsletInk.primary))
-            .font(.system(size: 11)).monospacedDigit().lineLimit(1)
-            .help(why.joined(separator: " "))
+        let value = c.driver == "Busy" ? nil : c.partCelsius.map { MacStatsFormat.temperature($0) }
+        return Text(what + (value.map { " · " + $0 } ?? ""))
+            .font(.system(size: 11)).foregroundStyle(IsletInk.secondary).monospacedDigit()
+            .lineLimit(1).minimumScaleFactor(0.85)
+            .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     /// Cool or Manual chosen without fan control: turn it on, install the helper, or allow it.

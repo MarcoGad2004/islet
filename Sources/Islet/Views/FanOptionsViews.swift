@@ -13,7 +13,7 @@ struct FanAutoSection: View {
         let r = profiles.autoRules
         VStack(spacing: 0) {
             FanRow(icon: "sparkles", tint: IsletInk.primary, title: "Now",
-                   info: "Auto picks the profile for what the Mac is doing; the first rule that fits wins. It waits about 30 seconds before switching, so plugging in for a moment or opening an app briefly doesn't flip it back and forth.") {
+                   info: "Auto picks the profile for what the Mac is doing; the first rule that fits wins. It waits about 30 seconds before switching, so plugging in for a moment or opening an app briefly doesn't flip it back and forth. On the power adapter means charging or full; Otherwise is for a Mac without a battery.") {
                 Text(nowText).font(.system(size: 12)).foregroundStyle(IsletInk.secondary).lineLimit(1).truncationMode(.head)
             }
             FanRowDivider()
@@ -72,7 +72,6 @@ struct FanAutoSection: View {
             }
             .menuStyle(.borderlessButton).fixedSize()
         }
-        .help(help)
     }
 
     private func appsMenu(_ r: FanSituations.Rules) -> some View {
@@ -162,11 +161,10 @@ struct FanQuietHours: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .help("At set times the fans stay under a speed you choose, whatever the profile. For late nights, meetings and recordings.")
             if open {
                 VStack(spacing: 0) {
                     FanRowDivider()
-                    FanRow(title: "On") {
+                    FanRow(title: "On", info: "At set times the fans stay under a speed you choose, whatever the profile. For late nights, meetings and recordings.") {
                         FanSwitch(title: "Quiet hours", isOn: Binding(get: { q.on }, set: { on in var n = q; n.on = on; profiles.setQuietHours(n) }))
                     }
                     FanRowDivider()

@@ -75,6 +75,7 @@ struct StatsNetworkPage: View {
 struct StatsTemperaturePage: View {
     let stats: MacStats
     let back: () -> Void
+    @State private var tempInfo = false
 
     var body: some View {
         let t = stats.snapshot.thermal
@@ -82,12 +83,22 @@ struct StatsTemperaturePage: View {
         VStack(alignment: .leading, spacing: 0) {
             PageHeader(title: fans.isEmpty ? "Temperature" : "Temperature & Fans", trailing: MacStatsFormat.temperature(t.cpuAverage), number: t.cpuAverage, back: back)
             // One tile per part: average, then the hottest sensor (owner, 2026-12-03: the compact page, mock-up A).
-            HStack(spacing: 6) {
-                tile("CPU", t.cpuAverage, hottest: t.cpuHottest)
-                tile("GPU", t.gpuAverage, hottest: t.gpuHottest)
-                if t.ssd != nil { tile("SSD", t.ssd, hottest: nil) }
+            // A click on a tile explains them (tooltips don't show in the notch's panels).
+            Button { tempInfo.toggle() } label: {
+                HStack(spacing: 6) {
+                    tile("CPU", t.cpuAverage, hottest: t.cpuHottest)
+                    tile("GPU", t.gpuAverage, hottest: t.gpuHottest)
+                    if t.ssd != nil { tile("SSD", t.ssd, hottest: nil) }
+                }
+                .contentShape(Rectangle())
             }
-            .help("Average, then the hottest sensor. Yellow from \(MacStatsFormat.temperature(80)), red from \(MacStatsFormat.temperature(95)) when warnings are on.")
+            .buttonStyle(.plain)
+            .accessibilityHint("Explains the readings")
+            if tempInfo {
+                Caption("Average, then the hottest sensor. Yellow from \(MacStatsFormat.temperature(80)), red from \(MacStatsFormat.temperature(95)) when warnings are on.")
+                    .padding(EdgeInsets(top: 6, leading: 4, bottom: 0, trailing: 4))
+                    .transition(.opacity)
+            }
             // The fans and their profile, here rather than on a page of their own (owner, 2026-12-02).
             if !fans.isEmpty {
                 FansSection(stats: stats).padding(.top, 8)
