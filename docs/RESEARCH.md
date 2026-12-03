@@ -974,3 +974,21 @@ The Wi-Fi page's network pages bring over what System Settings > Wi-Fi offers, w
 - **Not possible:** Auto-Join (above), Private Wi-Fi Address mode, Limit IP Address Tracking, switching Low Data Mode, and Ask to join
   networks/hotspots: all go through CoreWiFi's Apple-only entitlement.
 
+## Board heat map sensors (M4 Pro, Mac16,8, 2026-12-03)
+
+Every `T*` key read at idle and after 25 s of 12 × `yes` (fans held near 2,300 rpm, `PSTR` 10.7 → 26.3 W), to choose
+what colours each part of the Temperature & Fans board drawing (`BoardSensors`):
+
+- **Performance cores** `Tp*`: `Tp00`–`Tp0w` and `Tpx0`–`Tpx5` read placeholders (−4, 0, 1.5–5.2) until a core is
+  powered, then 50–66°C; `Tp1i`–`Tp2X` and `Tpx8`–`TpxD` are triples where the third looks like a peak hold (higher at
+  idle after a compile than under load). The usual 10–130°C filter drops the placeholders.
+- **Efficiency cores** `Te*`/`Tex*`, **GPU** `Tg*`: +6°C under CPU load (shared die).
+- **SSD** `TH0x` (with `TH0a`/`TH0b`, all equal; HID calls it "NAND CH0"): one sensor, so both NAND parts share it.
+- **Power management** `TPD*` (+3–4°C), with `TRD*` and `TUD*` the other PMU instances (HID: "PMU tdie" × 3).
+- **Power stages** `TVD0` (+9) and `TVV0` (+7). `TVM*`/`TVm*` read 85–95 or step 61 → 86: not used.
+- **Wi-Fi** `TW0P` (+1.3). **Battery** `TB0T`/`TB1T`/`TB2T` (HID "gas gauge battery" × 6): three sensors for six cells,
+  so each colours a pair, in order left, middle, right (an assumption: which sensor is which pack isn't known).
+- **Palm rests** `TaLT`/`TaLW` and `TaRT`/`TaRW` (see Comfort sensors). `TaLP`/`TaRF` ~41°C and `TaTP` (+2) are
+  unknown, perhaps air near the fans; `Ta01`–`Ta0S` read 8.3 (unused). `TD*` 24–34°C barely move: unknown board spots.
+- **Nothing for memory or the ports**: those parts stay grey and show only their name.
+

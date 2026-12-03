@@ -64,6 +64,8 @@ struct MacStatsNeeds: Sendable, Equatable {
     var thermal = false
     /// CPU, GPU and Neural Engine watts (IOReport).
     var energy = false
+    /// The board card's extra temperatures (power, Wi-Fi, battery, palm rests): only while the panel is open.
+    var board = false
 }
 
 /// Owns the readers (they keep their last reading to work out rates) and reads them off the main thread.
@@ -82,7 +84,7 @@ actor MacStatsSampler {
         s.memory = MemorySample.read()
         s.network = network.sample(now: s.date)
         // The power draw comes in the same SMC session as the temperatures and fans.
-        let smc = thermal.sample(full: needs.thermal)
+        let smc = thermal.sample(full: needs.thermal, board: needs.board)
         s.systemWatts = smc.systemWatts
         (s.thermal, s.fans, s.fansHeld) = (smc.thermal, smc.fans, smc.fansHeld)
         if needs.energy {
@@ -203,7 +205,7 @@ final class MacStats {
         // lists update every other reading.
         if processes, !snapshot.topCPU.isEmpty, Date().timeIntervalSince(lastProcessRead) < Self.processEvery - 0.2 { processes = false }
         if processes { lastProcessRead = Date() }
-        let needs = MacStatsNeeds(thermal: menuNeedsThermal || panelOpen, energy: panelOpen)
+        let needs = MacStatsNeeds(thermal: menuNeedsThermal || panelOpen, energy: panelOpen, board: panelOpen)
         var s = await sampler.sample(processes: processes, needs: needs)
         guard task != nil else { return }
         if processes {

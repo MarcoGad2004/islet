@@ -333,6 +333,8 @@ struct ThermalSample: Sendable, Equatable {
     var ssd: Double?
     /// What the Cool and Chill fan curves follow (`FanCurve.reading`), for the curve's "Now".
     var hotSpots: Double?
+    /// The board card's parts (`BoardSensors`), only while the panel is open: "cpuP", "gpu", "ssd", "TB0T"… → °C.
+    var board: [String: Double] = [:]
 }
 
 struct FanSample: Sendable, Equatable {
@@ -358,6 +360,7 @@ final class ThermalReader {
     private var keys: (cpu: [String], gpu: [String], ssd: [String])?
     private var fanCount: Int?
     private var fanKeys: [String] = []
+    private var boardKeys: [String: [String]] = [:]
 
     private func load() {
         if keys == nil {
@@ -365,6 +368,7 @@ final class ThermalReader {
             if !all.isEmpty {
                 keys = (all.filter { $0.hasPrefix("Tp") || $0.hasPrefix("Te") }, all.filter { $0.hasPrefix("Tg") },
                         all.filter { $0 == "TH0x" })
+                boardKeys = BoardSensors.keys(from: all)
             }
         }
         if fanCount == nil, let n = SMCSensors.values(["FNum"])["FNum"] {
@@ -373,17 +377,20 @@ final class ThermalReader {
         }
     }
 
-    /// `full` false: just the Mac's draw, for a menu bar that shows neither temperature nor fan.
-    func sample(full: Bool) -> SMCReading {
+    /// `full` false: just the Mac's draw, for a menu bar that shows neither temperature nor fan. `board`: also the
+    /// board card's extra parts (power, Wi-Fi, battery, palm rests), only while the panel is open.
+    func sample(full: Bool, board: Bool = false) -> SMCReading {
         guard full else { return SMCReading(systemWatts: Self.watts(SMCSensors.values(["PSTR"]))) }
         load()
         let keys = keys ?? ([], [], [])
         let fanCount = fanCount ?? 0
-        let v = SMCSensors.values(keys.cpu + keys.gpu + keys.ssd + fanKeys + ["PSTR"])
-        let thermal = ThermalSample(cpuAverage: Self.mean(keys.cpu, v), cpuHottest: Self.hottest(keys.cpu, v),
+        let extra = board ? Array(Set(boardKeys.values.joined()).subtracting(keys.cpu + keys.gpu + keys.ssd)) : []
+        let v = SMCSensors.values(keys.cpu + keys.gpu + keys.ssd + extra + fanKeys + ["PSTR"])
+        var thermal = ThermalSample(cpuAverage: Self.mean(keys.cpu, v), cpuHottest: Self.hottest(keys.cpu, v),
                                     gpuAverage: Self.mean(keys.gpu, v), gpuHottest: Self.hottest(keys.gpu, v),
                                     ssd: Self.mean(keys.ssd, v),
                                     hotSpots: FanCurve.reading((keys.cpu + keys.gpu).compactMap { v[$0] }))
+        if board { thermal.board = BoardSensors.readings(boardKeys, v) }
         let fans = (0..<fanCount).compactMap { i -> FanSample? in
             guard let rpm = v["F\(i)Ac"] else { return nil }
             return FanSample(rpm: max(rpm, 0), min: v["F\(i)Mn"] ?? 0, max: v["F\(i)Mx"] ?? 0)

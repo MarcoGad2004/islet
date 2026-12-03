@@ -82,20 +82,17 @@ struct StatsTemperaturePage: View {
         let fans = stats.snapshot.fans
         VStack(alignment: .leading, spacing: 0) {
             PageHeader(title: fans.isEmpty ? "Temperature" : "Temperature & Fans", trailing: MacStatsFormat.temperature(t.cpuAverage), number: t.cpuAverage, back: back)
-            // One tile per part: average, then the hottest sensor (owner, 2026-12-03: the compact page, mock-up A).
-            // A click on a tile explains them (tooltips don't show in the notch's panels).
-            Button { tempInfo.toggle() } label: {
-                HStack(spacing: 6) {
-                    tile("CPU", t.cpuAverage, hottest: t.cpuHottest)
-                    tile("GPU", t.gpuAverage, hottest: t.gpuHottest)
-                    if t.ssd != nil { tile("SSD", t.ssd, hottest: nil) }
-                }
-                .contentShape(Rectangle())
+            // On a MacBook with a drawing of its insides, the board card stands in for the tiles (owner, 2026-12-03:
+            // board heat map, mock-up A): the CPU, GPU and SSD readings sit under it as its key.
+            if let kind = BoardDetect.kind(chip: stats.specs?.chip, fanCount: fans.count) {
+                BoardHeatCard(stats: stats, kind: kind, big: BoardDetect.big) { withAnimation(.easeOut(duration: 0.2)) { tempInfo.toggle() } }
+            } else {
+                tiles(t)
             }
-            .buttonStyle(.plain)
-            .accessibilityHint("Explains the readings")
             if tempInfo {
-                Caption("Average, then the hottest sensor. Yellow from \(MacStatsFormat.temperature(80)), red from \(MacStatsFormat.temperature(95)) when warnings are on.")
+                Caption(BoardDetect.kind(chip: stats.specs?.chip, fanCount: fans.count) != nil
+                        ? "Each part with a sensor is coloured by its temperature: blue is cool, yellow warm, red hot. Grey parts have no sensor. Point at a part to see its reading, or at a reading to find its parts."
+                        : "Average, then the hottest sensor. Yellow from \(MacStatsFormat.temperature(80)), red from \(MacStatsFormat.temperature(95)) when warnings are on.")
                     .padding(EdgeInsets(top: 6, leading: 4, bottom: 0, trailing: 4))
                     .transition(.opacity)
             }
@@ -106,6 +103,21 @@ struct StatsTemperaturePage: View {
             Rule()
             Footer()
         }
+    }
+
+    // One tile per part: average, then the hottest sensor (owner, 2026-12-03: the compact page, mock-up A), on Macs
+    // without a board drawing. A click on a tile explains them (tooltips don't show in the notch's panels).
+    private func tiles(_ t: ThermalSample) -> some View {
+        Button { tempInfo.toggle() } label: {
+            HStack(spacing: 6) {
+                tile("CPU", t.cpuAverage, hottest: t.cpuHottest)
+                tile("GPU", t.gpuAverage, hottest: t.gpuHottest)
+                if t.ssd != nil { tile("SSD", t.ssd, hottest: nil) }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint("Explains the readings")
     }
 
     private func tile(_ name: String, _ celsius: Double?, hottest: Double?) -> some View {
