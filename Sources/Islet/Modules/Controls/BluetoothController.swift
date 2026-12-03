@@ -49,6 +49,8 @@ final class BluetoothController: NSObject {
     @ObservationIgnored var onDevicesChange: (() -> Void)?
     /// The AirPods whose case card is showing, read about every 3 s while they're connected (`watchEarbuds`).
     @ObservationIgnored private var watchTask: Task<Void, Never>?
+    /// Unpaired devices in range and pairing (2.0), while the Bluetooth page is open.
+    @ObservationIgnored let nearby = BluetoothNearby()
     private(set) var busy: Set<String> = []
     /// Devices being connected, which can be cancelled, by address (`busy` also has those disconnecting).
     private(set) var connecting: [String: ConnectAttempt] = [:]
@@ -92,6 +94,7 @@ final class BluetoothController: NSObject {
             }
             return
         }
+        nearby.onPaired = { [weak self] in self?.refresh() }
         refresh()
         note = IOBluetoothDevice.register(forConnectNotifications: self, selector: #selector(connectCallback(_:device:)))
         batteryTicker?.cancel()
@@ -154,7 +157,14 @@ final class BluetoothController: NSObject {
         var battery: BTBattery?
         /// Apple's model code, as in an AirPods case's broadcast (0x2024); nil for other makers' devices.
         var appleModel: UInt16?
+        /// For the device's page (2.0), where macOS knows them: "Headphones", "Mouse"…; firmware; serial number.
+        var kind: String? = nil
+        var firmware: String? = nil
+        var serial: String? = nil
     }
+
+    /// What System Information knows about a paired device (its page's facts), by address.
+    func info(_ address: String) -> Details? { details[Self.key(address)] }
 
     /// IOBluetooth often knows a device only by its model ("AirPods Pro") and never its charge. System Information has
     /// the name you gave it ("Marco's AirPods Pro") and, for AirPods and many others, each earbud's and the case's
@@ -269,7 +279,10 @@ final class BluetoothController: NSObject {
                         let known = b.left != nil || b.right != nil || b.caseLevel != nil || b.single != nil
                         func hex(_ k: String) -> UInt16? { (info[k] as? String).flatMap { UInt16($0.replacingOccurrences(of: "0x", with: ""), radix: 16) } }
                         let model = hex("device_vendorID") == 0x004C ? hex("device_productID") : nil
-                        result[key(address)] = Details(name: name, battery: known ? b : nil, appleModel: model)
+                        func text(_ k: String) -> String? { (info[k] as? String).flatMap { $0.isEmpty ? nil : $0 } }
+                        result[key(address)] = Details(name: name, battery: known ? b : nil, appleModel: model,
+                                                       kind: text("device_minorType"), firmware: text("device_firmwareVersion"),
+                                                       serial: text("device_serialNumber"))
                     }
                 }
             }
@@ -281,6 +294,42 @@ final class BluetoothController: NSObject {
         Self.setPower?(on ? 1 : 0)
         powerOn = on
         Task { try? await Task.sleep(for: .seconds(2)); self.refresh() }
+    }
+
+    // MARK: Forget (2.0)
+
+    /// IOBluetooth has no public way to unpair; `-[IOBluetoothDevice remove]` is the private call System Settings'
+    /// Forget uses (as does the blueutil tool). Hidden where macOS doesn't have it.
+    nonisolated static let canForget = IOBluetoothDevice.instancesRespond(to: NSSelectorFromString("remove"))
+
+    /// Removes the device from this Mac (disconnecting it first). True if it's gone from the paired list.
+    func forget(_ device: BTDevice) async -> Bool {
+        guard Self.canForget, !busy.contains(device.id) else { return false }
+        let address = device.id
+        busy.insert(address); error = nil
+        let ok: Bool = await withCheckedContinuation { cont in
+            DispatchQueue.global(qos: .userInitiated).async {
+                guard let d = IOBluetoothDevice(addressString: address) else { cont.resume(returning: false); return }
+                if d.isConnected() { _ = d.closeConnection() }
+                _ = d.perform(NSSelectorFromString("remove"))
+                var gone = false
+                for _ in 0..<10 where !gone {
+                    Thread.sleep(forTimeInterval: 0.3)
+                    let paired = (IOBluetoothDevice.pairedDevices() as? [IOBluetoothDevice]) ?? []
+                    gone = !paired.contains { ($0.addressString).map(Self.key) == Self.key(address) }
+                }
+                cont.resume(returning: gone)
+            }
+        }
+        busy.remove(address)
+        if ok {
+            details[Self.key(address)] = nil
+            disconnectNotes.removeValue(forKey: address)?.unregister()
+        } else {
+            error = "Couldn't forget \(device.name). Try Bluetooth Settings."
+        }
+        refresh()
+        return ok
     }
 
     // MARK: Connect and disconnect

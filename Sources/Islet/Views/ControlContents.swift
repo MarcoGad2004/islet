@@ -527,41 +527,201 @@ struct WiFiContent: View {
 
 // MARK: - Bluetooth
 
+/// The Bluetooth page (2.0, mock-up https://claude.ai/artifact/W6U5CzZjpq75HEbNjr12XX): My Devices (tap to connect or
+/// disconnect, ⓘ under the pointer for the device's page), Nearby Devices to pair while the page is open, and a
+/// device's own page with its batteries, Disconnect, Forget and what macOS knows about it.
 struct BluetoothContent: View {
     let bt: BluetoothController
+    let store: IslandStore
+    @State private var forgetting: BTDevice?
+
+    /// The page is open on its list: only then are nearby devices looked for.
+    private var searchWanted: Bool { store.controlDetail == .bluetooth && store.controlItem == nil && bt.powerOn }
+    private var nearby: BluetoothNearby { bt.nearby }
 
     var body: some View {
+        let item = store.controlDetail == .bluetooth ? store.controlItem.flatMap { id in bt.devices.first { $0.id == id } } : nil
         VStack(alignment: .leading, spacing: 4) {
             Group {
                 if !bt.powerOn {
                     Text("Turn Bluetooth on to see your devices.").font(.system(size: 12)).foregroundStyle(Color.isletSecondary)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else if let d = forgetting {
+                    DetailConfirmCard(title: "Forget “\(d.name)”?",
+                                      message: "It will be removed from this Mac. To use it again, you'll need to pair it again.",
+                                      confirm: "Forget", busy: bt.busy.contains(d.id),
+                                      cancel: { forgetting = nil }) {
+                        Task {
+                            if await bt.forget(d) { store.openControlItem(nil) }
+                            forgetting = nil
+                        }
+                    }
+                } else if let p = nearby.pairing {
+                    pairingCard(p)
+                } else if let d = item {
+                    page(d)
                 } else {
-                    PanelScrollView {
-                        VStack(spacing: 2) {
-                            if !bt.devices.isEmpty { SectionLabel(text: "MY DEVICES") }
-                            ForEach(bt.devices) { d in
-                                DetailRow(title: d.name, selected: d.connected, action: { Task { await bt.toggle(d) } }) {
-                                    Image(systemName: d.icon)
-                                } trailing: {
-                                    if bt.connecting[d.id] != nil { ConnectingMark { bt.cancelConnect(d) } }
-                                    else if bt.busy.contains(d.id) { ProgressView().controlSize(.small) }
-                                    else if d.connected {
-                                        HStack(spacing: 8) {
-                                            Text("Connected")
-                                            if let b = d.battery { BTBatteryLabel(battery: b) }
-                                        }
-                                        .font(.system(size: 10)).foregroundStyle(Color.isletSecondary)
-                                    }
-                                }
+                    list
+                }
+            }
+            .frame(maxHeight: .infinity)
+            .animation(.easeOut(duration: 0.18), value: forgetting?.id)
+            .animation(.easeOut(duration: 0.18), value: item?.id)
+            DetailFooter(link: item.map(Self.settingsLink)?.title ?? "Bluetooth Settings…",
+                         pane: item.map(Self.settingsLink)?.pane ?? SystemSettings.bluetooth) {
+                if let e = bt.error ?? nearby.error { Text(e).font(.system(size: 11)).foregroundStyle(Color.isletRedText).lineLimit(1) }
+                else if item == nil && bt.powerOn && nearby.pairing == nil {
+                    Text(nearby.searching ? "Looking for devices…" : "").font(.system(size: 11)).foregroundStyle(Color.isletTertiary).lineLimit(1)
+                }
+            }
+        }
+        .task(id: searchWanted) {
+            if searchWanted { nearby.start() } else { nearby.stop() }
+        }
+        .onChange(of: store.controlItem) { forgetting = nil }
+    }
+
+    // MARK: List
+
+    private var list: some View {
+        PanelScrollView {
+            VStack(spacing: 2) {
+                if !bt.devices.isEmpty { SectionLabel(text: "MY DEVICES") }
+                ForEach(bt.devices) { d in
+                    DetailRow(title: d.name, selected: d.connected, info: { store.openControlItem(d.id) },
+                              action: { Task { await bt.toggle(d) } }) {
+                        Image(systemName: d.icon)
+                    } trailing: {
+                        if bt.connecting[d.id] != nil { ConnectingMark { bt.cancelConnect(d) } }
+                        else if bt.busy.contains(d.id) { ProgressView().controlSize(.small) }
+                        else if d.connected {
+                            HStack(spacing: 8) {
+                                Text("Connected")
+                                if let b = d.battery { BTBatteryLabel(battery: b) }
                             }
+                            .font(.system(size: 10)).foregroundStyle(Color.isletSecondary)
                         }
                     }
                 }
-            }.frame(maxHeight: .infinity)
-            DetailFooter(link: "Bluetooth Settings…", pane: SystemSettings.bluetooth) {
-                if let e = bt.error { Text(e).font(.system(size: 11)).foregroundStyle(Color.isletRedText).lineLimit(1) }
+                if !nearby.devices.isEmpty || nearby.searching {
+                    HStack {
+                        SectionLabel(text: "NEARBY DEVICES")
+                        if nearby.searching { ProgressView().controlSize(.mini).padding(.trailing, 8).padding(.top, 5) }
+                    }
+                }
+                ForEach(nearby.devices) { n in
+                    DetailRow(title: n.name, action: { nearby.pair(n) }) {
+                        Image(systemName: n.icon)
+                    } trailing: {
+                        DetailPill(title: "Connect") { nearby.pair(n) }
+                    }
+                }
             }
+        }
+    }
+
+    // MARK: A device's page
+
+    private func page(_ d: BTDevice) -> some View {
+        let info = bt.info(d.id)
+        let status = [d.connected ? "Connected" : "Not connected", info?.kind].compactMap { $0 }.joined(separator: " · ")
+        return VStack(alignment: .leading, spacing: 2) {
+            DetailHero(title: d.name, subtitle: status) {
+                Image(systemName: d.icon)
+            } extra: {
+                if let b = d.battery { BTBatteryMeters(battery: b) }
+            }
+            HStack(spacing: 6) {
+                if bt.connecting[d.id] != nil { ConnectingMark { bt.cancelConnect(d) } }
+                else if bt.busy.contains(d.id) { ProgressView().controlSize(.small) }
+                else { DetailPill(title: d.connected ? "Disconnect" : "Connect") { Task { await bt.toggle(d) } } }
+                if BluetoothController.canForget {
+                    DetailPill(title: "Forget This Device…", role: .destructiveTinted) { forgetting = d }
+                        .disabled(bt.busy.contains(d.id))
+                }
+            }
+            .padding(.horizontal, 8)
+            DetailFacts(facts: [
+                .init(label: "Firmware", value: info?.firmware ?? ""),
+                .init(label: "Serial number", value: info?.serial ?? ""),
+                .init(label: "Address", value: d.id.uppercased().replacingOccurrences(of: "-", with: ":")),
+            ])
+            Spacer(minLength: 0)
+        }
+    }
+
+    /// The Settings button on a device's page: its own pane for a mouse, keyboard or trackpad.
+    static func settingsLink(_ d: BTDevice) -> (title: String, pane: String) {
+        let n = d.name.lowercased()
+        if n.contains("trackpad") { return ("Trackpad Settings…", "com.apple.Trackpad-Settings.extension") }
+        if d.icon == "magicmouse" { return ("Mouse Settings…", "com.apple.Mouse-Settings.extension") }
+        if d.icon == "keyboard" { return ("Keyboard Settings…", "com.apple.Keyboard-Settings.extension") }
+        return ("Bluetooth Settings…", SystemSettings.bluetooth)
+    }
+
+    // MARK: Pairing
+
+    private func pairingCard(_ p: BluetoothNearby.Pairing) -> some View {
+        let shape = RoundedRectangle(cornerRadius: IsletRadius.md, style: .continuous)
+        return VStack(spacing: 8) {
+            Text("Pairing “\(p.name)”").font(.system(size: 13, weight: .semibold)).foregroundStyle(IsletColor.label).lineLimit(1)
+            if let code = p.code {
+                Text(p.compare ? "Check that this code matches the one on the device." : "Type this code on the device, then press Return.")
+                    .font(.system(size: 11.5)).foregroundStyle(IsletColor.secondary)
+                Text(Self.spaced(code)).font(IsletFont.numbers(.system(size: 26, weight: .semibold))).tracking(3)
+                    .foregroundStyle(IsletColor.label)
+            } else {
+                ProgressView().controlSize(.small)
+            }
+            HStack(spacing: 6) {
+                if p.compare && p.code != nil {
+                    DetailPill(title: "Cancel") { nearby.confirm(false) }
+                    DetailPill(title: "Pair", role: .prominent) { nearby.confirm(true) }
+                } else {
+                    DetailPill(title: "Cancel") { nearby.cancelPairing() }
+                }
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .padding(14)
+        .background(IsletCard(shape: shape))
+        .padding(.horizontal, 8)
+        .frame(maxHeight: .infinity)
+    }
+
+    /// "482913" as "482 913".
+    static func spaced(_ code: String) -> String {
+        guard code.count == 6 else { return code }
+        return "\(code.prefix(3)) \(code.suffix(3))"
+    }
+}
+
+/// A device's charges on its page: each earbud and the case, or the one battery, as a figure over a small bar, red
+/// at 20% and under.
+struct BTBatteryMeters: View {
+    let battery: BTBattery
+
+    var body: some View {
+        HStack(spacing: 14) {
+            if battery.hasEarbuds {
+                if let l = battery.left { meter("Left", l) }
+                if let r = battery.right { meter("Right", r) }
+                if let c = battery.caseLevel { meter("Case", c) }
+            } else if let m = battery.main {
+                meter("Battery", m)
+            }
+        }
+    }
+
+    private func meter(_ label: String, _ percent: Int) -> some View {
+        let low = percent <= 20
+        return VStack(alignment: .leading, spacing: 3) {
+            Text("\(percent)%").font(IsletFont.numbers(.system(size: 11, weight: .semibold))).foregroundStyle(low ? IsletColor.redText : IsletColor.label)
+            Capsule().fill(Color.white.opacity(0.14)).frame(width: 44, height: 4)
+                .overlay(alignment: .leading) {
+                    Capsule().fill(low ? IsletColor.red : IsletColor.green).frame(width: 44 * CGFloat(min(max(percent, 0), 100)) / 100, height: 4)
+                }
+            Text(label).font(.system(size: 9.5)).foregroundStyle(IsletColor.tertiary)
         }
     }
 }
