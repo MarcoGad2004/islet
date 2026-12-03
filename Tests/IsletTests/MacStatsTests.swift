@@ -183,6 +183,33 @@ final class MacStatsTests: XCTestCase {
     }
 
     /// Cool's input (Fan profiles, 2.0): hot spots, other parts on the chip's scale, smoothing and ramps.
+    func testFanOptions() {
+        // Get ahead of heat: nothing under half load, 60% of the way along the curve at full load.
+        XCTAssertNil(FanPreCool.reading(load: 0.4, curve: .cool))
+        XCTAssertEqual(FanPreCool.reading(load: 0.5, curve: .cool) ?? 0, 50, accuracy: 1e-9)
+        XCTAssertEqual(FanPreCool.reading(load: 1, curve: .cool) ?? 0, 65, accuracy: 1e-9)
+        // Quiet hours across midnight and within a day.
+        let night = FanSituations.QuietHours(on: true, from: 22 * 60, to: 8 * 60)
+        XCTAssertTrue(night.covers(minute: 23 * 60))
+        XCTAssertTrue(night.covers(minute: 7 * 60 + 59))
+        XCTAssertFalse(night.covers(minute: 8 * 60))
+        XCTAssertFalse(night.covers(minute: 12 * 60))
+        let day = FanSituations.QuietHours(on: true, from: 9 * 60, to: 17 * 60)
+        XCTAssertTrue(day.covers(minute: 12 * 60))
+        XCTAssertFalse(day.covers(minute: 18 * 60))
+        // Auto: apps first, then the power source; Otherwise only without a battery.
+        let r = FanSituations.Rules()
+        XCTAssertEqual(FanSituations.choose(r, running: ["com.apple.dt.Xcode"], onAdapter: false).0, .cool)
+        XCTAssertEqual(FanSituations.choose(r, running: [], onAdapter: true).0, .chill)
+        XCTAssertEqual(FanSituations.choose(r, running: [], onAdapter: false).0, .quiet)
+        XCTAssertEqual(FanSituations.choose(r, running: [], onAdapter: nil).0, .macOS)
+        // How loud: a whisper at the lowest speed, loud near full speed.
+        XCTAssertEqual(MacStatsFormat.noise(rpm: 2300, min: 2300)?.word, "Whisper")
+        XCTAssertEqual(MacStatsFormat.noise(rpm: 2300, min: 2300)?.db, 18)
+        XCTAssertEqual(MacStatsFormat.noise(rpm: 7800, min: 2300)?.word, "Loud")
+        XCTAssertEqual(MacStatsFormat.noise(rpm: 0, min: 2300)?.word, "Silent")
+    }
+
     func testCoolInputSmoothingAndRamps() {
         // The hottest quarter of eight sensors: the top two.
         XCTAssertEqual(FanCurve.reading([40, 41, 42, 43, 44, 45, 60, 70]) ?? 0, 65, accuracy: 1e-9)

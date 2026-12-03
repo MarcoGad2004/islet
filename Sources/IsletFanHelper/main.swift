@@ -37,6 +37,13 @@ final class Service: NSObject, FanHelperProtocol {
         controller.queue.async { self.controller.handBack(nil); reply(true) }
     }
 
+    func setOptions(_ options: NSDictionary) {
+        let cap = (options[FanOptions.cap] as? NSNumber)?.doubleValue ?? 0
+        let preCool = (options[FanOptions.preCool] as? NSNumber)?.boolValue ?? false
+        let comfort = (options[FanOptions.comfort] as? NSNumber)?.boolValue ?? false
+        controller.queue.async { self.controller.setOptions(cap: cap, preCool: preCool, comfort: comfort) }
+    }
+
     func heartbeat() {
         controller.queue.async { self.controller.heard() }
     }

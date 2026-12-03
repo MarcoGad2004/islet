@@ -14,7 +14,9 @@ import Foundation
 /// for a while; Chill holds them all along, never below their minimum. Through all of that the mode stays `cool`. At the hand-back temperature it holds them at
 /// full speed rather than giving them back, since that's already the most cooling there is.
 final class FanController {
-    enum Mode: String { case automatic, manual, full, cool }
+    /// `capped`: quiet hours, while macOS has the fans (Automatic, Quiet): the helper holds them at the limit only while
+    /// macOS would run them faster, and gives them back when that passes.
+    enum Mode: String { case automatic, manual, full, cool, capped }
 
     let queue = DispatchQueue(label: "com.marcogad.islet.fanhelper.smc")
     private let smc: SMC
@@ -57,6 +59,23 @@ final class FanController {
     private var coolSince: Date?
     /// Cool's curve: `.cool` or `.chill`.
     private var curve = FanCurve.cool
+    /// The options on top of the profile (`FanOptions`).
+    private var cap: Double = 0
+    private var preCool = false
+    private var comfort = false
+    private let palmKeys: [String]
+    private let bottomKeys: [String]
+    /// The chip's load (0...1) over the last check, and since when it has been busy (`FanPreCool`).
+    private var load: Double?
+    private var busySince: Date?
+    private var lastTicks: [UInt32]?
+    /// Quiet hours while macOS has the fans: the chip's reading when the limit took them, how many checks in a row
+    /// macOS has run them over the limit, and a pause after the limit lifted for heat.
+    private var cappedAt: Double?
+    private var overCap = 0
+    private var capPausedUntil = Date.distantPast
+    /// The limit is holding a fan below what the curve or macOS would want.
+    private var capping = false
 
     init?() {
         guard let smc = SMC() else { return nil }
@@ -66,6 +85,8 @@ final class FanController {
         cpuKeys = all.filter { $0.hasPrefix("Tp") || $0.hasPrefix("Te") }
         gpuKeys = all.filter { $0.hasPrefix("Tg") }
         zoneKeys = FanZone.all.map { z in all.filter { k in z.prefixes.contains { k.hasPrefix($0) } } }
+        palmKeys = FanComfort.palmKeys.filter(all.contains)
+        bottomKeys = FanComfort.bottomKeys.filter(all.contains)
     }
 
     func start() {
@@ -87,11 +108,32 @@ final class FanController {
             if let driver { d[FanHelperStatus.driver] = driver }
             if let partCelsius { d[FanHelperStatus.partCelsius] = partCelsius }
             d[FanHelperStatus.engaged] = engaged
+            if let load, busySince != nil { d[FanHelperStatus.load] = load }
         }
+        d[FanHelperStatus.capped] = capping || mode == .capped
         return d as NSDictionary
     }
 
     func heard() { lastHeard = Date() }
+
+    /// The options on top of the profile; they come with every heartbeat.
+    func setOptions(cap newCap: Double, preCool newPreCool: Bool, comfort newComfort: Bool) {
+        lastHeard = Date()
+        let changed = newCap != cap || newPreCool != preCool || newComfort != comfort
+        cap = max(newCap, 0)
+        preCool = newPreCool
+        comfort = newComfort
+        guard changed else { return }
+        if mode == .capped && cap == 0 { handBack(nil) }
+        if mode == .cool && engaged { followCurve() }
+        if mode == .manual { apply() }
+    }
+
+    /// The limit for a fan, when quiet hours hold one and it isn't too hot for it.
+    private func limit(lo: Double, hi: Double) -> Double? {
+        guard cap > 0, (cpuAverage() ?? 0) < FanHelperInfo.handBackCelsius else { return nil }
+        return min(max(cap, lo), hi)
+    }
 
     /// Both fans at `target`, kept within each fan's range; `nil` is full speed. `request` is the number `arrived()`
     /// gave it: one overtaken by a newer request stops and leaves the fans to that one.
@@ -124,7 +166,7 @@ final class FanController {
         curve = .of(chill: chill)
         smoothed = nil
         _ = sample()
-        if mode == .manual || mode == .full || (mode == .cool && engaged) {
+        if mode == .manual || mode == .full || mode == .capped || (mode == .cool && engaged) {
             // Held already: stay held and let the curve set the speed (the next check may give them back).
             mode = .cool
             engaged = true
@@ -191,9 +233,12 @@ final class FanController {
     /// Cool, engaged: each fan's target from the CPU temperature; full speed at or past the hand-back temperature.
     private func followCurve() {
         let t = smoothed ?? curve.start
+        var capped = false
+        defer { capping = capped }
         for i in 0..<fans {
             let lo = smc.number("F\(i)Mn") ?? 0, hi = smc.number("F\(i)Mx") ?? 0
-            let wanted = (cpuAverage() ?? 0) >= FanHelperInfo.handBackCelsius ? hi : (curve.target(celsius: t, min: lo, max: hi) ?? lo)
+            var wanted = (cpuAverage() ?? 0) >= FanHelperInfo.handBackCelsius ? hi : (curve.target(celsius: t, min: lo, max: hi) ?? lo)
+            if let l = limit(lo: lo, hi: hi), wanted > l { wanted = l; capped = true }
             // Never below the minimum (the fan can't turn slower), and gliding towards the curve, not jumping.
             let next = min(max(FanCurve.ramp(from: lastTargets[i].map { max($0, lo) }, to: wanted), lo), hi)
             if lastTargets[i] != next || smc.number("F\(i)Tg") != next { _ = smc.writeFloat("F\(i)Tg", next) }
@@ -208,7 +253,21 @@ final class FanController {
     private func sample() -> Double? {
         // (on the curve's scale, the part, its own temperature)
         var parts: [(Double, String, Double)] = []
-        if let chip = hottest() { parts.append((chip, "Chip", chip)) }
+        let surfaces = comfort && !(palmKeys.isEmpty && bottomKeys.isEmpty)
+        if surfaces {
+            // Comfort: the surfaces you touch set the pace; the chip only once it nears its own limits.
+            for (zone, keys) in [(FanZone.palmRest, palmKeys), (FanZone.bottomCase, bottomKeys)] {
+                let xs = keys.compactMap { smc.number($0) }.filter { $0 >= 10 && $0 < 80 }
+                if let t = xs.max() { parts.append((curve.equivalent(t, of: zone), zone.name, t)) }
+            }
+            if let chip = hottest() { parts.append((curve.equivalent(chip, of: .chipSafety), "Chip", chip)) }
+        } else if let chip = hottest() {
+            parts.append((chip, "Chip", chip))
+        }
+        if preCool, let load, busySince.map({ Date().timeIntervalSince($0) >= FanPreCool.seconds }) == true,
+           let busy = FanPreCool.reading(load: load, curve: curve) {
+            parts.append((busy, "Busy", load * 100))
+        }
         for (zone, keys) in zip(FanZone.all, zoneKeys) {
             let xs = keys.compactMap { smc.number($0) }.filter { $0 >= 10 && $0 < 130 }
             if let t = xs.max() { parts.append((curve.equivalent(t, of: zone), zone.name, t)) }
@@ -237,10 +296,13 @@ final class FanController {
     @discardableResult
     private func apply() -> Bool {
         var ok = true
+        var capped = false
+        defer { capping = capped }
         for i in 0..<fans {
             let lo = smc.number("F\(i)Mn") ?? 0, hi = smc.number("F\(i)Mx") ?? 0
             let wanted = rpm.isFinite ? rpm : lo
-            let value = mode == .full ? hi : min(max(wanted, lo), hi)
+            var value = mode == .full ? hi : min(max(wanted, lo), hi)
+            if let l = limit(lo: lo, hi: hi), value > l { value = l; capped = true }
             ok = smc.writeFloat("F\(i)Tg", value) && ok
         }
         return ok
@@ -254,6 +316,9 @@ final class FanController {
         unlocked = false
         engaged = false
         coolSince = nil
+        cappedAt = nil
+        overCap = 0
+        capping = false
         if mode != .automatic, let reason { self.reason = reason }
         mode = .automatic
         rpm = 0
@@ -268,7 +333,22 @@ final class FanController {
     func didWake() { lastHeard = Date() }
 
     private func check() {
-        if mode == .cool {
+        measureLoad()
+        if mode == .capped {
+            checkCapped()
+        } else if mode == .automatic, cap > 0, connections > 0, Date() > capPausedUntil {
+            // Quiet hours while macOS has the fans: step in only once macOS runs them over the limit for a while.
+            let over = (0..<fans).contains { (smc.number("F\($0)Ac") ?? 0) > cap + 150 }
+            overCap = over ? overCap + 1 : 0
+            if overCap >= 2, Date().timeIntervalSince(lastHeard) <= FanHelperInfo.heartbeatTimeout {
+                overCap = 0
+                if case .taken = takeOver(request: currentRequest()), mode == .automatic, cap > 0 {
+                    mode = .capped
+                    cappedAt = hottest()
+                    holdAtCap()
+                }
+            }
+        } else if mode == .cool {
             if Date().timeIntervalSince(lastHeard) > FanHelperInfo.heartbeatTimeout {
                 handBack("Dynamic Peninsula stopped answering")
             } else if let t = sample() {
@@ -301,6 +381,58 @@ final class FanController {
             // Nothing to do: launchd starts it again when the app next connects.
             exit(0)
         }
+    }
+
+    /// Quiet hours, holding the fans for macOS: at the limit until the chip has cooled off a little from when the
+    /// limit stepped in (macOS would slow them by then), or straight back when it gets too hot.
+    private func checkCapped() {
+        if Date().timeIntervalSince(lastHeard) > FanHelperInfo.heartbeatTimeout {
+            handBack(nil)
+        } else if cap == 0 {
+            handBack(nil)
+        } else if let t = cpuAverage(), t >= FanHelperInfo.handBackCelsius {
+            handBack(nil)
+            // Let macOS cool it properly before limiting again.
+            capPausedUntil = Date().addingTimeInterval(120)
+        } else if let start = cappedAt, let now = hottest(), now <= start - 6 {
+            handBack(nil)
+        } else {
+            if (0..<fans).contains(where: { smc.number("F\($0)Md") != 1 }) {
+                for i in 0..<fans { smc.write("F\(i)Md", [1]) }
+            }
+            holdAtCap()
+        }
+    }
+
+    private func holdAtCap() {
+        for i in 0..<fans {
+            let lo = smc.number("F\(i)Mn") ?? 0, hi = smc.number("F\(i)Mx") ?? 0
+            let value = min(max(cap, lo), hi)
+            if smc.number("F\(i)Tg") != value { _ = smc.writeFloat("F\(i)Tg", value) }
+        }
+        rpm = smc.number("F0Tg") ?? 0
+    }
+
+    /// The chip's load since the last check, from the kernel's tick counts; and since when it has been busy.
+    private func measureLoad() {
+        var info = host_cpu_load_info()
+        var count = mach_msg_type_number_t(MemoryLayout<host_cpu_load_info>.stride / MemoryLayout<integer_t>.stride)
+        let ok = withUnsafeMutablePointer(to: &info) {
+            $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
+                host_statistics(mach_host_self(), HOST_CPU_LOAD_INFO, $0, &count)
+            }
+        }
+        guard ok == KERN_SUCCESS else { load = nil; return }
+        let t = info.cpu_ticks
+        let ticks = [t.0, t.1, t.2, t.3] // user, system, idle, nice
+        defer { lastTicks = ticks }
+        guard let last = lastTicks else { return }
+        let d = zip(ticks, last).map { Double($0 &- $1) }
+        let total = d.reduce(0, +)
+        guard total > 0 else { return }
+        let l = (d[0] + d[1] + d[3]) / total
+        load = l
+        if l >= FanPreCool.busy { if busySince == nil { busySince = Date() } } else { busySince = nil }
     }
 
     /// Cool's reading: the CPU and GPU hot spots (`FanCurve.reading`), as macOS reacts to those rather than the average.

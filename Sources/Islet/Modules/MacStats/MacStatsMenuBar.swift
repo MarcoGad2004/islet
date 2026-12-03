@@ -477,10 +477,15 @@ final class MacStatsStatusItem {
         // The same unit as the panel's temperatures (the Mac's own Temperature setting). The fan profile's name shows
         // the moment it's chosen, not once the helper has taken the fans (several seconds, and Cool waits for heat).
         let profiles = FanProfiles.shared
-        let profileUnit: String? = switch profiles.profile {
+        var profileUnit: String? = switch profiles.profile {
         case .cool where profiles.canUseHelper: profiles.chill ? "chill" : "cool"
         case .manual where profiles.canUseHelper: "manual"
         default: nil
+        }
+        // How loud, when asked for, in place of the unit (owner, 2026-12-03).
+        if profiles.noiseInMenuBar, let fan = s.fastestFan, fan.rpm >= 1,
+           let noise = MacStatsFormat.noise(rpm: fan.rpm, min: s.fans.map(\.min).max() ?? fan.min) {
+            profileUnit = noise.word.lowercased()
         }
         let content = MacStatsMenuBarContent.make(s, levels: levels, temperatureLevel: tempLevel,
                                                   fahrenheit: MacStatsFormat.fahrenheit, profileUnit: profileUnit)

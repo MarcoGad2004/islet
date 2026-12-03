@@ -23,7 +23,7 @@ final class FanProfiles {
 
         var title: String {
             switch self {
-            case .automatic: "Automatic"
+            case .automatic: "macOS"
             case .quiet: "Quiet"
             case .cool: "Cool"
             case .manual: "Manual"
@@ -38,13 +38,33 @@ final class FanProfiles {
     /// Cool's "Also use High Power".
     private(set) var highPower = false
     /// Cool's stronger curve, Chill (owner, 2026-12-02).
-    private(set) var chill = false
+    var chill = false
     /// Energy Mode is being changed.
     private(set) var busy = false
     /// A problem with Energy Mode (the fans' own problems are `FanControl.note`).
     private(set) var note: String?
     /// High Power took on the power adapter only.
     private(set) var highPowerAdapterOnly = false
+
+    // MARK: 2.0 options (owner, 2026-12-03; FanSituations.swift)
+
+    /// Auto: the profile follows the situation (`FanSituations`).
+    var auto = false
+    var autoRules = FanSituations.Rules()
+    /// What Auto last chose, why, and since when a different choice has been waiting (so it doesn't flip-flop).
+    var applied: FanSituations.Choice?
+    var appliedReason: String?
+    @ObservationIgnored var pending: (choice: FanSituations.Choice, since: Date)?
+    /// Quiet hours.
+    var quietHours = FanSituations.QuietHours()
+    /// Quiet hours are on now.
+    var quietNow = false
+    /// Cool and Chill: Get ahead of heat; Keep cool where you touch.
+    var preCool = false
+    var comfort = false
+    /// How loud, in the menu bar.
+    var noiseInMenuBar = false
+    @ObservationIgnored var watch: Timer?
 
     @ObservationIgnored private let fans = FanControl.shared
     @ObservationIgnored private let power = PowerModeController.shared
@@ -74,8 +94,13 @@ final class FanProfiles {
 
     // MARK: - Choosing
 
-    /// The profile chosen on the page. `manualRPM` is where Manual starts.
+    /// The profile chosen on the page. `manualRPM` is where Manual starts. Choosing one by hand ends Auto.
     func select(_ new: Profile, manualRPM: Double = 3000) {
+        if auto { auto = false; applied = nil; save() }
+        apply(new, manualRPM: manualRPM)
+    }
+
+    func apply(_ new: Profile, manualRPM: Double = 3000) {
         let old = profile
         guard new != old else { return }
         let hadHighPower = old == .cool && highPower
@@ -110,6 +135,7 @@ final class FanProfiles {
     /// Cool's Cool | Chill.
     func setChill(_ on: Bool) {
         guard on != chill else { return }
+        if auto && profile == .cool { auto = false; applied = nil }
         chill = on
         save()
         if profile == .cool && canUseHelper { fans.setCool(chill: on) }
@@ -121,10 +147,10 @@ final class FanProfiles {
         fans.setManual(rpm: rpm)
     }
 
-    /// The Stats panel's chip: "Auto", "Quiet", "Cool", "Chill", "Manual".
+    /// The Stats panel's chip: "macOS", "Quiet", "Cool", "Chill", "Manual".
     var chipTitle: String {
         switch profile {
-        case .automatic: "Auto"
+        case .automatic: "macOS"
         case .cool where chill: "Chill"
         default: profile.title
         }
@@ -137,6 +163,8 @@ final class FanProfiles {
 
     /// At launch: Quiet and Cool carry on from last time, without asking for anything.
     func resumeOnLaunch() {
+        loadExtras()
+        startWatching()
         profile = Profile(rawValue: UserDefaults.standard.string(forKey: Self.profileKey) ?? "") ?? .automatic
         highPower = profile == .cool && UserDefaults.standard.bool(forKey: Self.highPowerKey)
         chill = UserDefaults.standard.bool(forKey: Self.chillKey)
@@ -269,7 +297,7 @@ final class FanProfiles {
         }
     }
 
-    private func save() {
+    func save() {
         let kept = profile == .quiet || profile == .cool
         UserDefaults.standard.set(kept ? profile.rawValue : nil, forKey: Self.profileKey)
         UserDefaults.standard.set(profile == .cool && highPower, forKey: Self.highPowerKey)

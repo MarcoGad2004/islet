@@ -47,6 +47,42 @@ final class FanControl {
         var partCelsius: Double?
         var engaged: Bool
         var targetRPM: Double
+        /// The chip's load (0...1) when it's getting busy and Get ahead of heat is on.
+        var load: Double? = nil
+    }
+
+    /// Quiet hours' limit is holding the fans down now.
+    private(set) var capped = false
+    /// The options on top of the profile (`FanOptions`), sent with every heartbeat.
+    @ObservationIgnored private var options = (cap: 0.0, preCool: false, comfort: false)
+
+    /// Sets the options on top of the profile. A limit keeps the app checking in even while macOS has the fans,
+    /// since the helper may step in.
+    func setOptions(cap: Double, preCool: Bool, comfort: Bool) {
+        let new = (cap: cap, preCool: preCool, comfort: comfort)
+        let changed = new != options
+        options = new
+        if cap <= 0 { capped = false }
+        guard helper == .ready, FanControl.isEnabled else { return }
+        if cap > 0 || mode != .automatic {
+            // The heartbeat carries the options from here on.
+            if changed { sendOptions() }
+            startHeartbeat()
+        } else if changed, connection != nil {
+            // Nothing held and no limit: tell a connected helper, but don't connect just for this.
+            sendOptions()
+            stopHeartbeat()
+        }
+    }
+
+    private var optionsDictionary: NSDictionary {
+        [FanOptions.cap: options.cap, FanOptions.preCool: options.preCool, FanOptions.comfort: options.comfort]
+    }
+
+    /// Only to a helper known to be this version's: an older one doesn't know the call.
+    private func sendOptions() {
+        guard helperVersionChecked, let proxy = proxy() else { return }
+        proxy.setOptions(optionsDictionary)
     }
 
     @ObservationIgnored private var connection: NSXPCConnection?
@@ -142,7 +178,7 @@ final class FanControl {
         busy = false
         // The profile stays chosen, so its page shows what's wrong and the Reinstall button.
         mode = .automatic
-        stopHeartbeat()
+        stopHeartbeat(force: true)
         connection?.invalidate()
         connection = nil
     }
@@ -273,20 +309,26 @@ final class FanControl {
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(FanHelperInfo.heartbeatInterval))
                 guard let self, !Task.isCancelled, let proxy = self.proxy() else { return }
+                if self.helperVersionChecked { proxy.setOptions(self.optionsDictionary) }
                 proxy.heartbeat()
                 let asked = self.request
                 proxy.status { @Sendable [weak self] status in
                     let helperMode = status[FanHelperStatus.mode] as? String
                     let reason = status[FanHelperStatus.reason] as? String
+                    let version = status[FanHelperStatus.version] as? Int ?? 0
+                    let capped = status[FanHelperStatus.capped] as? Bool ?? false
                     let cool = (status[FanHelperStatus.reading] as? Double).map {
                         CoolStatus(smoothed: $0, raw: status[FanHelperStatus.raw] as? Double,
                                    driver: status[FanHelperStatus.driver] as? String,
                                    partCelsius: status[FanHelperStatus.partCelsius] as? Double,
                                    engaged: status[FanHelperStatus.engaged] as? Bool ?? false,
-                                   targetRPM: status[FanHelperStatus.rpm] as? Double ?? 0)
+                                   targetRPM: status[FanHelperStatus.rpm] as? Double ?? 0,
+                                   load: status[FanHelperStatus.load] as? Double)
                     }
                     Task { @MainActor [weak self] in
                         self?.cool = helperMode == "cool" ? cool : nil
+                        self?.capped = capped
+                        if version >= FanHelperInfo.version { self?.helperVersionChecked = true }
                         guard let self, !self.busy, asked == self.request, helperMode == "automatic", self.mode != .automatic else { return }
                         self.mode = .automatic
                         self.note = reason
@@ -298,7 +340,10 @@ final class FanControl {
         }
     }
 
-    private func stopHeartbeat() {
+    /// Stops checking in, unless quiet hours' limit still needs the helper (`force` stops it anyway: the helper is
+    /// gone or not to be trusted).
+    private func stopHeartbeat(force: Bool = false) {
+        if !force && options.cap > 0 && helper == .ready { return }
         heartbeat?.cancel()
         heartbeat = nil
     }
@@ -323,7 +368,7 @@ final class FanControl {
                         self.onHandedBack?()
                     }
                     self.busy = false
-                    self.stopHeartbeat()
+                    self.stopHeartbeat(force: true)
                 }
             }
             c.invalidationHandler = lost
@@ -347,7 +392,7 @@ final class FanControl {
                 self.connection?.invalidate()
                 self.connection = nil
                 self.helperVersionChecked = false
-                self.stopHeartbeat()
+                self.stopHeartbeat(force: true)
                 if self.mode != .automatic { self.mode = .automatic }
                 if wasWaiting {
                     self.note = Self.outdatedNote
@@ -361,7 +406,7 @@ final class FanControl {
     }
 
     private func dropConnection() {
-        stopHeartbeat()
+        stopHeartbeat(force: true)
         connection?.invalidate()
         connection = nil
         helperVersionChecked = false

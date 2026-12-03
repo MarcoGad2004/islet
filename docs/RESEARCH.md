@@ -821,6 +821,17 @@ timeouts.
   with Cool engaged (released before sleep, taken again after the wake when warm); `pmset -g custom` lists both
   sources' `powermode`; High Power on battery on this Mac; quitting restores Energy Mode.
 
+
+### Comfort sensors (M4 Pro, Mac16,8, 2026-12-03)
+
+318 `T*` keys (flt/sp78). HID temperature services (77) are all die, NAND and battery: no surface channel. At idle the
+coolest steady pair is `Ts0P`/`Ts1P` (25 to 27°C), but with both palms resting for a minute they moved under 0.2°C,
+so they aren't the palm rest. The only keys that rose with palm contact and fell after were `TaLW` (+0.8), `TaLT`
+(+0.5), `TaRT` (+0.4), `TaRW` (+0.3) (and the SSD's `TH0x`, +0.7, which sits near): case sensors near the palm rests,
+left stronger than right, 27 to 29°C at idle. Comfort uses those four. Ignore `Tp00`–`Tp0w` and `Tpx0`–`Tpx5`
+(placeholders, junk then exactly 40.0), `Ta00`… (0.0 or 8.3), `TR0Z` (a calibration value, 51.8). Chip load for Get
+ahead of heat comes from `host_statistics(HOST_CPU_LOAD_INFO)` tick deltas in the helper.
+
 ## AirPods case (1.7.1, 2026-11-24)
 
 Can the Mac tell the AirPods are in the case with its lid open? Yes. An open case advertises over Bluetooth LE (Apple

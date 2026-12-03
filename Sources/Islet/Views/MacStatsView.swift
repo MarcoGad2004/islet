@@ -534,12 +534,14 @@ struct FansSection: View {
                         MeterBar(fraction: fan.rpm / max(fan.max, 1), colour: Color(nsColor: .labelColor))
                     }
                 }
+                if !s.fans.isEmpty { FanNoiseRow(rpm: s.fastestFan?.rpm ?? 0, min: range(s).lowerBound).padding(.top, 2) }
             }
             Rule()
             // What's under the switch fades in and out with the profile, the takeover and any note, while the panel
             // eases to its new size, rather than popping in.
             control(s)
                 .animation(.easeInOut(duration: 0.2), value: profiles.profile)
+                .animation(.easeInOut(duration: 0.2), value: profiles.auto)
                 .animation(.easeInOut(duration: 0.2), value: fans.busy)
                 .animation(.easeInOut(duration: 0.2), value: fans.note)
                 .animation(.easeInOut(duration: 0.2), value: profiles.note)
@@ -559,6 +561,7 @@ struct FansSection: View {
     @ViewBuilder private func control(_ s: MacStatsSnapshot) -> some View {
         StatsSectionLabel("Profile")
         profilePicker
+        if profiles.auto { FanAutoSection().transition(.opacity) }
         // Overlapping while one fades into the other, so the two never stack up for a moment.
         ZStack(alignment: .topLeading) {
             Group {
@@ -595,6 +598,10 @@ struct FansSection: View {
             Text(note).font(.system(size: 11)).foregroundStyle(Color.isletRedText).padding(.top, 8)
                 .fixedSize(horizontal: false, vertical: true)
                 .transition(.opacity)
+        }
+        if profiles.canUseHelper {
+            Rule()
+            FanQuietHours(range: range(s))
         }
         if profiles.profile.needsHelper && profiles.canUseHelper {
             Rule()
@@ -640,6 +647,7 @@ struct FansSection: View {
                     ? "The fans never go under \(MacStatsFormat.rpm(FanCurve.chill.base(min: s.fans.map(\.min).max() ?? 2300, max: s.fans.map(\.max).min() ?? 7800))), and reach full speed when the chip's hot spots reach \(MacStatsFormat.temperature(FanCurve.chill.full)). The coolest the Mac can run, and the loudest."
                     : "The fans keep turning at their lowest speed, rise from \(MacStatsFormat.temperature(FanCurve.cool.start)) and are at full speed by \(MacStatsFormat.temperature(FanCurve.cool.full)). The Mac stays cooler, with more fan noise.")
             if let c = fans.cool { decision(c, s) }
+            FanCoolOptions().padding(.top, 4)
             if power.hasHighPower {
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 6) {
@@ -668,11 +676,15 @@ struct FansSection: View {
             switch c.driver {
             case "Battery": return "Battery"
             case "SSD": return "SSD"
+            case "Case": return "Case near the palm rests"
+            case "Busy": return "Chip getting busy"
             default: return "Chip hot spots"
             }
         }()
         return VStack(spacing: 5) {
-            StatRow("Following", part + (c.partCelsius.map { " · \(MacStatsFormat.temperature($0))" } ?? ""))
+            StatRow("Following", part + (c.driver == "Busy"
+                ? (c.partCelsius.map { " · \(Int($0.rounded()))%" } ?? "")
+                : (c.partCelsius.map { " · \(MacStatsFormat.temperature($0))" } ?? "")))
             if let raw = c.raw {
                 StatRow("Reading", "\(MacStatsFormat.temperature(raw)) now · \(MacStatsFormat.temperature(c.smoothed)) smoothed")
             }
@@ -681,8 +693,8 @@ struct FansSection: View {
             } else {
                 StatRow("Fans", "\(MacStatsFormat.rpm(actual)) set by macOS until \(MacStatsFormat.temperature(FanCurve.of(chill: profiles.chill).start))")
             }
-            if c.driver == "Battery" || c.driver == "SSD" {
-                Caption("Battery and SSD are put on the chip's scale, so the chart shows how much cooling they ask for.")
+            if c.driver != nil && c.driver != "Chip" {
+                Caption("Other parts are put on the chip's scale, so the chart shows how much cooling they ask for.")
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
@@ -740,19 +752,23 @@ struct FansSection: View {
 
     /// Automatic / Quiet / Cool / Manual, like the battery's Energy Mode switch.
     private var profilePicker: some View {
-        let current = profiles.profile
+        // Auto first, then the profiles; Auto shows the profile it chose as well, more faintly.
+        let current: FanProfiles.Profile? = profiles.auto ? nil : profiles.profile
+        let items: [FanProfiles.Profile?] = [nil] + FanProfiles.Profile.allCases.map { $0 }
         return HStack(spacing: 2) {
-            ForEach(FanProfiles.Profile.allCases, id: \.self) { p in
+            ForEach(items, id: \.self) { p in
                 let selected = p == current
+                let chosenByAuto = profiles.auto && p == profiles.profile
                 Button {
-                    profiles.select(p, manualRPM: manualStart)
+                    if let p { profiles.select(p, manualRPM: manualStart) } else { profiles.selectAuto() }
                 } label: {
-                    Text(p.title).font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(selected ? IsletInk.primary : IsletInk.secondary)
+                    Text(p?.title ?? "Auto").font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(selected || chosenByAuto ? IsletInk.primary : IsletInk.secondary)
                         .lineLimit(1).fixedSize()
                         .frame(maxWidth: .infinity).frame(height: 26)
                         .background {
                             if selected { IsletCard(shape: Capsule()).matchedGeometryEffect(id: "selection", in: picker) }
+                            else if chosenByAuto { Capsule().strokeBorder(IsletInk.rule, lineWidth: 1) }
                         }
                         .contentShape(Capsule())
                 }

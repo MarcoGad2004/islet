@@ -8,7 +8,7 @@ enum FanHelperInfo {
     static let machService = "com.marcogad.islet.fanhelper"
     static let plistName = "com.marcogad.islet.fanhelper.plist"
     /// Raised when the protocol changes, so an older helper still registered is replaced.
-    static let version = 4
+    static let version = 5
 
     /// Only Dynamic Peninsula may talk to the helper, and the app only trusts that helper: each must be signed by the
     /// same team as the one checking. Development builds are signed by one team and releases (Developer ID) by another,
@@ -124,6 +124,47 @@ struct FanZone: Sendable {
     static let battery = FanZone(name: "Battery", prefixes: ["TB"], start: 35, full: 45)
     static let ssd = FanZone(name: "SSD", prefixes: ["TH0x"], start: 55, full: 70)
     static let all = [battery, ssd]
+
+    /// Comfort (owner, 2026-12-03): the case you touch. An M4 Pro has no sensor on the palm rest surface itself; the
+    /// survey (RESEARCH.md "Comfort sensors") found four in the case near the palm rests (`TaLT`, `TaRT`, `TaLW`,
+    /// `TaRW`) that follow the case's warmth: about 28°C at idle. From 34°C the case starts to feel warm, by 40°C hot.
+    /// A Mac without them falls back to the chip.
+    static let palmRest = FanZone(name: "Palm rest", prefixes: FanComfort.palmKeys, start: 33, full: 37)
+    static let bottomCase = FanZone(name: "Case", prefixes: FanComfort.bottomKeys, start: 34, full: 40)
+    /// Comfort still watches the chip, but only to keep it safe: from 80°C, full speed by 95°C.
+    static let chipSafety = FanZone(name: "Chip", prefixes: [], start: 80, full: 95)
+}
+
+/// The options that apply on top of a profile (owner, 2026-12-03), sent by the app with every heartbeat.
+enum FanOptions {
+    /// Quiet hours: the fans no faster than this (rpm); 0 for no limit. Lifts at `FanHelperInfo.handBackCelsius`.
+    static let cap = "cap"
+    /// Get ahead of heat: Cool and Chill start rising as soon as the chip stays busy.
+    static let preCool = "preCool"
+    /// Keep cool where you touch: Cool and Chill follow the palm rest and bottom case instead of the chip.
+    static let comfort = "comfort"
+}
+
+/// Surface sensors (exact SMC keys; from the M4 Pro survey, 2026-12-03). No palm rest surface sensor was found
+/// (`Ts0P`/`Ts1P` didn't move under resting palms), so `palmKeys` is empty until one is.
+enum FanComfort {
+    static let palmKeys: [String] = []
+    static let bottomKeys: [String] = ["TaLT", "TaRT", "TaLW", "TaRW"]
+}
+
+/// Get ahead of heat: how busy the chip must be (share of all cores) and for how long before the fans rise early.
+enum FanPreCool {
+    static let busy = 0.5
+    static let seconds: TimeInterval = 4
+    /// At full load the busy reading sits this far along the curve (0 = start, 1 = full).
+    static let reach = 0.6
+
+    /// The busy reading on a curve's scale for a load (0...1), or nil when not busy enough.
+    static func reading(load: Double, curve: FanCurve) -> Double? {
+        guard load >= busy else { return nil }
+        let f = Swift.min(1, (load - busy) / (1 - busy))
+        return curve.start + (curve.full - curve.start) * reach * f
+    }
 }
 
 /// Keys of the helper's status dictionary.
@@ -134,9 +175,11 @@ enum FanHelperStatus {
     static let version = "version"
     static let reading = "reading"     // Cool: the smoothed temperature the curve follows, on the chip's scale
     static let raw = "raw"             // Cool: this moment's reading before smoothing, on the same scale
-    static let driver = "driver"       // Cool: which part set it: "Chip", "Battery" or "SSD"
+    static let driver = "driver"       // Cool: which part set it: "Chip", "Busy", "Battery", "SSD", "Case"
     static let partCelsius = "part"    // Cool: that part's own temperature
     static let engaged = "engaged"     // Cool: whether the helper holds the fans (else macOS has them)
+    static let capped = "capped"       // Quiet hours: the limit is holding the fans down now
+    static let load = "load"           // Cool: the chip's load (0...1) when getting ahead of heat
 }
 
 @objc(IsletFanHelperProtocol)
@@ -152,4 +195,6 @@ protocol FanHelperProtocol {
     func setAutomatic(reply: @escaping (Bool) -> Void)
     /// The app is still there; without one every `heartbeatTimeout` seconds the helper hands the fans back.
     func heartbeat()
+    /// The options on top of the profile (`FanOptions`). Sent with each heartbeat, so a restarted helper has them.
+    func setOptions(_ options: NSDictionary)
 }

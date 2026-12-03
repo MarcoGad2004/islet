@@ -1404,3 +1404,29 @@ the controls) is always on and needs nothing.
 Type: the system font (SF Pro). Compact text 13 semibold; numbers use monospaced digits.
 Icons: SF Symbols equivalents of the mockup icons (`speaker.wave.2`, `sun.max`, `bolt.fill`,
 `lock`/`lock.open`, `checkmark`, `battery.*`).
+
+
+#### Baselines and the 2026-12-03 options (owner)
+
+Cool and Chill now hold the fans all the time (owner, 2026-12-02 3 PM): Cool at their lowest speed (about 2,300 rpm),
+Chill at 1.3 times it (about 3,000 rpm), each rising from there. The profile names: **Auto · macOS · Quiet · Cool ·
+Manual** ("Automatic" is now "macOS"). Mock-ups, all approved 2026-12-03:
+<https://claude.ai/artifact/7xJhgL1DESSwtU7DQ6Wsfh>.
+
+- **Auto**: rules in a rounded list, first that fits wins: chosen apps open (Xcode, Final Cut, Steam to start; Edit >
+  Add an App… / Remove), on the power adapter, on battery, otherwise (a Mac without a battery). Each picks macOS,
+  Quiet, Cool or Chill from a menu. A new choice must hold 30 s. Below: Now, Because, and Next while one waits. The
+  picker outlines the profile Auto chose. Choosing a profile by hand ends Auto.
+- **Get ahead of heat** (inside Cool and Chill): once the chip has been over half busy for 4 s, the fans rise as if
+  the temperature were already up to 60% of the way along the curve at full load. "Following" shows "Chip getting
+  busy · 78%".
+- **Keep cool: The chip | The case** (inside Cool and Chill): The case steers by the four case sensors near the palm
+  rests (34°C warm, 40°C hot), with the chip only as a guard (80 to 95°C). No palm rest surface sensor exists on the
+  M4 Pro (RESEARCH.md "Comfort sensors").
+- **Quiet hours** (under the profile, any profile, needs the fan helper): from and to (half-hour menus), "Also while
+  the mic or camera is on", "Fans no faster than" slider with its loudness, Now, and the shield line: the limit lifts
+  at 90°C. Under macOS or Quiet the helper steps in only once macOS has run the fans over the limit for 4 s, and
+  gives them back once the chip is 6°C cooler than when it stepped in.
+- **How loud**: a row under the fans, "About 18 dB · Whisper" (Whisper, Soft hum, Audible, Loud), estimated from
+  speed (18 dB at the lowest speed, plus 50 log10 of the speed ratio), with a "Show in menu bar" checkbox that puts
+  the word in place of the fan readout's unit.
