@@ -12,7 +12,10 @@ final class IslandStore {
     private(set) var expanded = false
     private(set) var expandedPage = ExpandedPage.displaySound
     /// The open detail of the Control Center page. Wi-Fi and Bluetooth make the panel taller.
-    private(set) var controlDetail: ControlDetail?
+    private(set) var controlDetail: ControlDetail? { didSet { if controlDetail != oldValue { controlItem = nil } } }
+    /// The item open inside the Wi-Fi or Bluetooth page (2.0): a network's SSID or a device's address, shown on its own
+    /// page; nil for the list. Changing or closing the page clears it.
+    private(set) var controlItem: String?
     private(set) var pointerInside = false
     private(set) var paused = false
     /// Set by the app; the gear in the expanded view calls it.
@@ -88,6 +91,12 @@ final class IslandStore {
     private(set) var progress: ConnectionProgress?
     @ObservationIgnored private var progressTask: Task<Void, Never>?
     @ObservationIgnored private var progressAction: (() -> Void)?
+    /// A join that needs the password, a second in: "Hover to enter the password" under the error (2.0).
+    private(set) var passwordHint = false
+    @ObservationIgnored private var passwordHintTask: Task<Void, Never>?
+    /// The password card, open (2.0): the failed join hovered. It has the keyboard while it shows.
+    private(set) var passwordPrompt: WiFiPasswordPrompt?
+    @ObservationIgnored private var passwordLeaveTask: Task<Void, Never>?
     /// The Mac is locked with the screen on: the island shows the closed padlock in the wings.
     private(set) var lockScreen = false
     /// On the lock screen, the scan waits for Command+Shift: "⌘⇧" in the left wing, and now and then the wide bar
@@ -262,6 +271,7 @@ final class IslandStore {
             return b
         }
         if expanded { return .expanded }
+        if passwordPrompt != nil, !lockScreen { return .passwordCard }
         if let c = content {
             if case .level = c { return wingsFit ? .levelWings : .chin } // wide bar with the step bar below when it fits
             if case .locked = c { return lockHint && lockHintFull ? .lockHint : .lockWings } // no menus here: always the wide bar
@@ -407,6 +417,8 @@ final class IslandStore {
             if presentation == .notification, notificationHasButtons(n) { m.bh += Double(IslandLayout.notificationActionsHeight) }
         }
         if case .event(let e)? = content, presentation == .levelWings, e.kind != .hotspot { m.bh = e.moreHeight }
+        if presentation == .passwordCard, passwordPrompt?.network.enterprise == true { m.bh += IslandLayout.passwordCardUsernameRow }
+        if showsPasswordHint, presentation == .levelWings || presentation == .chin { m.bh += IslandLayout.passwordHintLine }
         if presentation == .quickChin, !QuickInfoView.showsBluetooth(self) { m.bh -= IslandLayout.quickChinLine }
         if presentation == .quickBar, QuickInfoView.showsBluetooth(self) { m.bh += IslandLayout.quickBarLine }
         if case .shazam(let s)? = content, presentation == .shazam {
@@ -560,6 +572,8 @@ final class IslandStore {
             if inside { shazamTask?.cancel() } else { armShazam(3) }
         }
         if charge != nil, !expanded { power?.watchDetails(inside, owner: "chargeHover") }
+        if inside, !expanded, passwordPrompt == nil, let net = failedForPassword { openPasswordPrompt(net) }
+        if passwordPrompt != nil { if inside { passwordLeaveTask?.cancel() } else { armPasswordLeave() } }
         if let e = event, !expanded {
             // Hovering keeps an event (and shows its more); leaving gives it two more seconds.
             if inside { eventTask?.cancel() } else {
@@ -598,6 +612,7 @@ final class IslandStore {
     /// Click: opens the panel (Display and Sound if a level bar was showing, else media if it is). A result with a
     /// button (the update's "What's new") does that instead.
     func click() {
+        if passwordPrompt != nil, !expanded { return } // the card's own fields and buttons take its clicks
         if case .shazam? = content, !expanded { shazamClicked(); return }
         if earbuds != nil, !expanded, notification == nil { dismissEarbuds(); return }
         if accessory != nil, earbuds == nil, !expanded, notification == nil { dismissAccessory(); return }
@@ -651,6 +666,8 @@ final class IslandStore {
         if value { notificationTask?.cancel() }
         if value { flushPanel = geometry?.mode == .notch && panelLayoutCheck?() == true }
         if !value { notificationReturnPage = nil; openNotificationID = nil; expandedFromQuickInfo = false; quickInfo = false }
+        // The panel opening takes over from the password card (its own Wi-Fi page can take the password too).
+        if value, passwordPrompt != nil { passwordLeaveTask?.cancel(); passwordPrompt = nil; progressTask?.cancel(); progress = nil }
         expanded = value
         lastInUse = Date()
         if value { eventTask?.cancel(); event = nil }
@@ -714,6 +731,7 @@ final class IslandStore {
 
     /// A key pressed while the panel has the keyboard. True when it was used here and goes no further.
     func handleKey(_ key: KeyPress) -> Bool {
+        if !expanded, passwordPrompt != nil { return passwordKey(key) }
         guard expanded, !locked else { return false }
         // ⌃⌘Space: Emoji & Symbols, as in any app (Islet has no Edit menu to give it the shortcut).
         if key.control, key.command, key.code == KeyPress.space, expandedPage == .search {
@@ -1307,11 +1325,19 @@ final class IslandStore {
     }
 
     /// A click outside: closes the panel.
-    func dismiss() { collapse() }
+    func dismiss() {
+        if passwordPrompt != nil, !expanded { cancelPasswordPrompt(); return }
+        collapse()
+    }
 
     /// A click outside the panel. In search, clicks in the emoji picker are part of typing, so they leave it open.
     func clickedOutside(onto bundleID: String?) {
         if expandedPage == .search, bundleID == "com.apple.CharacterPaletteIM" { return }
+        // The password card keeps what's typed in it; an empty one goes.
+        if let prompt = passwordPrompt, !expanded {
+            if prompt.isEmpty, !prompt.joining { cancelPasswordPrompt() }
+            return
+        }
         dismiss()
     }
 
@@ -1614,11 +1640,32 @@ final class IslandStore {
     /// A join's progress. It shows whenever the panel isn't open, unlike connection notices: the user is waiting on
     /// it. The result stays a moment (an error longer), then hands back.
     func showProgress(_ p: ConnectionProgress, action: (() -> Void)? = nil) {
+        // The password card's own join: it shows its own spinner and error; once connected, the card hands over to
+        // the usual "Connected to…".
+        if let prompt = passwordPrompt, p.icon == nil, p.name == prompt.network.ssid {
+            guard p.state == .done else { return }
+            closePasswordPrompt()
+        }
         recomputeLayout()
         progress = p
         progressAction = action
         progressTask?.cancel()
-        let hold: Double? = switch p.state { case .working: nil; case .done: p.hold ?? 2.5; case .failed: p.hold ?? 4 }
+        passwordHintTask?.cancel(); passwordHint = false
+        if p.askPassword != nil, case .failed = p.state {
+            // A second in, the line saying the notch can take the password; resting on it already opens the card.
+            passwordHintTask = Task { [weak self] in
+                try? await Task.sleep(for: .seconds(1))
+                guard !Task.isCancelled, let self else { return }
+                self.passwordHint = true
+                self.refresh()
+                if self.pointerInside, !self.expanded, let net = self.failedForPassword { self.openPasswordPrompt(net) }
+            }
+        }
+        let hold: Double? = switch p.state {
+        case .working: nil
+        case .done: p.hold ?? 2.5
+        case .failed: p.hold ?? (p.askPassword != nil ? 8 : 4) // longer, to give time to reach it
+        }
         if let hold {
             progressTask = Task { [weak self] in
                 try? await Task.sleep(for: .seconds(hold))
@@ -1634,7 +1681,100 @@ final class IslandStore {
     /// Takes the progress away at once (the update, just before Islet quits), so the island draws back in.
     func clearProgress() {
         progressTask?.cancel(); progress = nil; progressAction = nil
+        passwordHintTask?.cancel(); passwordHint = false
         refresh()
+    }
+
+    // MARK: Wi-Fi password (2.0)
+
+    /// The network of a join showing that failed for want of the password.
+    private var failedForPassword: WiFiNetwork? {
+        guard let p = progress, case .failed = p.state else { return nil }
+        return p.askPassword
+    }
+
+    /// "Hover to enter the password" is showing under the failed join.
+    var showsPasswordHint: Bool { passwordHint && passwordPrompt == nil && failedForPassword != nil && !expanded }
+
+    private func openPasswordPrompt(_ network: WiFiNetwork) {
+        guard geometry != nil, !paused, !lockScreen, base == nil else { return }
+        progressTask?.cancel()
+        passwordHintTask?.cancel()
+        passwordPrompt = WiFiPasswordPrompt(network: network)
+        onExpandedChange?(true) // the panel takes the keyboard for the field
+        refresh()
+    }
+
+    /// Closes the card; the failed join it came from goes with it.
+    func cancelPasswordPrompt() {
+        guard let prompt = passwordPrompt else { return }
+        if prompt.joining, wifi?.canCancelJoin == true { wifi?.cancelJoin() }
+        closePasswordPrompt()
+        progressTask?.cancel(); progress = nil; progressAction = nil; passwordHint = false
+        refresh()
+    }
+
+    private func closePasswordPrompt() {
+        passwordLeaveTask?.cancel()
+        guard passwordPrompt != nil else { return }
+        passwordPrompt = nil
+        if !expanded { onExpandedChange?(false) }
+        refresh()
+    }
+
+    /// The pointer left the card: an empty one goes after 2 s. One with something typed stays for Join, Cancel or
+    /// Esc, so a stray pointer never loses a password; left alone for a minute, it goes too.
+    private func armPasswordLeave() {
+        passwordLeaveTask?.cancel()
+        passwordLeaveTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(2))
+            guard !Task.isCancelled, let self, let prompt = self.passwordPrompt else { return }
+            if prompt.isEmpty, !prompt.joining { self.cancelPasswordPrompt(); return }
+            try? await Task.sleep(for: .seconds(58))
+            guard !Task.isCancelled, self.passwordPrompt === prompt, !prompt.joining, !self.pointerInside else { return }
+            self.cancelPasswordPrompt()
+        }
+    }
+
+    /// Join, or Return in the card.
+    func submitPassword() {
+        guard let prompt = passwordPrompt, prompt.ready, !prompt.joining, let wifi else { return }
+        prompt.joining = true
+        prompt.error = nil
+        let net = prompt.network
+        Task { [weak self] in
+            let result = await wifi.join(net, username: net.enterprise ? prompt.username : nil, password: prompt.password)
+            prompt.joining = false
+            guard let self, self.passwordPrompt === prompt else { return }
+            switch result {
+            case .connected:
+                self.closePasswordPrompt() // normally done already, by the "Connected to…" it reported
+                Task { await wifi.scan() }
+            case .failed:
+                prompt.error = wifi.error ?? WiFiController.wrongPassword
+                prompt.failures += 1
+            case .cancelled:
+                break
+            }
+            if !self.pointerInside { self.armPasswordLeave() }
+        }
+    }
+
+    /// Keys while the card has the keyboard: Esc cancels, and the editing shortcuts reach the field by hand (Islet has
+    /// no Edit menu). Return is the field's own.
+    private func passwordKey(_ key: KeyPress) -> Bool {
+        if key.code == KeyPress.escape { cancelPasswordPrompt(); return true }
+        if key.command, !key.control, let c = key.charactersIgnoringModifiers?.lowercased() {
+            switch c {
+            case "v": return NSApp.sendAction(#selector(NSText.paste(_:)), to: nil, from: nil)
+            case "c": return NSApp.sendAction(#selector(NSText.copy(_:)), to: nil, from: nil)
+            case "x": return NSApp.sendAction(#selector(NSText.cut(_:)), to: nil, from: nil)
+            case "a": return NSApp.sendAction(#selector(NSText.selectAll(_:)), to: nil, from: nil)
+            case "z": return NSApp.sendAction(Selector(("undo:")), to: nil, from: nil)
+            default: return false
+            }
+        }
+        return false
     }
 
     /// What an event's buttons do, by the button's id; cleared with each new event.
@@ -1813,6 +1953,13 @@ final class IslandStore {
     /// From the mini player: open the full media page.
     func showMediaPage() { if expanded { controlDetail = nil; expandedPage = .media; refresh() } }
     func showControlsPage() { if expanded { expandedPage = .displaySound; refresh() } }
+
+    /// Opens an item's page inside the current Wi-Fi or Bluetooth page, or (nil) goes back to its list.
+    func openControlItem(_ id: String?) {
+        guard controlItem != id else { return }
+        controlItem = id
+        refresh()
+    }
 
     func setControlDetail(_ d: ControlDetail?) {
         guard controlDetail != d else { return }

@@ -47,6 +47,24 @@ final class Service: NSObject, FanHelperProtocol {
     func heartbeat() {
         controller.queue.async { self.controller.heard() }
     }
+
+    // MARK: Wi-Fi (WiFiAdmin)
+
+    func knownNetworks(reply: @escaping (NSArray) -> Void) {
+        WiFiAdmin.queue.async { reply(WiFiAdmin.knownNetworks() as NSArray) }
+    }
+
+    func setAutoJoin(_ ssid: String, enabled: Bool, reply: @escaping (Bool, String?) -> Void) {
+        WiFiAdmin.queue.async { let r = WiFiAdmin.setAutoJoin(ssid, enabled: enabled); reply(r.0, r.1) }
+    }
+
+    func forgetNetwork(_ ssid: String, interface: String, reply: @escaping (Bool, String?) -> Void) {
+        WiFiAdmin.queue.async { let r = WiFiAdmin.forget(ssid, interface: interface); reply(r.0, r.1) }
+    }
+
+    func renewLease(_ interface: String, reply: @escaping (Bool, String?) -> Void) {
+        WiFiAdmin.queue.async { let r = WiFiAdmin.renewLease(interface); reply(r.0, r.1) }
+    }
 }
 
 final class Listener: NSObject, NSXPCListenerDelegate {

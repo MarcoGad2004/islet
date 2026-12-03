@@ -953,3 +953,21 @@ of "inaccurate" results; the app reports what the tool measured.
 - Still to check on a real charge: that charging stops at a limit changed this way while plugged in, and how fast
   macOS reacts when the limit drops below the charge (other projects saw it drain on AC to the limit).
 
+## Wi-Fi details (2.0, 2026-12-02)
+
+The Wi-Fi page's network pages bring over what System Settings > Wi-Fi offers, where macOS allows it.
+
+- **Readable without admin rights:** CoreWLAN gives the radio (security, channel, band and width, PHY mode, RSSI,
+  noise, transmit rate, the address in use). SystemConfiguration's dynamic store gives the addresses:
+  `State:/Network/Service/<id>/IPv4` (Addresses, SubnetMasks, Router) for the service whose InterfaceName is the Wi-Fi
+  interface, then `.../IPv6` and `.../DNS` (falling back to `State:/Network/Global/DNS`). A private Wi-Fi address shows as
+  the interface's address differing from `SCNetworkInterfaceGetHardwareAddressString`. Low Data Mode is `NWPath.isConstrained`
+  (readable only). The saved list is `CWConfiguration.networkProfiles`.
+- **Through the helper (root):** Forget runs `networksetup -removepreferredwirelessnetwork <en> <ssid>`, then deletes the
+  "AirPort network password" item from the System keychain. Renew Lease runs `ipconfig set <en> DHCP`. Auto-Join sets or
+  clears `AutoJoinDisabled` on the `wifi.network.ssid.<name>` entry of `/Library/Preferences/com.apple.wifi.known-networks.plist`
+  (root-only). The CoreWiFi route stays closed (15b). **Untested on macOS 27:** whether wifid notices the plist change
+  without a restart, and whether networksetup's removal clears the network from that list too.
+- **Not possible:** Private Wi-Fi Address mode, Limit IP Address Tracking, switching Low Data Mode, and Ask to join
+  networks/hotspots: all go through CoreWiFi's Apple-only entitlement.
+

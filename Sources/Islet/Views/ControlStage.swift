@@ -250,7 +250,10 @@ struct ControlStage: View {
     }
 
     private func back(_ mode: Mode) {
-        if mode == .media { store.showControlsPage() } else { store.setControlDetail(nil) }
+        // An item's page (a network, a device) goes back to its list first.
+        if mode == .media { store.showControlsPage() }
+        else if store.controlItem != nil { store.openControlItem(nil) }
+        else { store.setControlDetail(nil) }
     }
 
     /// The battery in the right ear, as in quick info: the glyph, then the percentage. Click it for the battery page.
@@ -349,7 +352,7 @@ struct ControlStage: View {
                         status: wifi.shortStatus ?? "Off", on: wifi.powerOn,
                         toggle: { wifi.setPower(!wifi.powerOn) }, open: { store.setControlDetail(.wifi) },
                         iconPiece: .wifiIcon, statusPiece: .wifiName)
-            } detail: { WiFiContent(wifi: wifi).frame(width: W, height: 232, alignment: .topLeading) }
+            } detail: { WiFiContent(wifi: wifi, item: store.controlItem, open: { store.openControlItem($0) }).frame(width: W, height: 232, alignment: .topLeading) }
         }
         if let bt = store.bluetooth {
             let connected = bt.devices.filter(\.connected)
@@ -359,7 +362,7 @@ struct ControlStage: View {
                         on: bt.powerOn, toggle: { bt.setPower(!bt.powerOn) }, open: { store.setControlDetail(.bluetooth) },
                         iconPiece: QuickInfoView.showsBluetooth(store) ? .bluetoothIcon : nil,
                         statusPiece: QuickInfoView.showsBluetooth(store) ? .bluetoothName : nil)
-            } detail: { BluetoothContent(bt: bt).frame(width: W, height: 232, alignment: .topLeading) }
+            } detail: { BluetoothContent(bt: bt, store: store).frame(width: W, height: 232, alignment: .topLeading) }
         }
         if let ad = store.airdrop {
             RowFace(icon: "dot.radiowaves.left.and.right", title: "AirDrop", status: ad.mode.status, on: ad.mode != .off,

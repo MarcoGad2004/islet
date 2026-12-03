@@ -424,7 +424,7 @@ struct CleanupLogPage: View {
 struct StatsCard<Content: View>: View {
     @ViewBuilder let content: Content
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: IsletRadius.md, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: IsletRadius.platter, style: .continuous)
         VStack(alignment: .leading, spacing: 0) { content }
             .padding(IsletSpace.m)
             .frame(maxWidth: .infinity, alignment: .leading)

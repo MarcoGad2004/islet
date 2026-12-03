@@ -1298,6 +1298,24 @@ they can only use the limits macOS offers: 80, 85, 90, 95 and 100% (no limit). R
 - Battery page: under Energy Mode, the rule in force ("Home rule · holding at 80%", "Otherwise it charges to 85%")
   and, on the charger, **Charge to Full Now**: 100% until the charger comes out.
 
+### Wi-Fi password in the notch (2.0, owner 2026-12-02)
+
+Mock-up: <https://claude.ai/artifact/VkJYQSSKyXgehjKTGSVo6g>. Marco asked that a join needing a password stop just
+showing the error and leaving.
+
+- A join's failure that is about the password or sign-in ("This network needs a password.", "Couldn't join. Check the
+  password.", "Sign in to join.", "Couldn't sign in…") on a secured network carries the network (`askPassword`). It
+  stays 8 s instead of 4; a second in, the body grows one line, "Hover to enter the password" (Caption, secondary), in
+  the wide bar and the chin alike.
+- The pointer arriving on it (or already resting there when the line comes) opens the **password card** under the
+  notch (340 × 110, +34 for Enterprise's Username row): "Join “Name”" with "Needs a password" in secondary, the field
+  with the eye toggle, a blue Join pill, then a footer ("Return to join · Esc to cancel", "Joining Name…" or the error
+  in red) and Cancel. The panel takes the keyboard while it shows; the field has the cursor once it opens.
+- Wrong password: the field shakes (not with Reduce Motion), the error shows, the card stays. Connected: the card hands
+  over to the usual "Connected to Name".
+- It goes with Cancel, Esc, or the pointer away for 2 s with nothing typed (a click elsewhere too). With something
+  typed it stays for Join, Cancel or Esc, or a minute with the pointer away. Opening the panel replaces it.
+
 ### Fan profiles (2.0, owner 2026-12-02)
 
 Approved mock-up: <https://claude.ai/artifact/9HBjkXDcNBspXzZPoF9xeJ>. The Fans page is gone: temperatures and fans are

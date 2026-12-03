@@ -42,7 +42,7 @@ struct BatteryStatsView: View {
                 Spacer(minLength: 0)
             }
             .padding(12)
-            .background(RoundedRectangle(cornerRadius: IsletRadius.md, style: .continuous).fill(IsletInk.primary.opacity(0.06)))
+            .background(IsletCard(shape: Self.platter))
 
             HStack(spacing: IsletSpace.tileGap) {
                 tile(health(d), "Health")
@@ -51,24 +51,30 @@ struct BatteryStatsView: View {
             }
             .padding(.top, IsletSpace.tileGap)
 
-            VStack(spacing: 7) {
-                ForEach(rows.dropFirst(), id: \.0) { row($0.0, $0.1) }
-                row("Power Source", s.onAC ? (d.adapterName.map { "Power Adapter · \($0)" } ?? "Power Adapter") : "Battery Power")
-                // The Energy Mode switch below shows it when this Mac has energy modes.
-                if d.lowPower && PowerModeController.shared.mode == nil { row("Low Power Mode", "On") }
+            // 2.0 (owner, 2026-12-02, "one sheet of glass"): each section on its own flat platter, like Control Center's
+            // modules, instead of hairlines between them.
+            VStack(spacing: IsletSpace.tileGap) {
+                platter {
+                    VStack(spacing: 7) {
+                        ForEach(rows.dropFirst(), id: \.0) { row($0.0, $0.1) }
+                        row("Power Source", s.onAC ? (d.adapterName.map { "Power Adapter · \($0)" } ?? "Power Adapter") : "Battery Power")
+                        // The Energy Mode switch below shows it when this Mac has energy modes.
+                        if d.lowPower && PowerModeController.shared.mode == nil { row("Low Power Mode", "On") }
+                    }
+                }
+                if PowerModeController.shared.mode != nil {
+                    platter { EnergyModeRow(controller: .shared, onAC: s.onAC, stacked: true) }
+                }
+                platter { EnergyAppsSection(apps: power.energyApps.significant) }
+                platter { UsageSection(history: power.history, state: s) }
+                platter {
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text("Power distribution").font(.system(size: 13)).foregroundStyle(IsletInk.secondary)
+                        PowerFlow(state: s, details: d).padding(.top, 8)
+                    }
+                }
             }
-            .padding(.top, 12)
-            if PowerModeController.shared.mode != nil {
-                EnergyModeRow(controller: .shared, onAC: s.onAC, stacked: true).padding(.top, 12)
-            }
-            divider
-            EnergyAppsSection(apps: power.energyApps.significant)
-            divider
-            UsageSection(history: power.history, state: s)
-            divider
-            Text("Power distribution").font(.system(size: 13)).foregroundStyle(IsletInk.secondary)
-            PowerFlow(state: s, details: d).padding(.top, 8)
-            divider
+            .padding(.top, IsletSpace.tileGap)
             HStack {
                 Button(action: openControls) {
                     HStack(spacing: 5) {
@@ -85,15 +91,24 @@ struct BatteryStatsView: View {
                 Spacer()
                 SettingsLink(title: "Battery Settings…", pane: SystemSettings.battery)
             }
+            .padding(.top, 10)
+            .padding(.horizontal, 4)
         }
-        .padding(16)
+        // 12 pt inside the 24 pt panel, so the platters' 12 pt corners nest (2.0).
+        .padding(12)
         .frame(width: 300)
         .animation(IsletSpring.smooth.animation, value: s.percent)
         .onChange(of: s.onAC) { PowerModeController.shared.refresh() }
     }
 
-    private var divider: some View {
-        Rectangle().fill(IsletInk.rule).frame(height: 1).padding(.vertical, 12)
+    private static let platter = RoundedRectangle(cornerRadius: IsletRadius.platter, style: .continuous)
+
+    /// A section on its own flat platter, full width.
+    private func platter(@ViewBuilder _ content: () -> some View) -> some View {
+        content()
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(12)
+            .background(IsletCard(shape: Self.platter))
     }
 
     /// One of the condition tiles: the figure over its name.
@@ -106,7 +121,7 @@ struct BatteryStatsView: View {
         }
         .padding(.horizontal, 8).padding(.vertical, 8)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: IsletRadius.sm, style: .continuous).fill(IsletInk.primary.opacity(0.06)))
+        .background(IsletCard(shape: Self.platter))
     }
 
     private func row(_ label: String, _ value: String) -> some View {
@@ -210,14 +225,28 @@ private struct UsageSection: View {
     let history: BatteryHistory
     let state: PowerMonitor.State
     @AppStorage("batteryUsageRange") private var days = false
+    @Namespace private var knob
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Picker("", selection: $days) {
-                Text("Last 24 Hours").tag(false)
-                Text("Last 10 Days").tag(true)
+            // The same capsule switch as Energy Mode and the fan profiles (2.0), not the system's segmented control.
+            HStack(spacing: 2) {
+                ForEach([false, true], id: \.self) { tenDays in
+                    let selected = days == tenDays
+                    Button { days = tenDays } label: {
+                        Text(tenDays ? "Last 10 Days" : "Last 24 Hours").font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(selected ? IsletInk.onKnob : IsletInk.secondary)
+                            .lineLimit(1).fixedSize()
+                            .frame(maxWidth: .infinity).frame(height: 24)
+                            .background { if selected { IsletKnob(shape: Capsule()).matchedGeometryEffect(id: "range", in: knob) } }
+                            .contentShape(Capsule())
+                    }
+                    .buttonStyle(.isletPress)
+                }
             }
-            .pickerStyle(.segmented).labelsHidden().controlSize(.small)
+            .padding(3)
+            .background(Capsule().fill(IsletInk.faint))
+            .animation(.spring(response: 0.3, dampingFraction: 0.8), value: days)
             if days {
                 let usage = history.dailyUsage()
                 caption("Battery Usage")

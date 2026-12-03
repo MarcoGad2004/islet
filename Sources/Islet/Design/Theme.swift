@@ -75,6 +75,8 @@ enum IsletRadius {
     static let sm: CGFloat = 10
     /// Tiles.
     static let md: CGFloat = 14
+    /// Tiles in the menu bar panels: the panel's 24 pt corner less its 12 pt inset, so the corners nest.
+    static let platter: CGFloat = 12
     /// Cards (notifications, the AirPods card).
     static let lg: CGFloat = 20
 
