@@ -8,7 +8,7 @@ enum FanHelperInfo {
     static let machService = "com.marcogad.islet.fanhelper"
     static let plistName = "com.marcogad.islet.fanhelper.plist"
     /// Raised when the protocol changes, so an older helper still registered is replaced.
-    static let version = 6
+    static let version = 7
 
     /// Only Dynamic Peninsula may talk to the helper, and the app only trusts that helper: each must be signed by the
     /// same team as the one checking. Development builds are signed by one team and releases (Developer ID) by another,

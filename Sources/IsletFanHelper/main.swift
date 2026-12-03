@@ -45,7 +45,8 @@ final class Service: NSObject, FanHelperProtocol {
     }
 
     func heartbeat() {
-        controller.queue.async { self.controller.heard() }
+        // Not through the queue: a takeover can hold it for many seconds (`FanController.lastHeard`).
+        controller.heard()
     }
 
     // MARK: Wi-Fi (WiFiAdmin)

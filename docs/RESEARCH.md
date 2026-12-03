@@ -822,6 +822,27 @@ timeouts.
   sources' `powermode`; High Power on battery on this Mac; quitting restores Energy Mode.
 
 
+### Fans stuck in mode 1 (M4 Pro, Mac16,8, macOS 27.2.1, 2026-12-03)
+
+Fan control stopped working on the owner's Mac: every takeover ended in "macOS didn't hand over the fans", and Cool
+in "Dynamic Peninsula stopped answering". A read-only watcher and two root probes (throwaway, run with sudo) found:
+- **The old hand-back left the fans stuck.** Targets to 0 then `Ftst` = 0 left `F<n>Md` at 1 (not 3 as in the
+  1.7 spike), the fans stopped, nothing running them. Reproduced on purpose by the probe.
+- **The SMC refuses to write a mode a fan already has.** With the fans stuck at 1, `Ftst` = 1 then `F<n>Md` = 1 was
+  refused (result 130) for 25 s straight: the takeover's retries all failed. A target alone was followed at once
+  (0 → 3,000 rpm in 2 s): mode 1 is already the held state.
+- **The SMC refuses a mode change while the fan's target is 0.** `F<n>Md` = 0 (or 3) was refused for 25 s with
+  target 0, but accepted within 0.1 s with the target at 3,000.
+- **Mode 0 hands back.** With the unlock on and a target set, `F<n>Md` = 0 is accepted, and after `Ftst` = 0 the SMC
+  sets the targets itself (2,317–2,643 rpm, following the temperature). From mode 0 a takeover's `F<n>Md` = 1 was
+  accepted at once. Whether mode 0 later goes back to 3 (fans allowed to stop) still has to be watched.
+- **A takeover holds the helper's queue** for up to 20 s; the app's check-ins queued behind it, so the helper thought
+  the app was gone and handed back. Check-ins now skip the queue.
+
+So the helper (version 7) takes over leaving fans already in mode 1 as they are, and gives back with `giveBack`: a
+zero target raised to the fan's minimum, `F<n>Md` = 0 while unlocked, then `Ftst` = 0. Its start-up hand-back frees
+fans found stuck.
+
 ### Comfort sensors (M4 Pro, Mac16,8, 2026-12-03)
 
 318 `T*` keys (flt/sp78). HID temperature services (77) are all die, NAND and battery: no surface channel. At idle the
