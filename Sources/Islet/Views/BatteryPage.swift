@@ -138,6 +138,14 @@ struct BatteryPage: View {
 
     static func status(_ s: PowerMonitor.State, limit: Int? = nil) -> String {
         if s.charged { return "Fully charged" }
+        if s.onHold {
+            // The reason only when it's known (a charging rule, or the limit), else just on hold (owner, 2026-12-03).
+            if let rule = ChargingRules.shared.decision, rule.limit < 100, s.percent >= rule.limit - 1 {
+                return "Charging on hold · \(rule.rule.title) rule"
+            }
+            if let limit, s.percent >= limit - 1 { return "Charging on hold at your \(limit)% limit" }
+            return "Charging on hold"
+        }
         if let limit, s.onAC, s.percent >= limit - 1 { return "Charged to your \(limit)% limit" }
         if s.charging { return limit != nil ? "Charging to \(limit!)%" : s.minutesToFull.map { "Charging · \(duration($0)) until full" } ?? "Charging" }
         if s.onAC { return "Plugged in, not charging" }

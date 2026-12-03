@@ -157,11 +157,17 @@ struct ChargerSummary: Equatable {
     var slow = false
     /// Optimized Charging is holding the charge and expects to finish by then.
     var optimizedFullBy: Date?
+    /// macOS is holding the charge (2.0, owner 2026-12-03): "Charging on Hold · 85%", with the reason on the right
+    /// only when it's known ("Home rule", "Limit 85%"), and no time.
+    var onHold = false
+    var percent = 0
+    var holdNote: String?
 
     /// Under this a charger is called slow outright: a phone or tablet charger, not a Mac's.
     static let slowWatts = 30
 
     var leftText: String {
+        if onHold { return "Charging on Hold · \(percent)%" }
         if optimizedFullBy != nil { return "Optimized Charging" }
         if slow { return "Slow charger · \(watts) W" }
         return "\(watts) W charger"
@@ -170,6 +176,7 @@ struct ChargerSummary: Equatable {
     /// "Reaches 85% in 47 min" to a limit, "Fully charges in 1 hr 25 min" to 100% (owner's wording, 2026-11-30);
     /// before there's a time, "Charging to 85%" or "Charging to full".
     var rightText: String {
+        if onHold { return holdNote ?? "" }
         if let by = optimizedFullBy { return "Full by \(by.formatted(date: .omitted, time: .shortened))" }
         guard let limit, limit < 100 else {
             return minutes.map { "Fully charges in \(Self.duration($0))" } ?? "Charging to full"

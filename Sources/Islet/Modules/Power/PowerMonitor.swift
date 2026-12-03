@@ -15,6 +15,9 @@ final class PowerMonitor {
         var minutesToFull: Int?
         var minutesToEmpty: Int?
         var hasBattery = true
+        /// Plugged in, not full, and macOS is holding the charge on purpose (a charge limit, Optimized Charging or
+        /// another policy): the charger's `NotChargingReason` has the policy-inhibit bit (2.0, seen 2026-12-03).
+        var onHold = false
     }
 
     private(set) var state = State() {
@@ -376,9 +379,28 @@ final class PowerMonitor {
         // macOS's time to full when it has one (it's to 100%, so not with a limit), else Islet's own estimate.
         let minutes: Int? = if let limit { BatteryPage.minutesToFull(d, target: limit) } else { s.minutesToFull ?? BatteryPage.minutesToFull(d, target: 100) }
         // Slow: a phone-sized charger, or the battery still draining with the charger in (it can't keep up).
-        let draining = (d.batteryWatts ?? 0) < -1 && s.percent < (limit ?? 100) - 1
-        return ChargerSummary(watts: watts, limit: limit, minutes: minutes, slow: watts < ChargerSummary.slowWatts || draining)
+        let draining = !s.onHold && (d.batteryWatts ?? 0) < -1 && s.percent < (limit ?? 100) - 1
+        var summary = ChargerSummary(watts: watts, limit: limit, minutes: minutes, slow: watts < ChargerSummary.slowWatts || draining)
+        if s.onHold {
+            summary.onHold = true
+            summary.percent = s.percent
+            summary.holdNote = holdNote(s, d)
+        }
+        return summary
     }
+
+    /// Why the charge is on hold, said only when it's known (owner, 2026-12-03): a charging rule, or the charge limit
+    /// set in Battery settings. For anything else (Optimized Charging included) nil: just "on hold", with no time.
+    static func holdNote(_ s: State, _ d: Details) -> String? {
+        guard s.onHold else { return nil }
+        if let rule = ChargingRules.shared.decision, rule.limit < 100, s.percent >= rule.limit - 1 { return "\(rule.rule.title) rule" }
+        if let limit = d.chargeLimit, s.percent >= limit - 1 { return "Limit \(limit)%" }
+        return nil
+    }
+
+    /// `ChargerData.NotChargingReason`'s bit for a policy holding the charge (a charge limit, Optimized Charging):
+    /// 0x1000000 on Marco's Mac while it held at its 85% limit, matching powerd's CHNC.
+    nonisolated static let policyInhibit: UInt64 = 0x1000000
 
     private static func read() -> State {
         var s = State()
@@ -401,13 +423,14 @@ final class PowerMonitor {
                 }
                 s.charging = flags.external && flags.charging
                 s.charged = s.onAC && (s.charged || flags.full || s.percent >= 100)
+                s.onHold = s.onAC && !s.charging && !s.charged && (flags.notCharging & Self.policyInhibit) != 0
             }
             // The battery's flags refresh only every so often; the SMC's power figures are live. More coming in than
             // the Mac is using means the rest is going into the battery: it's charging, whatever the flags say yet.
             if s.onAC, !s.charging, let p = SMCSensors.power(), let input = p.chargerIn, input - p.system > 2 {
                 s.charging = true
             }
-            if s.charging { s.charged = false }
+            if s.charging { s.charged = false; s.onHold = false }
             return s
         }
         s.hasBattery = false
@@ -416,7 +439,7 @@ final class PowerMonitor {
 }
 
 /// The battery's own charger and charging flags, straight from its registry entry.
-private func batteryFlags() -> (external: Bool, charging: Bool, full: Bool)? {
+private func batteryFlags() -> (external: Bool, charging: Bool, full: Bool, notCharging: UInt64)? {
     let service = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("AppleSmartBattery"))
     guard service != 0 else { return nil }
     defer { IOObjectRelease(service) }
@@ -424,7 +447,10 @@ private func batteryFlags() -> (external: Bool, charging: Bool, full: Bool)? {
         IORegistryEntryCreateCFProperty(service, key as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue() as? Bool
     }
     guard let external = flag("ExternalConnected") else { return nil }
-    return (external, flag("IsCharging") ?? false, flag("FullyCharged") ?? false)
+    let charger = IORegistryEntryCreateCFProperty(service, "ChargerData" as CFString, kCFAllocatorDefault, 0)?
+        .takeRetainedValue() as? [String: Any]
+    let reason = (charger?["NotChargingReason"] as? NSNumber)?.uint64Value ?? 0
+    return (external, flag("IsCharging") ?? false, flag("FullyCharged") ?? false, reason)
 }
 
 private func zip<A, B>(_ a: A?, _ b: B?) -> (A, B)? {

@@ -82,6 +82,17 @@ final class ChargingRulesTests: XCTestCase {
         XCTAssertFalse(c.isHome(ssid: nil, location: far))
     }
 
+    func testOnHoldLine() {
+        var s = ChargerSummary(watts: 96, limit: 85, minutes: 20)
+        s.onHold = true
+        s.percent = 85
+        s.holdNote = "Limit 85%"
+        XCTAssertEqual(s.leftText, "Charging on Hold · 85%")
+        XCTAssertEqual(s.rightText, "Limit 85%")
+        s.holdNote = nil
+        XCTAssertEqual(s.rightText, "")
+    }
+
     func testNearestOfferedLimit() {
         XCTAssertEqual(MacChargeLimit.nearest(83, in: [80, 85, 90, 95, 100]), 85)
         XCTAssertEqual(MacChargeLimit.nearest(50, in: [80, 85, 90, 95, 100]), 80)
