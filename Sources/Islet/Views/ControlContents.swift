@@ -769,6 +769,11 @@ struct MirroringContent: View {
     let sidecar: SidecarController?
 
     var body: some View {
+        // In a panel list so the page measures itself and the notch fits it (IslandStore.reportPanelFit).
+        PanelScrollView(indicators: false) { page }
+    }
+
+    private var page: some View {
         VStack(alignment: .leading, spacing: 2) {
             SectionLabel(text: "MIRROR OR EXTEND TO")
             if let s = sidecar, !s.devices.isEmpty {

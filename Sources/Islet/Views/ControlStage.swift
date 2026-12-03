@@ -66,6 +66,7 @@ struct ControlStage: View {
             mediaElements(mode).opacity(rest)
             if let power = store.power, power.state.hasBattery {
                 BatteryPage(power: power).slot(below, visible: mode == .battery)
+                    .environment(\.isletPanelFitActive, mode == .battery)
             }
             if let u = store.updater, let tag = u.availableTag {
                 UpdatePage(updater: u, tag: tag) { store.collapse() }.slot(below, visible: mode == .update)
@@ -375,7 +376,7 @@ struct ControlStage: View {
             RowFace(icon: "rectangle.on.rectangle", title: "Mirroring", status: Self.mirroringStatus(store.sidecar), on: false,
                     stacked: true,
                     toggle: { store.setControlDetail(.mirroring) }, open: { store.setControlDetail(.mirroring) })
-        } detail: { MirroringContent(sidecar: store.sidecar).frame(width: W, height: 148, alignment: .topLeading) }
+        } detail: { MirroringContent(sidecar: store.sidecar).frame(width: W, height: below.height, alignment: .topLeading) }
 
         if Feature.messages.isOn, let m = store.messages {
             RowFace(icon: "message.fill", title: "Messages", status: m.unreadCount > 0 ? "\(m.unreadCount) new" : "Recent",
