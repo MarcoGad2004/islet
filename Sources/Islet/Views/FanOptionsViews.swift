@@ -5,78 +5,64 @@ import UniformTypeIdentifiers
 // The fan options added on 2026-12-03 (owner; mock-ups https://claude.ai/artifact/7xJhgL1DESSwtU7DQ6Wsfh): Auto's
 // rules, Get ahead of heat and Keep cool (inside Cool and Chill), quiet hours, and how loud the fans are.
 
-/// Auto: the rules, and what they chose now.
+/// Auto: what it chose and why, then its rules, one line each.
 struct FanAutoSection: View {
     let profiles = FanProfiles.shared
 
     var body: some View {
         let r = profiles.autoRules
-        VStack(alignment: .leading, spacing: 8) {
-            Caption("Picks the profile for what the Mac is doing. The first rule that fits wins.")
-            VStack(spacing: 0) {
-                rule(icon: "macwindow", title: appsTitle(r.apps), detail: "Apps you pick", choice: r.appsChoice) { c in
-                    var n = r; n.appsChoice = c; profiles.setAutoRules(n)
-                } extra: { appsMenu(r) }
-                divider
-                rule(icon: "powerplug.fill", title: "On the power adapter", detail: "Charging or full", choice: r.adapter) { c in
-                    var n = r; n.adapter = c; profiles.setAutoRules(n)
-                }
-                divider
-                rule(icon: "battery.75percent", title: "On battery", detail: "Lap or on the go", choice: r.battery) { c in
-                    var n = r; n.battery = c; profiles.setAutoRules(n)
-                }
-                divider
-                rule(icon: "desktopcomputer", title: "Otherwise", detail: "A Mac without a battery", choice: r.otherwise) { c in
-                    var n = r; n.otherwise = c; profiles.setAutoRules(n)
-                }
+        VStack(spacing: 0) {
+            FanRow(icon: "sparkles", tint: IsletInk.primary, title: "Now",
+                   info: "Auto picks the profile for what the Mac is doing; the first rule that fits wins. It waits about 30 seconds before switching, so plugging in for a moment or opening an app briefly doesn't flip it back and forth.") {
+                Text(nowText).font(.system(size: 12)).foregroundStyle(IsletInk.secondary).lineLimit(1).truncationMode(.head)
             }
-            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(IsletInk.faint))
-            if let applied = profiles.applied {
-                VStack(spacing: 5) {
-                    StatRow("Now", applied.title)
-                    if let why = profiles.appliedReason { StatRow("Because", why) }
-                    if let next = profiles.pending?.choice, next != applied {
-                        StatRow("Next", "\(next.title) in a few seconds")
-                    }
-                }
-                .padding(.top, 4)
+            FanRowDivider()
+            rule(icon: "macwindow", title: appsTitle(r.apps), help: "When one of the apps you pick is open.", choice: r.appsChoice) { c in
+                var n = r; n.appsChoice = c; profiles.setAutoRules(n)
+            } extra: { appsMenu(r) }
+            FanRowDivider()
+            rule(icon: "powerplug.fill", title: "On the power adapter", help: "Charging or full.", choice: r.adapter) { c in
+                var n = r; n.adapter = c; profiles.setAutoRules(n)
             }
-            Caption("Waits about 30 seconds before switching, so plugging in for a moment or opening an app briefly doesn't flip it back and forth.")
+            FanRowDivider()
+            rule(icon: "battery.75percent", title: "On battery", help: "On your lap or on the go.", choice: r.battery) { c in
+                var n = r; n.battery = c; profiles.setAutoRules(n)
+            }
+            FanRowDivider()
+            rule(icon: "desktopcomputer", title: "Otherwise", help: "A Mac without a battery.", choice: r.otherwise) { c in
+                var n = r; n.otherwise = c; profiles.setAutoRules(n)
+            }
         }
-        .padding(.top, 10)
+        .background(FanPlatter())
     }
 
-    private var divider: some View { Rectangle().fill(IsletInk.rule).frame(height: 1).padding(.leading, 40) }
+    /// "Cool · On battery", or the next choice while it waits.
+    private var nowText: String {
+        guard let applied = profiles.applied else { return "Checking…" }
+        if let next = profiles.pending?.choice, next != applied { return "\(applied.title), \(next.title) soon" }
+        return applied.title + (profiles.appliedReason.map { " · " + $0 } ?? "")
+    }
 
     private func appsTitle(_ apps: [String]) -> String {
         let names = apps.map(FanSituations.appName)
         switch names.count {
         case 0: return "No apps yet"
-        case 1...3: return names.joined(separator: ", ") + " open"
-        default: return names.prefix(2).joined(separator: ", ") + " and \(names.count - 2) more open"
+        case 1...2: return names.joined(separator: ", ") + " open"
+        default: return names.prefix(1).joined() + " and \(names.count - 1) more open"
         }
     }
 
-    private func rule(icon: String, title: String, detail: String, choice: FanSituations.Choice,
+    private func rule(icon: String, title: String, help: String, choice: FanSituations.Choice,
                       set: @escaping (FanSituations.Choice) -> Void) -> some View {
-        rule(icon: icon, title: title, detail: detail, choice: choice, set: set) { EmptyView() }
+        rule(icon: icon, title: title, help: help, choice: choice, set: set) { EmptyView() }
     }
 
-    private func rule<Extra: View>(icon: String, title: String, detail: String, choice: FanSituations.Choice,
+    private func rule<Extra: View>(icon: String, title: String, help: String, choice: FanSituations.Choice,
                                    set: @escaping (FanSituations.Choice) -> Void,
                                    @ViewBuilder extra: () -> Extra) -> some View {
-        HStack(spacing: 10) {
-            Image(systemName: icon).font(.system(size: 11, weight: .semibold)).foregroundStyle(IsletInk.primary)
-                .frame(width: 22, height: 22)
-                .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(IsletInk.faint))
-            VStack(alignment: .leading, spacing: 1) {
-                Text(title).font(.system(size: 12.5, weight: .medium)).foregroundStyle(IsletInk.primary).lineLimit(1)
-                HStack(spacing: 6) {
-                    Text(detail).font(.system(size: 11)).foregroundStyle(IsletInk.secondary)
-                    extra()
-                }
-            }
-            Spacer(minLength: 6)
+        let extra = extra()
+        return FanRow(icon: icon, tint: IsletInk.secondary, title: title) {
+            extra
             Menu {
                 ForEach(FanSituations.Choice.allCases, id: \.self) { c in
                     Button(c.title) { set(c) }
@@ -86,7 +72,7 @@ struct FanAutoSection: View {
             }
             .menuStyle(.borderlessButton).fixedSize()
         }
-        .padding(.horizontal, 9).padding(.vertical, 8)
+        .help(help)
     }
 
     private func appsMenu(_ r: FanSituations.Rules) -> some View {
@@ -122,91 +108,116 @@ struct FanAutoSection: View {
     }
 }
 
-/// Cool and Chill's options: Get ahead of heat, and what to keep cool.
+/// Cool and Chill's options, one line each: Get ahead of heat, what to keep cool, and High Power.
 struct FanCoolOptions: View {
     let profiles = FanProfiles.shared
+    let power = PowerModeController.shared
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            FanOptionToggle(icon: "bolt.fill", tint: Color(hex: 0x64D2FF), title: "Get ahead of heat",
-                            isOn: Binding(get: { profiles.preCool }, set: { profiles.setPreCool($0) }),
-                            caption: "When the chip stays busy, the fans start rising right away instead of waiting for the heat to arrive a few seconds later.")
-            VStack(alignment: .leading, spacing: 6) {
-                HStack {
-                    Text("Keep cool").font(.system(size: 13)).foregroundStyle(IsletInk.primary)
-                    Spacer()
-                    Picker("Keep cool", selection: Binding(get: { profiles.comfort }, set: { profiles.setComfort($0) })) {
-                        Text("The chip").tag(false)
-                        Text("The case").tag(true)
-                    }
-                    .pickerStyle(.segmented).labelsHidden().controlSize(.small).fixedSize()
+        VStack(spacing: 0) {
+            FanRow(icon: "bolt.fill", tint: Color(hex: 0x64D2FF), title: "Get ahead of heat",
+                   info: "When the chip stays busy, the fans start rising right away instead of waiting for the heat to arrive a few seconds later.") {
+                FanSwitch(title: "Get ahead of heat", isOn: Binding(get: { profiles.preCool }, set: { profiles.setPreCool($0) }))
+            }
+            FanRowDivider()
+            FanRow(icon: "laptopcomputer", tint: IsletInk.primary, title: "Keep cool",
+                   info: profiles.comfort
+                       ? "Case: steers by the case near the palm rests, so the Mac stays pleasant to touch. The chip can run warmer while the case is cool, and still gets the fans if it nears its limits."
+                       : "Chip: steers by the chip's hot spots, the battery and the SSD. The coolest chip, even when the case already feels fine.") {
+                FanMiniSwitch(options: ["Chip", "Case"], selected: profiles.comfort ? 1 : 0, width: 100) { profiles.setComfort($0 == 1) }
+            }
+            if power.hasHighPower {
+                FanRowDivider()
+                FanRow(icon: "hare.fill", tint: Color(hex: 0xFF9F0A), title: "Also use High Power",
+                       info: profiles.highPowerAdapterOnly
+                           ? "On this Mac High Power only works on the power adapter. Off again when you leave Cool."
+                           : "Lets the chip run faster for longer, with the fans ready for it. Uses more battery. Off again when you leave Cool.") {
+                    if profiles.busy { ProgressView().controlSize(.mini) }
+                    FanSwitch(title: "Also use High Power", isOn: Binding(get: { profiles.highPower }, set: { profiles.setHighPower($0) }))
+                        .disabled(profiles.busy)
                 }
-                Caption(profiles.comfort
-                        ? "Steers by the case near the palm rests, so the Mac stays pleasant to touch. The chip can run warmer while the case is cool, and still gets the fans if it nears its limits."
-                        : "Steers by the chip's hot spots, the battery and the SSD: the coolest chip, even when the case already feels fine.")
             }
         }
+        .background(FanPlatter())
     }
 }
 
-/// Quiet hours: on top of any profile.
+/// Quiet hours, on top of any profile: one line with the hours, opening to its settings.
 struct FanQuietHours: View {
     let profiles = FanProfiles.shared
     let range: ClosedRange<Double>
     @State private var dragging: Double?
+    /// Open or folded, as it was left.
+    @AppStorage("fanQuietHoursOpen") private var open = false
 
     var body: some View {
         let q = profiles.quietHours
-        VStack(alignment: .leading, spacing: 8) {
-            FanOptionToggle(icon: "moon.fill", tint: Color(hex: 0xBF5AF2), title: "Quiet hours",
-                            isOn: Binding(get: { q.on }, set: { on in var n = q; n.on = on; profiles.setQuietHours(n) }),
-                            caption: "At set times the fans stay under a speed you choose, whatever the profile. For late nights, meetings and recordings.")
-            if q.on {
-                VStack(spacing: 8) {
-                    timeRow("From", minute: q.from) { m in var n = q; n.from = m; profiles.setQuietHours(n) }
-                    timeRow("To", minute: q.to) { m in var n = q; n.to = m; profiles.setQuietHours(n) }
-                    HStack {
-                        Text("Also while the mic or camera is on").font(.system(size: 13)).foregroundStyle(IsletInk.primary)
-                        Spacer()
-                        Toggle("Also while the mic or camera is on",
-                               isOn: Binding(get: { q.micOrCamera }, set: { on in var n = q; n.micOrCamera = on; profiles.setQuietHours(n) }))
-                            .toggleStyle(.switch).controlSize(.mini).labelsHidden()
+        VStack(spacing: 0) {
+            Button { open.toggle() } label: {
+                FanRow(icon: "moon.fill", tint: Color(hex: 0xBF5AF2), title: "Quiet hours") {
+                    Text(summary(q)).font(.system(size: 12)).foregroundStyle(IsletInk.secondary).monospacedDigit().lineLimit(1)
+                    Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold)).foregroundStyle(IsletInk.tertiary)
+                        .rotationEffect(.degrees(open ? 90 : 0))
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help("At set times the fans stay under a speed you choose, whatever the profile. For late nights, meetings and recordings.")
+            if open {
+                VStack(spacing: 0) {
+                    FanRowDivider()
+                    FanRow(title: "On") {
+                        FanSwitch(title: "Quiet hours", isOn: Binding(get: { q.on }, set: { on in var n = q; n.on = on; profiles.setQuietHours(n) }))
                     }
+                    FanRowDivider()
+                    FanRow(title: "Hours") {
+                        timeMenu(q.from) { m in var n = q; n.from = m; profiles.setQuietHours(n) }
+                        Text("to").font(.system(size: 12)).foregroundStyle(IsletInk.secondary)
+                        timeMenu(q.to) { m in var n = q; n.to = m; profiles.setQuietHours(n) }
+                    }
+                    FanRowDivider()
+                    FanRow(title: "Also with mic or camera") {
+                        FanSwitch(title: "Also while the mic or camera is on",
+                                  isOn: Binding(get: { q.micOrCamera }, set: { on in var n = q; n.micOrCamera = on; profiles.setQuietHours(n) }))
+                    }
+                    FanRowDivider()
                     let cap = dragging ?? min(max(q.cap, range.lowerBound), range.upperBound)
-                    StatRow("Fans no faster than", MacStatsFormat.rpm(cap))
-                    Slider(value: Binding(get: { cap }, set: { dragging = ($0 / 100).rounded() * 100 }), in: range) { editing in
-                        if !editing, let d = dragging { var n = q; n.cap = d; profiles.setQuietHours(n); dragging = nil }
+                    VStack(spacing: 2) {
+                        FanRow(title: "Fans no faster than",
+                               info: "The limit lifts if the CPU reaches \(MacStatsFormat.temperature(FanHelperInfo.handBackCelsius)), so the Mac never overheats.") {
+                            Text(MacStatsFormat.rpm(cap) + (MacStatsFormat.noise(rpm: cap, min: range.lowerBound).map { " · \($0.word.lowercased())" } ?? ""))
+                                .font(.system(size: 12)).monospacedDigit().foregroundStyle(IsletInk.primary)
+                        }
+                        Slider(value: Binding(get: { cap }, set: { dragging = ($0 / 100).rounded() * 100 }), in: range) { editing in
+                            if !editing, let d = dragging { var n = q; n.cap = d; profiles.setQuietHours(n); dragging = nil }
+                        }
+                        .controlSize(.small)
+                        .padding(EdgeInsets(top: 0, leading: 10, bottom: 8, trailing: 10))
                     }
-                    .controlSize(.small)
-                    if let noise = MacStatsFormat.noise(rpm: cap, min: range.lowerBound) {
-                        Caption("About \(noise.db) dB at most: \(noise.word.lowercased()).").frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                    StatRow("Now", profiles.quietNow ? (FanControl.shared.capped ? "Holding the fans down" : "Quiet hours") : "Not in quiet hours")
-                    HStack(alignment: .top, spacing: 8) {
-                        Image(systemName: "checkmark.shield").font(.system(size: 11)).foregroundStyle(IsletInk.secondary)
-                        Caption("The limit lifts if the CPU reaches \(MacStatsFormat.temperature(FanHelperInfo.handBackCelsius)), so the Mac never overheats.")
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .transition(.opacity)
             }
         }
-        .animation(.easeInOut(duration: 0.2), value: q.on)
+        .background(FanPlatter())
+        .animation(.easeInOut(duration: 0.2), value: open)
     }
 
-    private func timeRow(_ label: String, minute: Int, set: @escaping (Int) -> Void) -> some View {
-        HStack {
-            Text(label).font(.system(size: 13)).foregroundStyle(IsletInk.primary)
-            Spacer()
-            Menu {
-                ForEach(Array(stride(from: 0, to: 24 * 60, by: 30)), id: \.self) { m in
-                    Button(Self.time(m)) { set(m) }
-                }
-            } label: {
-                Text(Self.time(minute)).font(.system(size: 13)).monospacedDigit()
+    /// "10 PM – 8 AM", "Holding the fans down", or "Off".
+    private func summary(_ q: FanSituations.QuietHours) -> String {
+        guard q.on else { return "Off" }
+        if profiles.quietNow && FanControl.shared.capped { return "Holding the fans down" }
+        return "\(Self.time(q.from)) – \(Self.time(q.to))" + (profiles.quietNow ? " · now" : "")
+    }
+
+    private func timeMenu(_ minute: Int, set: @escaping (Int) -> Void) -> some View {
+        Menu {
+            ForEach(Array(stride(from: 0, to: 24 * 60, by: 30)), id: \.self) { m in
+                Button(Self.time(m)) { set(m) }
             }
-            .menuStyle(.borderlessButton).fixedSize()
+        } label: {
+            Text(Self.time(minute)).font(.system(size: 12)).monospacedDigit()
         }
+        .menuStyle(.borderlessButton).fixedSize()
     }
 
     /// "10:00 PM", in the Mac's own time format.
@@ -219,50 +230,90 @@ struct FanQuietHours: View {
     }
 }
 
-/// How loud the fans are, estimated from their speed.
-struct FanNoiseRow: View {
-    let profiles = FanProfiles.shared
-    let rpm: Double
-    let min: Double
+// MARK: - Parts
+
+/// One 30 pt line on a fan platter: icon, name, ⓘ, then its value or control at the end.
+struct FanRow<Trailing: View>: View {
+    let icon: String?
+    let tint: AnyShapeStyle
+    let title: String
+    let info: String?
+    let trailing: () -> Trailing
+
+    init<S: ShapeStyle>(icon: String? = nil, tint: S = IsletInk.primary, title: String, info: String? = nil,
+         @ViewBuilder trailing: @escaping () -> Trailing) {
+        self.icon = icon
+        self.tint = AnyShapeStyle(tint)
+        self.title = title
+        self.info = info
+        self.trailing = trailing
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            if let n = MacStatsFormat.noise(rpm: rpm, min: min) {
-                HStack {
-                    Text("How loud").foregroundStyle(IsletInk.secondary)
-                    Spacer(minLength: 12)
-                    Text(n.db > 0 ? "About \(n.db) dB · " : "").foregroundStyle(IsletInk.primary).monospacedDigit()
-                        + Text(n.word).foregroundStyle(n.colour).fontWeight(.semibold)
-                }
-                .font(.system(size: 13))
-                HStack {
-                    Caption("An estimate from the fans' speed, for a quiet room.")
-                    Spacer()
-                    Toggle("Show in menu bar", isOn: Binding(get: { profiles.noiseInMenuBar }, set: { profiles.setNoiseInMenuBar($0) }))
-                        .toggleStyle(.checkbox).controlSize(.mini).font(.system(size: 11))
-                }
+        HStack(spacing: 8) {
+            if let icon {
+                Image(systemName: icon).font(.system(size: 11, weight: .semibold)).foregroundStyle(tint).frame(width: 14)
             }
+            Text(title).font(.system(size: 12.5)).foregroundStyle(IsletInk.primary).lineLimit(1)
+            if let info { FanInfo(text: info) }
+            Spacer(minLength: 6)
+            trailing()
         }
+        .frame(minHeight: 30)
+        .padding(.horizontal, 10)
     }
 }
 
-struct FanOptionToggle: View {
-    let icon: String
-    let tint: Color
+/// ⓘ: the explanation, shown on hover.
+struct FanInfo: View {
+    let text: String
+    var body: some View {
+        Image(systemName: "info.circle").font(.system(size: 10.5)).foregroundStyle(IsletInk.tertiary)
+            .help(text)
+            .accessibilityLabel(text)
+    }
+}
+
+struct FanRowDivider: View {
+    var body: some View { Rectangle().fill(IsletInk.rule).frame(height: 1).padding(.leading, 32) }
+}
+
+/// The flat 12 pt platter the fan cards sit on (Stats glass style B).
+struct FanPlatter: View {
+    var body: some View { IsletCard(shape: RoundedRectangle(cornerRadius: IsletRadius.platter, style: .continuous)) }
+}
+
+struct FanSwitch: View {
     let title: String
     let isOn: Binding<Bool>
-    let caption: String
+    var body: some View { Toggle(title, isOn: isOn).toggleStyle(.switch).controlSize(.mini).labelsHidden() }
+}
+
+/// A small two-way switch with the white knob: Cool | Chill, Chip | Case.
+struct FanMiniSwitch: View {
+    let options: [String]
+    let selected: Int
+    var width: CGFloat = 120
+    let set: (Int) -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 6) {
-                Image(systemName: icon).font(.system(size: 10, weight: .semibold)).foregroundStyle(tint)
-                Text(title).font(.system(size: 13)).foregroundStyle(IsletInk.primary)
-                Spacer()
-                Toggle(title, isOn: isOn).toggleStyle(.switch).controlSize(.mini).labelsHidden()
+        HStack(spacing: 2) {
+            ForEach(Array(options.enumerated()), id: \.offset) { i, name in
+                let on = i == selected
+                Button { set(i) } label: {
+                    Text(name).font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(on ? IsletInk.onKnob : IsletInk.secondary)
+                        .frame(maxWidth: .infinity).frame(height: 20)
+                        .background { if on { IsletKnob(shape: Capsule()) } }
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(StatsPressStyle(shape: Capsule(), scales: false))
             }
-            Caption(caption)
         }
+        .padding(2)
+        .background(Capsule().fill(IsletInk.faint))
+        .frame(width: width)
+        .animation(.spring(response: 0.3, dampingFraction: 0.8), value: selected)
     }
 }
 

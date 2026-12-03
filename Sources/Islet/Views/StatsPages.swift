@@ -81,21 +81,34 @@ struct StatsTemperaturePage: View {
         let fans = stats.snapshot.fans
         VStack(alignment: .leading, spacing: 0) {
             PageHeader(title: fans.isEmpty ? "Temperature" : "Temperature & Fans", trailing: MacStatsFormat.temperature(t.cpuAverage), number: t.cpuAverage, back: back)
-            VStack(spacing: 7) {
-                StatRow("CPU", MacStatsFormat.temperatures(t.cpuAverage, hottest: t.cpuHottest),
-                        colour: t.cpuAverage.flatMap { MacStatsColour.level(StatLevel(celsius: $0), for: .temperature) })
-                StatRow("GPU", MacStatsFormat.temperatures(t.gpuAverage, hottest: t.gpuHottest),
-                        colour: t.gpuAverage.flatMap { MacStatsColour.level(StatLevel(celsius: $0), for: .temperature) })
-                if t.ssd != nil { StatRow("SSD", MacStatsFormat.temperature(t.ssd), number: t.ssd) }
+            // One tile per part: average, then the hottest sensor (owner, 2026-12-03: the compact page, mock-up A).
+            HStack(spacing: 6) {
+                tile("CPU", t.cpuAverage, hottest: t.cpuHottest)
+                tile("GPU", t.gpuAverage, hottest: t.gpuHottest)
+                if t.ssd != nil { tile("SSD", t.ssd, hottest: nil) }
             }
-            Caption("Average, then the hottest sensor. Yellow from \(MacStatsFormat.temperature(80).replacingOccurrences(of: " ", with: "\u{00A0}")), red from \(MacStatsFormat.temperature(95).replacingOccurrences(of: " ", with: "\u{00A0}")) when warnings are on.").padding(.top, 8)
+            .help("Average, then the hottest sensor. Yellow from \(MacStatsFormat.temperature(80)), red from \(MacStatsFormat.temperature(95)) when warnings are on.")
             // The fans and their profile, here rather than on a page of their own (owner, 2026-12-02).
             if !fans.isEmpty {
-                Rule()
-                FansSection(stats: stats)
+                FansSection(stats: stats).padding(.top, 8)
             }
             Rule()
             Footer()
         }
+    }
+
+    private func tile(_ name: String, _ celsius: Double?, hottest: Double?) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(name).font(.system(size: 11)).foregroundStyle(IsletInk.secondary)
+            Text(MacStatsFormat.temperature(celsius)).font(.system(size: 17, weight: .semibold)).monospacedDigit()
+                .foregroundStyle(celsius.flatMap { MacStatsColour.level(StatLevel(celsius: $0), for: .temperature) }
+                    .map { AnyShapeStyle($0) } ?? AnyShapeStyle(IsletInk.primary))
+                .lineLimit(1).minimumScaleFactor(0.8)
+            Text(hottest.map { "hottest \(MacStatsFormat.temperature($0))" } ?? " ").font(.system(size: 10.5))
+                .foregroundStyle(IsletInk.tertiary).lineLimit(1).minimumScaleFactor(0.8)
+        }
+        .padding(EdgeInsets(top: 8, leading: 10, bottom: 8, trailing: 10))
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(FanPlatter())
     }
 }

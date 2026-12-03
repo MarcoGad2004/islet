@@ -510,8 +510,8 @@ private struct MacStatsGPUPage: View {
 
 // MARK: - Fans
 
-/// The fans and their profile (DESIGN.md "Fan profiles (2.0)"), on the Temperature & Fans page under the temperatures:
-/// each fan's speed, then Profile: Automatic, Quiet, Cool, Manual.
+/// The fans and their profile, compact (owner, 2026-12-03, mock-up A at https://claude.ai/artifact/VGFVJd6pHshd93PoXiM5Be):
+/// one card for the fans, the profile switch, and each option one line, with its explanation behind ⓘ.
 struct FansSection: View {
     let stats: MacStats
     let fans = FanControl.shared
@@ -525,22 +525,11 @@ struct FansSection: View {
 
     var body: some View {
         let s = stats.snapshot
-        VStack(alignment: .leading, spacing: 0) {
-            StatsSectionLabel("Fans")
-            SpecLine(title: s.fans.count == 1 ? "1 fan" : "\(s.fans.count) fans", detail: MacStatsFormat.fanRange(s.fans))
-            VStack(spacing: 10) {
-                ForEach(Array(s.fans.enumerated()), id: \.offset) { i, fan in
-                    VStack(spacing: 5) {
-                        StatRow(MacStatsFormat.fanName(i, of: s.fans.count), MacStatsFormat.rpm(fan.rpm), number: fan.rpm)
-                        MeterBar(fraction: fan.rpm / max(fan.max, 1), colour: Color(nsColor: .labelColor))
-                    }
-                }
-                if !s.fans.isEmpty { FanNoiseRow(rpm: s.fastestFan?.rpm ?? 0, min: range(s).lowerBound).padding(.top, 2) }
-            }
-            Rule()
+        VStack(alignment: .leading, spacing: 8) {
+            fanCard(s)
             // What's under the switch fades in and out with the profile, the takeover and any note, while the panel
             // eases to its new size, rather than popping in.
-            control(s)
+            VStack(alignment: .leading, spacing: 8) { control(s) }
                 .animation(.easeInOut(duration: 0.2), value: profiles.profile)
                 .animation(.easeInOut(duration: 0.2), value: profiles.auto)
                 .animation(.easeInOut(duration: 0.2), value: fans.busy)
@@ -553,14 +542,55 @@ struct FansSection: View {
         .onChange(of: fanControl) { _, on in if on { profiles.refresh() } }
     }
 
-    static let automaticNote = "macOS runs the fans and the power. On this Mac the fans stay off until it gets warm, then speed up as it heats."
+    static let automaticNote = "macOS runs the fans and the power: off until the Mac gets warm, then faster as it heats."
 
     private var helperIndex: Int {
         switch fans.helper { case .ready: 0; case .needsApproval: 1; case .notInstalled: 2; case .failed: 3 }
     }
 
+    // MARK: Fans
+
+    /// "2 fans · 2,322 · 2,323 rpm", a bar each, their range, and how loud they are.
+    private func fanCard(_ s: MacStatsSnapshot) -> some View {
+        let speeds = s.fans.map { $0.rpm < 1 ? "Off" : Int($0.rpm.rounded()).formatted() }
+        let allOff = s.fans.allSatisfy { $0.rpm < 1 }
+        return VStack(alignment: .leading, spacing: 7) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(s.fans.count == 1 ? "1 fan" : "\(s.fans.count) fans").font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(IsletInk.primary)
+                Spacer(minLength: 6)
+                Text(allOff ? "Off" : speeds.joined(separator: " · ") + " rpm").font(.system(size: 13)).monospacedDigit()
+                    .foregroundStyle(IsletInk.primary).lineLimit(1)
+            }
+            HStack(spacing: 6) {
+                ForEach(Array(s.fans.enumerated()), id: \.offset) { i, fan in
+                    MeterBar(fraction: fan.rpm / max(fan.max, 1), colour: Color(nsColor: .labelColor))
+                        .help("\(MacStatsFormat.fanName(i, of: s.fans.count)): \(MacStatsFormat.rpm(fan.rpm))")
+                }
+            }
+            HStack(spacing: 6) {
+                Text(MacStatsFormat.fanRange(s.fans) ?? "").foregroundStyle(IsletInk.secondary)
+                Spacer(minLength: 6)
+                if let n = MacStatsFormat.noise(rpm: s.fastestFan?.rpm ?? 0, min: range(s).lowerBound) {
+                    (Text(n.word).foregroundStyle(n.colour).fontWeight(.semibold)
+                        + Text(n.db > 0 ? " · about \(n.db) dB" : "").foregroundStyle(IsletInk.secondary))
+                        .monospacedDigit()
+                        .help("How loud: an estimate from the fans' speed, for a quiet room. Right-click to show it in the menu bar.")
+                }
+            }
+            .font(.system(size: 11))
+        }
+        .padding(EdgeInsets(top: 9, leading: 10, bottom: 9, trailing: 10))
+        .background(FanPlatter())
+        .contextMenu {
+            Toggle("Show How Loud in the Menu Bar", isOn: Binding(get: { profiles.noiseInMenuBar },
+                                                                   set: { profiles.setNoiseInMenuBar($0) }))
+        }
+    }
+
+    // MARK: Profile
+
     @ViewBuilder private func control(_ s: MacStatsSnapshot) -> some View {
-        StatsSectionLabel("Profile")
         profilePicker
         if profiles.auto { FanAutoSection().transition(.opacity) }
         // Overlapping while one fades into the other, so the two never stack up for a moment.
@@ -568,7 +598,7 @@ struct FansSection: View {
             Group {
                 switch profiles.profile {
                 case .automatic:
-                    Caption(Self.automaticNote).padding(.top, 10)
+                    Caption(Self.automaticNote).padding(.horizontal, 4)
                 case .quiet:
                     quiet
                 case .cool:
@@ -592,135 +622,88 @@ struct FansSection: View {
                 ProgressView().controlSize(.mini)
                 Caption("Taking over the fans…")
             }
-            .padding(.top, 8)
+            .padding(.horizontal, 4)
             .transition(.opacity)
         }
         if let note = profiles.note ?? fans.note {
-            Text(note).font(.system(size: 11)).foregroundStyle(Color.isletRedText).padding(.top, 8)
+            Text(note).font(.system(size: 11)).foregroundStyle(Color.isletRedText).padding(.horizontal, 4)
                 .fixedSize(horizontal: false, vertical: true)
                 .transition(.opacity)
         }
-        if profiles.canUseHelper {
-            Rule()
-            FanQuietHours(range: range(s))
-        }
+        if profiles.canUseHelper { FanQuietHours(range: range(s)) }
         if profiles.profile.needsHelper && profiles.canUseHelper {
-            Rule()
-            HStack(alignment: .top, spacing: 8) {
-                Image(systemName: "checkmark.shield").font(.system(size: 11)).foregroundStyle(IsletInk.secondary)
-                Caption("Back to Automatic when Dynamic Peninsula quits, the Mac sleeps or restarts, or the CPU reaches \(MacStatsFormat.temperature(FanHelperInfo.handBackCelsius)).")
+            HStack(spacing: 6) {
+                Image(systemName: "checkmark.shield").font(.system(size: 10))
+                Text("Back to macOS on quit, sleep, or at \(MacStatsFormat.temperature(FanHelperInfo.handBackCelsius)).")
             }
+            .font(.system(size: 11)).foregroundStyle(IsletInk.tertiary)
+            .padding(.horizontal, 4)
+            .help("The fans go back to macOS when Dynamic Peninsula quits, the Mac sleeps or restarts, or the CPU reaches \(MacStatsFormat.temperature(FanHelperInfo.handBackCelsius)).")
         }
     }
 
-    // MARK: Profiles
-
     private var quiet: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Text("Energy Mode").font(.system(size: 13)).foregroundStyle(IsletInk.primary)
-                Spacer()
-                if profiles.busy {
-                    ProgressView().controlSize(.mini)
-                } else {
-                    HStack(spacing: 5) {
-                        Image(systemName: "tortoise.fill").font(.system(size: 10, weight: .semibold))
-                        Text("Low Power").font(.system(size: 13))
-                    }
-                    .foregroundStyle(Color(hex: 0xFFD60A))
-                }
+        FanRow(icon: "tortoise.fill", tint: Color(hex: 0xFFD60A), title: "Energy Mode",
+               info: "The Mac draws less power, so it makes less heat and the fans rarely need to start. macOS still runs them. Apps can feel a little slower. On battery and on the power adapter; choosing another profile puts Energy Mode back to how it was.") {
+            if profiles.busy {
+                ProgressView().controlSize(.mini)
+            } else {
+                Text("Low Power").font(.system(size: 12.5)).foregroundStyle(Color(hex: 0xFFD60A))
             }
-            Caption("The Mac draws less power, so it makes less heat and the fans rarely need to start. macOS still runs them. Apps can feel a little slower.")
-            Caption("On battery and on the power adapter. Choosing another profile puts Energy Mode back to how it was.")
         }
-        .padding(.top, 12)
+        .background(FanPlatter())
     }
 
     private func cool(_ s: MacStatsSnapshot) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            chillPicker.padding(.top, 12)
-            CoolCurve(curve: .of(chill: profiles.chill), now: fans.cool?.smoothed ?? s.thermal.hotSpots, raw: fans.cool?.raw,
-                      minRPM: s.fans.map(\.min).max() ?? 2300, maxRPM: s.fans.map(\.max).min() ?? 7800,
-                      actualRPM: s.fastestFan?.rpm)
-                .frame(height: 96)
-                .animation(.easeInOut(duration: 0.25), value: profiles.chill)
-            Caption(profiles.chill
-                    ? "The fans never go under \(MacStatsFormat.rpm(FanCurve.chill.base(min: s.fans.map(\.min).max() ?? 2300, max: s.fans.map(\.max).min() ?? 7800))), and reach full speed when the chip's hot spots reach \(MacStatsFormat.temperature(FanCurve.chill.full)). The coolest the Mac can run, and the loudest."
-                    : "The fans keep turning at their lowest speed, rise from \(MacStatsFormat.temperature(FanCurve.cool.start)) and are at full speed by \(MacStatsFormat.temperature(FanCurve.cool.full)). The Mac stays cooler, with more fan noise.")
-            if let c = fans.cool { decision(c, s) }
-            FanCoolOptions().padding(.top, 4)
-            if power.hasHighPower {
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: 6) {
-                        Image(systemName: "hare.fill").font(.system(size: 10, weight: .semibold)).foregroundStyle(Color(hex: 0xFF9F0A))
-                        Text("Also use High Power").font(.system(size: 13)).foregroundStyle(IsletInk.primary)
-                        Spacer()
-                        if profiles.busy { ProgressView().controlSize(.mini) }
-                        Toggle("Also use High Power", isOn: Binding(get: { profiles.highPower }, set: { profiles.setHighPower($0) }))
-                            .toggleStyle(.switch).controlSize(.mini).labelsHidden()
-                            .disabled(profiles.busy)
-                    }
-                    Caption(profiles.highPowerAdapterOnly
-                            ? "On this Mac High Power only works on the power adapter. Off again when you leave Cool."
-                            : "Lets the chip run faster for longer, with the fans ready for it. Uses more battery. Off again when you leave Cool.")
+        let lo = s.fans.map(\.min).max() ?? 2300, hi = s.fans.map(\.max).min() ?? 7800
+        return VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 8) {
+                    FanMiniSwitch(options: ["Cool", "Chill"], selected: profiles.chill ? 1 : 0, width: 120) { profiles.setChill($0 == 1) }
+                    Spacer(minLength: 6)
+                    if let c = fans.cool { following(c, s) }
                 }
-                .padding(.top, 4)
+                CoolCurve(curve: .of(chill: profiles.chill), now: fans.cool?.smoothed ?? s.thermal.hotSpots, raw: fans.cool?.raw,
+                          minRPM: lo, maxRPM: hi, actualRPM: s.fastestFan?.rpm)
+                    .frame(height: 76)
+                    .animation(.easeInOut(duration: 0.25), value: profiles.chill)
+                    .help(profiles.chill
+                          ? "Chill: the fans never go under \(MacStatsFormat.rpm(FanCurve.chill.base(min: lo, max: hi))), and reach full speed when the chip's hot spots reach \(MacStatsFormat.temperature(FanCurve.chill.full)). The coolest the Mac can run, and the loudest."
+                          : "Cool: the fans keep turning at their lowest speed, rise from \(MacStatsFormat.temperature(FanCurve.cool.start)) and are at full speed by \(MacStatsFormat.temperature(FanCurve.cool.full)). The Mac stays cooler, with more fan noise.")
             }
+            .padding(EdgeInsets(top: 8, leading: 10, bottom: 6, trailing: 10))
+            .background(FanPlatter())
+            FanCoolOptions()
         }
     }
 
-    /// What Cool sees and why the fans are where they are (owner, 2026-12-02): the part setting the pace, its reading
-    /// now and smoothed, and the speed it asks for against what the fans do.
-    private func decision(_ c: FanControl.CoolStatus, _ s: MacStatsSnapshot) -> some View {
-        let actual = s.fastestFan?.rpm ?? 0
+    /// "Following Battery 81°F", with what Cool sees and asks for behind it (owner, 2026-12-02).
+    private func following(_ c: FanControl.CoolStatus, _ s: MacStatsSnapshot) -> some View {
         let part: String = {
             switch c.driver {
             case "Battery": return "Battery"
             case "SSD": return "SSD"
-            case "Case": return "Case near the palm rests"
-            case "Busy": return "Chip getting busy"
-            default: return "Chip hot spots"
+            case "Case": return "Case"
+            case "Busy": return "Busy chip"
+            default: return "Chip"
             }
         }()
-        return VStack(spacing: 5) {
-            StatRow("Following", part + (c.driver == "Busy"
-                ? (c.partCelsius.map { " · \(Int($0.rounded()))%" } ?? "")
-                : (c.partCelsius.map { " · \(MacStatsFormat.temperature($0))" } ?? "")))
-            if let raw = c.raw {
-                StatRow("Reading", "\(MacStatsFormat.temperature(raw)) now · \(MacStatsFormat.temperature(c.smoothed)) smoothed")
-            }
-            if c.engaged {
-                StatRow("Fans", "\(MacStatsFormat.rpm(c.targetRPM)) asked · \(MacStatsFormat.rpm(actual)) now")
-            } else {
-                StatRow("Fans", "\(MacStatsFormat.rpm(actual)) set by macOS until \(MacStatsFormat.temperature(FanCurve.of(chill: profiles.chill).start))")
-            }
-            if c.driver != nil && c.driver != "Chip" {
-                Caption("Other parts are put on the chip's scale, so the chart shows how much cooling they ask for.")
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-        }
-        .padding(.top, 2)
-    }
-
-    /// Cool | Chill: how hard Cool works (owner, 2026-12-02).
-    private var chillPicker: some View {
-        HStack(spacing: 2) {
-            ForEach([false, true], id: \.self) { chill in
-                let selected = profiles.chill == chill
-                Button { profiles.setChill(chill) } label: {
-                    Text(chill ? "Chill" : "Cool").font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(selected ? IsletInk.onKnob : IsletInk.secondary)
-                        .frame(maxWidth: .infinity).frame(height: 22)
-                        .background { if selected { IsletKnob(shape: Capsule()) } }
-                        .contentShape(Capsule())
-                }
-                .buttonStyle(StatsPressStyle(shape: Capsule(), scales: false))
-            }
-        }
-        .padding(2)
-        .background(Capsule().fill(IsletInk.faint))
-        .frame(width: 140)
-        .animation(.spring(response: 0.3, dampingFraction: 0.8), value: profiles.chill)
+        let value = c.driver == "Busy"
+            ? c.partCelsius.map { "\(Int($0.rounded()))%" }
+            : c.partCelsius.map { MacStatsFormat.temperature($0) }
+        let actual = s.fastestFan?.rpm ?? 0
+        var why: [String] = []
+        if let raw = c.raw { why.append("Reading \(MacStatsFormat.temperature(raw)) now, \(MacStatsFormat.temperature(c.smoothed)) smoothed.") }
+        why.append(c.engaged
+            ? "Fans \(MacStatsFormat.rpm(c.targetRPM)) asked, \(MacStatsFormat.rpm(actual)) now."
+            : "Fans set by macOS until \(MacStatsFormat.temperature(FanCurve.of(chill: profiles.chill).start)).")
+        if c.driver == "Case" { why.append("The case near the palm rests is setting the pace.") }
+        if c.driver == "Busy" { why.append("The chip is busy, so the fans start before the heat arrives.") }
+        if c.driver != nil && c.driver != "Chip" { why.append("Other parts are put on the chip's scale, so the chart shows how much cooling they ask for.") }
+        return (Text("Following ").foregroundStyle(IsletInk.secondary)
+                + Text(part + (value.map { " " + $0 } ?? "")).foregroundStyle(IsletInk.primary))
+            .font(.system(size: 11)).monospacedDigit().lineLimit(1)
+            .help(why.joined(separator: " "))
     }
 
     /// Cool or Manual chosen without fan control: turn it on, install the helper, or allow it.
@@ -748,10 +731,10 @@ struct FansSection: View {
                 }
             }
         }
-        .padding(.top, 10)
+        .padding(.horizontal, 4)
     }
 
-    /// Automatic / Quiet / Cool / Manual, like the battery's Energy Mode switch.
+    /// Auto / macOS / Quiet / Cool / Manual, like the battery's Energy Mode switch.
     private var profilePicker: some View {
         // Auto first, then the profiles; Auto shows the profile it chose as well, more faintly.
         let current: FanProfiles.Profile? = profiles.auto ? nil : profiles.profile
@@ -766,7 +749,7 @@ struct FansSection: View {
                     Text(p?.title ?? "Auto").font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(selected ? IsletInk.onKnob : chosenByAuto ? IsletInk.primary : IsletInk.secondary)
                         .lineLimit(1).fixedSize()
-                        .frame(maxWidth: .infinity).frame(height: 26)
+                        .frame(maxWidth: .infinity).frame(height: 24)
                         .background {
                             if selected { IsletKnob(shape: Capsule()).matchedGeometryEffect(id: "selection", in: picker) }
                             else if chosenByAuto { Capsule().strokeBorder(IsletInk.rule, lineWidth: 1) }
@@ -797,8 +780,14 @@ struct FansSection: View {
     }
 
     private func slider(rpm: Double, range: ClosedRange<Double>) -> some View {
-        VStack(spacing: 6) {
-            StatRow("Both fans", MacStatsFormat.rpm(dragging ?? rpm), number: dragging ?? rpm)
+        VStack(spacing: 4) {
+            HStack(spacing: 8) {
+                Text("Both fans").font(.system(size: 12.5)).foregroundStyle(IsletInk.primary)
+                FanInfo(text: "Quietest on the left, full speed on the right. If the Mac gets too hot for this speed, macOS takes over again.")
+                Spacer(minLength: 6)
+                Text(MacStatsFormat.rpm(dragging ?? rpm)).font(.system(size: 12.5)).monospacedDigit().foregroundStyle(IsletInk.primary)
+            }
+            .frame(height: 22)
             Slider(value: Binding(get: { dragging ?? rpm }, set: { dragging = $0 }), in: range, step: 100) { editing in
                 if !editing, let value = dragging {
                     dragging = nil
@@ -807,17 +796,9 @@ struct FansSection: View {
             }
             .controlSize(.small)
             .disabled(fans.busy)
-            HStack {
-                Text("Quietest")
-                Spacer()
-                Text("Full Speed")
-            }
-            .font(.system(size: 10)).foregroundStyle(IsletInk.tertiary)
-            Caption("If the Mac gets too hot for this speed, macOS takes over again.")
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.top, 2)
         }
-        .padding(.top, 12)
+        .padding(EdgeInsets(top: 5, leading: 10, bottom: 8, trailing: 10))
+        .background(FanPlatter())
     }
 }
 

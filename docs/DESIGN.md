@@ -1448,3 +1448,21 @@ Manual** ("Automatic" is now "macOS"). Mock-ups, all approved 2026-12-03:
 - **How loud**: a row under the fans, "About 18 dB · Whisper" (Whisper, Soft hum, Audible, Loud), estimated from
   speed (18 dB at the lowest speed, plus 50 log10 of the speed ratio), with a "Show in menu bar" checkbox that puts
   the word in place of the fan readout's unit.
+
+#### Compact page (owner, 2026-12-03, mock-up A)
+
+The Temperature & Fans page was too tall; Marco picked "A: Compact, one page" from
+<https://claude.ai/artifact/VGFVJd6pHshd93PoXiM5Be>. Everything sits on flat 12 pt platters (Stats glass style B):
+
+- CPU, GPU and SSD as three tiles (name, average, "hottest"); the colour key moves to the tiles' tooltip.
+- One fan card: "2 fans · 2,322 · 2,323 rpm", a bar per fan side by side, the range, and the loudness word with its
+  dB. "Show How Loud in the Menu Bar" moves to the card's right-click menu.
+- The profile switch with no label over it.
+- Cool and Chill: one card with Cool | Chill and "Following Battery 81°F" on one line over the chart (its reading,
+  asked and actual speeds in the tooltip), then Get ahead of heat, Keep cool (Chip | Case) and Also use High Power as
+  30 pt rows on one platter.
+- Auto: a platter of 30 pt rows: Now (choice · reason), then the four rules, each with its menu.
+- Quiet hours: one row with the hours ("10 PM – 8 AM", "Off"), opening on click to On, Hours (from and to), Also with
+  mic or camera, and Fans no faster than; it stays open or folded as it was left.
+- The shield as one line: "Back to macOS on quit, sleep, or at 90°C."
+- Every explanation moves behind an ⓘ or the row's tooltip, shown on hover.
