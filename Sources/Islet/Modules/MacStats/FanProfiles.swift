@@ -96,8 +96,18 @@ final class FanProfiles {
 
     /// The profile chosen on the page. `manualRPM` is where Manual starts. Choosing one by hand ends Auto.
     func select(_ new: Profile, manualRPM: Double = 3000) {
-        if auto { auto = false; applied = nil; save() }
+        endAuto()
         apply(new, manualRPM: manualRPM)
+    }
+
+    /// Ends Auto and remembers that it's off, so it doesn't come back at the next launch (it used to: only the profile
+    /// was saved, and Auto's own setting stayed on; owner, 2026-12-03).
+    private func endAuto() {
+        guard auto else { return }
+        auto = false
+        applied = nil
+        pending = nil
+        saveExtras()
     }
 
     func apply(_ new: Profile, manualRPM: Double = 3000) {
@@ -135,7 +145,7 @@ final class FanProfiles {
     /// Cool's Cool | Chill.
     func setChill(_ on: Bool) {
         guard on != chill else { return }
-        if auto && profile == .cool { auto = false; applied = nil }
+        if profile == .cool { endAuto() }
         chill = on
         save()
         if profile == .cool && canUseHelper { fans.setCool(chill: on) }
