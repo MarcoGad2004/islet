@@ -41,6 +41,8 @@ struct DetailRow<Icon: View, Trailing: View>: View {
     var accessory: AnyView? = nil
     /// Shown in place of `note` (the speed test's running figures, whose numbers roll on their own).
     var noteView: AnyView? = nil
+    /// The item's own page (2.0): an ⓘ at the row's end while the pointer is on the row, as in System Settings.
+    var info: (() -> Void)? = nil
     var action: () -> Void
     @ViewBuilder var icon: () -> Icon
     @ViewBuilder var trailing: () -> Trailing
@@ -61,6 +63,7 @@ struct DetailRow<Icon: View, Trailing: View>: View {
                     // At its own width: the stack offers it only an even share of the space beside the Spacer, which
                     // wrapped "LTE" with room to spare. A long name is what gets cut off.
                     trailing().fixedSize(horizontal: true, vertical: false)
+                    if let info, hover { DetailInfoButton(action: info).transition(.opacity) }
                 }
                 .frame(height: 34)
                 if note != nil || accessory != nil || noteView != nil {
