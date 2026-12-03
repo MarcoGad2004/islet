@@ -81,7 +81,11 @@ struct StatsTemperaturePage: View {
         let t = stats.snapshot.thermal
         let fans = stats.snapshot.fans
         VStack(alignment: .leading, spacing: 0) {
-            PageHeader(title: fans.isEmpty ? "Temperature" : "Temperature & Fans", trailing: MacStatsFormat.temperature(t.cpuAverage), number: t.cpuAverage, back: back)
+            // With the board drawing, no reading beside the title: the card shows them all (owner, 2026-12-03).
+            let board = BoardDetect.kind(chip: stats.specs?.chip, fanCount: fans.count)
+            PageHeader(title: fans.isEmpty ? "Temperature" : "Temperature & Fans",
+                       trailing: board == nil ? MacStatsFormat.temperature(t.cpuAverage) : nil,
+                       number: board == nil ? t.cpuAverage : nil, back: back)
             // On a MacBook with a drawing of its insides, the board card stands in for the tiles (owner, 2026-12-03:
             // board heat map, mock-up A): the CPU, GPU and SSD readings sit under it as its key.
             if let kind = BoardDetect.kind(chip: stats.specs?.chip, fanCount: fans.count) {
