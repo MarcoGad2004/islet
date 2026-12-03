@@ -554,7 +554,7 @@ struct BluetoothContent: View {
                     Text("Turn Bluetooth on to see your devices.").font(.system(size: 12)).foregroundStyle(Color.isletSecondary)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else if let d = forgetting {
-                    DetailConfirmCard(title: "Forget “\(d.name)”?",
+                    PanelScrollView(indicators: false) { DetailConfirmCard(title: "Forget “\(d.name)”?",
                                       message: "It will be removed from this Mac. To use it again, you'll need to pair it again.",
                                       confirm: "Forget", busy: bt.busy.contains(d.id),
                                       cancel: { forgetting = nil }) {
@@ -562,9 +562,9 @@ struct BluetoothContent: View {
                             if await bt.forget(d) { store.openControlItem(nil) }
                             forgetting = nil
                         }
-                    }
+                    }.padding(.vertical, 6) }
                 } else if let p = nearby.pairing {
-                    pairingCard(p)
+                    PanelScrollView(indicators: false) { pairingCard(p).padding(.vertical, 6) }
                 } else if let d = item {
                     page(d)
                 } else {
@@ -632,7 +632,9 @@ struct BluetoothContent: View {
     private func page(_ d: BTDevice) -> some View {
         let info = bt.info(d.id)
         let status = [d.connected ? "Connected" : "Not connected", info?.kind].compactMap { $0 }.joined(separator: " · ")
-        return VStack(alignment: .leading, spacing: 2) {
+        // In a panel list so the page measures itself and the notch fits it (IslandStore.reportPanelFit), with no
+        // empty space under the facts.
+        return PanelScrollView(indicators: false) { VStack(alignment: .leading, spacing: 2) {
             DetailHero(title: d.name, subtitle: status) {
                 Image(systemName: d.icon)
             } extra: {
@@ -653,8 +655,7 @@ struct BluetoothContent: View {
                 .init(label: "Serial number", value: info?.serial ?? ""),
                 .init(label: "Address", value: d.id.uppercased().replacingOccurrences(of: "-", with: ":")),
             ])
-            Spacer(minLength: 0)
-        }
+        }.padding(.bottom, 4) }
     }
 
     /// The Settings button on a device's page: its own pane for a mouse, keyboard or trackpad.
