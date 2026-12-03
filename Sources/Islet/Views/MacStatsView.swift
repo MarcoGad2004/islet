@@ -55,7 +55,8 @@ struct MacStatsView: View {
         }
         .opacity(opacity)
         .offset(x: offset)
-        .padding(16)
+        // 12 pt inside the 24 pt panel, so the platters' 12 pt corners nest (2.0).
+        .padding(12)
         .frame(width: 300, alignment: .topLeading)
         // A page taller than the screen (Storage with every row, on a small display) scrolls instead of running off
         // the bottom. Shorter pages are exactly as tall as before, and nothing scrolls.
@@ -269,7 +270,7 @@ private struct Tile<Content: View>: View {
     @ViewBuilder let content: Content
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: IsletRadius.platter, style: .continuous)
         let body = VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 3) {
                 Text(title).font(.system(size: 11, weight: .semibold)).foregroundStyle(IsletInk.secondary)
@@ -696,9 +697,9 @@ struct FansSection: View {
                 let selected = profiles.chill == chill
                 Button { profiles.setChill(chill) } label: {
                     Text(chill ? "Chill" : "Cool").font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(selected ? IsletInk.primary : IsletInk.secondary)
+                        .foregroundStyle(selected ? IsletInk.onKnob : IsletInk.secondary)
                         .frame(maxWidth: .infinity).frame(height: 22)
-                        .background { if selected { IsletCard(shape: Capsule()) } }
+                        .background { if selected { IsletKnob(shape: Capsule()) } }
                         .contentShape(Capsule())
                 }
                 .buttonStyle(StatsPressStyle(shape: Capsule(), scales: false))
@@ -748,11 +749,11 @@ struct FansSection: View {
                     profiles.select(p, manualRPM: manualStart)
                 } label: {
                     Text(p.title).font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(selected ? IsletInk.primary : IsletInk.secondary)
+                        .foregroundStyle(selected ? IsletInk.onKnob : IsletInk.secondary)
                         .lineLimit(1).fixedSize()
                         .frame(maxWidth: .infinity).frame(height: 26)
                         .background {
-                            if selected { IsletCard(shape: Capsule()).matchedGeometryEffect(id: "selection", in: picker) }
+                            if selected { IsletKnob(shape: Capsule()).matchedGeometryEffect(id: "selection", in: picker) }
                         }
                         .contentShape(Capsule())
                 }

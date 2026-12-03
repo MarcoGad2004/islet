@@ -210,6 +210,7 @@ struct EnergyModeRow: View {
     let controller: PowerModeController
     var onAC: Bool
     var stacked = false
+    @Environment(\.isletPlatters) private var platters
 
     private static let order: [(PowerModeController.Mode, String, String, Color)] = [
         (.low, "Low Power", "tortoise.fill", Color(hex: 0xFFD60A)),
@@ -269,14 +270,14 @@ struct EnergyModeRow: View {
                 Button { controller.set(item.0, onAC: onAC) } label: {
                     HStack(spacing: 5) {
                         Image(systemName: item.2).font(.system(size: 10, weight: .semibold))
-                            .foregroundStyle(selected ? AnyShapeStyle(item.0 == .automatic ? AnyShapeStyle(IsletInk.primary) : AnyShapeStyle(item.3))
+                            .foregroundStyle(selected ? AnyShapeStyle(item.0 == .automatic || platters ? AnyShapeStyle(IsletInk.onKnob) : AnyShapeStyle(item.3))
                                              : AnyShapeStyle(IsletInk.tertiary))
                         Text(item.1).font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(selected ? IsletInk.primary : IsletInk.secondary)
+                            .foregroundStyle(selected ? IsletInk.onKnob : IsletInk.secondary)
                             .lineLimit(1).fixedSize()
                     }
                     .padding(.horizontal, fill ? 4 : 10).frame(maxWidth: fill ? .infinity : nil).frame(height: 26)
-                    .background { if selected { IsletCard(shape: Capsule()) } }
+                    .background { if selected { IsletKnob(shape: Capsule()) } }
                     .contentShape(Capsule())
                 }
                 .buttonStyle(.isletPress)

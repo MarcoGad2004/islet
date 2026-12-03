@@ -19,6 +19,9 @@ enum GlassLook {
 extension EnvironmentValues {
     /// True while the island draws the glass look; content swaps its solid grey cards for translucent ones.
     @Entry var isletGlass = false
+    /// True inside the menu bar panels (2.0, owner 2026-12-02, "one sheet of glass"): the panel itself is the only
+    /// glass, as in Control Center. Its tiles and pills are flat platters, and a picker's selection is a solid knob.
+    @Entry var isletPlatters = false
 }
 
 /// The panel's tiles and pills, as a background: solid dark grey, or glass with the glass look (Liquid Glass on macOS
@@ -27,8 +30,13 @@ struct IsletCard<S: Shape>: View {
     var shape: S
     @Environment(\.isletGlass) private var glass
 
+    @Environment(\.isletPlatters) private var platters
+
     var body: some View {
-        if glass {
+        if platters {
+            // Flat, lightly filled, no rim or shadow of its own: never glass on the panel's glass.
+            shape.fill(IsletInk.primary.opacity(0.07))
+        } else if glass {
             if #available(macOS 26, *) {
                 Color.clear.glassEffect(.regular.tint(Color.white.opacity(0.06)), in: shape)
             } else {
@@ -36,6 +44,21 @@ struct IsletCard<S: Shape>: View {
             }
         } else {
             shape.fill(Color(hex: 0x1C1C1E))
+        }
+    }
+}
+
+/// A picker's selected segment, behind its label. In the menu bar panels a solid white knob, like macOS 26's own
+/// switches (its label takes `IsletInk.onKnob`); elsewhere the usual card.
+struct IsletKnob<S: Shape>: View {
+    var shape: S
+    @Environment(\.isletPlatters) private var platters
+
+    var body: some View {
+        if platters {
+            shape.fill(Color.white).shadow(color: .black.opacity(0.18), radius: 1.5, y: 0.5)
+        } else {
+            IsletCard(shape: shape)
         }
     }
 }
@@ -151,7 +174,7 @@ extension EnvironmentValues {
 
 /// The island's text colours, which turn into the system's adaptive label colours under `isletAdaptiveInk`.
 struct IsletInk: ShapeStyle {
-    enum Level { case primary, secondary, tertiary, rule, faint }
+    enum Level { case primary, secondary, tertiary, rule, faint, onKnob }
     var level: Level
 
     static let primary = IsletInk(level: .primary)
@@ -161,8 +184,13 @@ struct IsletInk: ShapeStyle {
     static let rule = IsletInk(level: .rule)
     /// Rails under the power flow.
     static let faint = IsletInk(level: .faint)
+    /// A selected segment's label: black on the panels' white knob, else the primary ink.
+    static let onKnob = IsletInk(level: .onKnob)
 
     func resolve(in environment: EnvironmentValues) -> Color {
+        if level == .onKnob {
+            return environment.isletPlatters ? .black : IsletInk.primary.resolve(in: environment)
+        }
         if environment.isletAdaptiveInk {
             switch level {
             case .primary: return Color(nsColor: .labelColor)
@@ -170,6 +198,7 @@ struct IsletInk: ShapeStyle {
             case .tertiary: return Color(nsColor: .tertiaryLabelColor)
             case .rule: return Color(nsColor: .separatorColor)
             case .faint: return Color(nsColor: .quaternaryLabelColor)
+            case .onKnob: return Color(nsColor: .labelColor)
             }
         }
         switch level {
@@ -178,6 +207,7 @@ struct IsletInk: ShapeStyle {
         case .tertiary: return .isletTertiary
         case .rule: return Color.white.opacity(0.12)
         case .faint: return Color.white.opacity(0.07)
+        case .onKnob: return .isletText
         }
     }
 }
