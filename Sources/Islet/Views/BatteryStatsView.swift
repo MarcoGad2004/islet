@@ -272,6 +272,35 @@ private struct UsageSection: View {
 }
 
 /// A bar for each hour or day, with a scale on the right like System Settings' (60 min, 100%, or hours).
+/// The Stats pages' hover (`HoverMark`) on a Swift Charts chart: the pointer's date goes to `nearest`, which gives the
+/// date to put the line at (the nearest sample, or the middle of the nearest bar) and what to read out there.
+private struct BatteryChartHover: ViewModifier {
+    let nearest: (Date) -> (Date, String)?
+    @State private var pointer: CGFloat?
+
+    func body(content: Content) -> some View {
+        content.chartOverlay { proxy in
+            GeometryReader { g in
+                if let anchor = proxy.plotFrame {
+                    let plot = g[anchor]
+                    ZStack(alignment: .topLeading) {
+                        Rectangle().fill(Color.clear).contentShape(Rectangle())
+                            .onContinuousHover { phase in
+                                if case .active(let p) = phase { pointer = p.x - plot.minX } else { pointer = nil }
+                            }
+                        if let pointer, let date: Date = proxy.value(atX: pointer, as: Date.self),
+                           let hit = nearest(date), let x = proxy.position(forX: hit.0) {
+                            HoverMark(x: x, size: plot.size, text: hit.1).allowsHitTesting(false)
+                        }
+                    }
+                    .frame(width: plot.width, height: plot.height)
+                    .offset(x: plot.minX, y: plot.minY)
+                }
+            }
+        }
+    }
+}
+
 private struct UsageBars: View {
     enum Unit { case minutes, hours, percent }
     let usage: [BatteryHistory.Usage]
@@ -310,6 +339,24 @@ private struct UsageBars: View {
                 }
             }
         }
+        // Point at a bar to read it, as on the Stats pages (owner, 2026-12-02).
+        .modifier(BatteryChartHover { date in
+            guard let u = usage.min(by: { abs($0.start.addingTimeInterval($0.end.timeIntervalSince($0.start) / 2).timeIntervalSince(date))
+                                         < abs($1.start.addingTimeInterval($1.end.timeIntervalSince($1.start) / 2).timeIntervalSince(date)) })
+            else { return nil }
+            let when = days ? u.start.formatted(.dateTime.weekday(.abbreviated).day())
+                            : "\(u.start.formatted(date: .omitted, time: .shortened))–\(u.end.formatted(date: .omitted, time: .shortened))"
+            return (u.start.addingTimeInterval(u.end.timeIntervalSince(u.start) / 2), "\(when) · \(reading(value(u)))")
+        })
+    }
+
+    /// The hover's reading: "24 min", "2.5 hr", "34% used".
+    private func reading(_ v: Double) -> String {
+        switch unit {
+        case .minutes: "\(Int(v.rounded())) min"
+        case .hours: v < 1 ? "\(Int((v * 60).rounded())) min" : String(format: "%.1f hr", v)
+        case .percent: "\(Int(v.rounded()))% used"
+        }
     }
 
     private func label(_ v: Double) -> String {
@@ -345,6 +392,11 @@ private struct ChargeChart: View {
                 AxisValueLabel(format: .dateTime.hour()).font(.system(size: 10)).foregroundStyle(IsletInk.secondary)
             }
         }
+        // Point at the line to read the charge then, as on the Stats pages (owner, 2026-12-02).
+        .modifier(BatteryChartHover { date in
+            guard let s = samples.min(by: { abs($0.time.timeIntervalSince(date)) < abs($1.time.timeIntervalSince(date)) }) else { return nil }
+            return (s.time, "\(s.time.formatted(date: .omitted, time: .shortened)) · \(s.percent)%")
+        })
         .overlay {
             if samples.count < 2 {
                 Text("Dynamic Peninsula is still recording").font(.system(size: 11)).foregroundStyle(IsletInk.tertiary)

@@ -1123,21 +1123,33 @@ private struct ChartHover: ViewModifier {
             let back = min(max(Int(((size.width - pointer) / step).rounded()), 0), n - 1)
             let i = readout.dates.count - 1 - back
             let x = size.width - CGFloat(back) * step
-            let left = x < size.width / 2
-            ZStack(alignment: .topLeading) {
-                Rectangle().fill(IsletInk.secondary).frame(width: 1, height: size.height).offset(x: min(max(x - 0.5, 0), size.width - 1))
-                Text("\(readout.dates[i].formatted(date: .omitted, time: .shortened)) · \(readout.text(i))")
-                    .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
-                    .foregroundStyle(.white)
-                    .lineLimit(1)
-                    .fixedSize()
-                    .padding(.horizontal, 6).padding(.vertical, 2)
-                    .background(Capsule().fill(Color.black.opacity(0.72)))
-                    .padding(left ? .leading : .trailing, left ? x + 4 : size.width - x + 4)
-                    .frame(width: size.width, alignment: left ? .leading : .trailing)
-            }
-            .frame(width: size.width, height: size.height, alignment: .topLeading)
+            HoverMark(x: x, size: size, text: "\(readout.dates[i].formatted(date: .omitted, time: .shortened)) · \(readout.text(i))")
         }
+    }
+}
+
+/// The hover's look, shared by the Stats pages' charts and the battery's (Swift Charts): a line down the chart at `x`
+/// and the reading in a dark capsule at the top, on whichever side of the line has room.
+struct HoverMark: View {
+    let x: CGFloat
+    let size: CGSize
+    let text: String
+
+    var body: some View {
+        let left = x < size.width / 2
+        ZStack(alignment: .topLeading) {
+            Rectangle().fill(IsletInk.secondary).frame(width: 1, height: size.height).offset(x: min(max(x - 0.5, 0), size.width - 1))
+            Text(text)
+                .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
+                .foregroundStyle(.white)
+                .lineLimit(1)
+                .fixedSize()
+                .padding(.horizontal, 6).padding(.vertical, 2)
+                .background(Capsule().fill(Color.black.opacity(0.72)))
+                .padding(left ? .leading : .trailing, left ? x + 4 : size.width - x + 4)
+                .frame(width: size.width, alignment: left ? .leading : .trailing)
+        }
+        .frame(width: size.width, height: size.height, alignment: .topLeading)
     }
 }
 
