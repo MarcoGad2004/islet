@@ -352,7 +352,7 @@ struct ControlStage: View {
                         status: wifi.shortStatus ?? "Off", on: wifi.powerOn,
                         toggle: { wifi.setPower(!wifi.powerOn) }, open: { store.setControlDetail(.wifi) },
                         iconPiece: .wifiIcon, statusPiece: .wifiName)
-            } detail: { WiFiContent(wifi: wifi, item: store.controlItem, open: { store.openControlItem($0) }).frame(width: W, height: below.height, alignment: .topLeading) }
+            } detail: { WiFiContent(wifi: wifi, item: store.controlItem, open: { store.openControlItem($0) }).frame(width: W, height: 232, alignment: .topLeading) }
         }
         if let bt = store.bluetooth {
             let connected = bt.devices.filter(\.connected)
@@ -362,7 +362,7 @@ struct ControlStage: View {
                         on: bt.powerOn, toggle: { bt.setPower(!bt.powerOn) }, open: { store.setControlDetail(.bluetooth) },
                         iconPiece: QuickInfoView.showsBluetooth(store) ? .bluetoothIcon : nil,
                         statusPiece: QuickInfoView.showsBluetooth(store) ? .bluetoothName : nil)
-            } detail: { BluetoothContent(bt: bt, store: store).frame(width: W, height: below.height, alignment: .topLeading) }
+            } detail: { BluetoothContent(bt: bt, store: store).frame(width: W, height: 232, alignment: .topLeading) }
         }
         if let ad = store.airdrop {
             RowFace(icon: "dot.radiowaves.left.and.right", title: "AirDrop", status: ad.mode.status, on: ad.mode != .off,
@@ -409,7 +409,6 @@ struct ControlStage: View {
                 .slot(loud ? sliderBig : volumeSmall, visible: inControls || loud, reveal: .detail)
                 .opacity(rest)
             SoundOutputList(levels: levels).slot(CGRect(x: 0, y: 102, width: W, height: max(H - 102, 60)), visible: loud)
-                .environment(\.isletPanelFitActive, loud)
         }
         if let d = store.display {
             let y: CGFloat = (store.levels?.keyboardAvailable == true ? 168 : 102) + xdrShift
@@ -426,7 +425,7 @@ struct ControlStage: View {
         return ZStack(alignment: .topLeading) {
             face().frame(width: rect.width, height: rect.height, alignment: .topLeading)
                 .opacity(mode == .controls ? 1 : 0).allowsHitTesting(mode == .controls)
-            detail().environment(\.isletPanelFitActive, active).opacity(active ? 1 : 0).allowsHitTesting(active)
+            detail().opacity(active ? 1 : 0).allowsHitTesting(active)
         }
         .frame(width: r.width, height: r.height, alignment: .topLeading)
         // The fill is the card's own background, sized by the card's frame, and drawn afresh on each page change:

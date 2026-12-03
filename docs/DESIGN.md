@@ -565,9 +565,7 @@ DISPLAY & SOUND           ⚡85% ☾  [♪ Song title  ▶]  ⚙
 - **Audio source icon:** the right wing and chin of the media content show the playing app's icon (dimmed when paused)
   instead of level bars; the Now Playing page shows it beside the gear.
 - Wi-Fi and Bluetooth details make the panel taller (216 to 300 pt) and it bubbles to the new size with a soft overshoot (the
-  hover-bubble spring family); every other page keeps 216 pt. 2.0 (owner, 2026-12-03): a page with a list (Wi-Fi,
-  Bluetooth, a network's or device's page, Sound, Messages, notifications) grows or shrinks to fit everything in it, on
-  the same bubble, and only scrolls once the island would be taller than 60% of the screen. The Now Playing page has the
+  hover-bubble spring family); every other page keeps 216 pt. Lists scroll inside the panel. The Now Playing page has the
   same header as the details (back arrow to the controls, gear). The same hover bubble, morph and fade timings apply.
 - Any tile whose native control fails on a macOS version falls back to opening its System Settings pane, so a tile
   never becomes a dead button.

@@ -78,10 +78,6 @@ enum IslandLayout {
     static let expandedBatteryBodyHeight: CGFloat = 308
     /// The update page with its full list of highlights; fewer make it shorter (`UpdatePage.bodyHeight`).
     static let expandedUpdateBodyHeight: CGFloat = 288
-    /// Pages grow to fit their content (2.0, owner 2026-12-03) and only scroll past this share of the screen's height.
-    static let maxPanelShare: CGFloat = 0.6
-    /// The shortest a page that fits its content gets.
-    static let minFittedBodyHeight: CGFloat = 160
     /// Bezel mode: the floating panel's top margin (no notch to clear).
     static let floatingContentTop: CGFloat = 14
 }

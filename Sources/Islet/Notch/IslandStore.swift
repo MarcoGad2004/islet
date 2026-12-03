@@ -208,44 +208,8 @@ final class IslandStore {
         expanded && !notifications.isEmpty && [.media, .displaySound].contains(expandedPage)
     }
 
-    /// The page itself, under the pill: its own height, grown or shrunk to fit what's in it (`reportPanelFit`), up to
-    /// 60% of the screen. Search sizes itself.
+    /// The page itself, under the pill.
     var pageBodyHeight: CGFloat {
-        let base = basePageBodyHeight
-        guard expandedPage != .search, pageFitKey == currentPageKey, pageFit != 0 else { return base }
-        let top = geometry?.maxBodyHeight ?? IslandLayout.expandedListBodyHeight
-        return min(max(base + pageFit, min(base, IslandLayout.minFittedBodyHeight)), max(base, top))
-    }
-
-    // MARK: Pages fit their content (2.0, owner 2026-12-03)
-
-    /// How much taller (or shorter) than its own height the open page wants to be, and the page that was measured.
-    private var pageFit: CGFloat = 0
-    private var pageFitKey = ""
-    /// Which page is open, down to the item inside it (a network's page, a device's).
-    private var currentPageKey: String { "\(expandedPage)|\(controlDetail.map { "\($0)" } ?? "-")|\(controlItem ?? "-")" }
-
-    /// A page's list measured itself: `content` is everything in it, `visible` the height it was given. The panel
-    /// grows or shrinks by the difference, so the page shows all of it and scrolls only past the limit. The page is
-    /// laid out again at the new height, which then measures the same, so it settles in one step.
-    func reportPanelFit(content: CGFloat, visible: CGFloat) {
-        guard expanded, expandedPage != .search else { return }
-        let key = currentPageKey
-        if key != pageFitKey { pageFitKey = key; pageFit = 0 }
-        let delta = (content - visible).rounded()
-        guard abs(delta) > 1 else { return }
-        let base = basePageBodyHeight
-        let top = geometry?.maxBodyHeight ?? IslandLayout.expandedListBodyHeight
-        let shown = pageBodyHeight
-        // Already at the limit and still more: it scrolls. Already as short as it gets: it stays.
-        let next = min(max(shown + delta, min(base, IslandLayout.minFittedBodyHeight)), max(base, top))
-        guard abs(next - shown) > 1 else { return }
-        pageFit = next - base
-        refresh()
-    }
-
-    /// Each page's own height, before fitting.
-    private var basePageBodyHeight: CGFloat {
         if expandedPage == .notifications {
             return NotificationList.height(rows: notifications.count, open: notifications.first { $0.id == openNotificationID })
         }

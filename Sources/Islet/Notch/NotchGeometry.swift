@@ -31,14 +31,7 @@ struct NotchGeometry: Equatable {
     /// Size of the panel that hosts the island: big enough for the largest shape plus overshoot room.
     static let panelWidth: CGFloat = 560
     var panelHeight: CGFloat {
-        height + maxBodyHeight + 24 + (floating ? floatTop : 0)
-    }
-
-    /// The tallest a page's body may grow to fit its content before it scrolls: 60% of the screen in all (owner,
-    /// 2026-12-03), never less than the fixed pages need.
-    var maxBodyHeight: CGFloat {
-        max(IslandLayout.expandedListBodyHeight, IslandLayout.searchMaxBodyHeight,
-            (screenFrame.height * IslandLayout.maxPanelShare - height).rounded())
+        height + max(IslandLayout.expandedListBodyHeight, IslandLayout.searchMaxBodyHeight) + 24 + (floating ? floatTop : 0)
     }
 
     /// Panel frame in global coordinates, centred at the top of the screen.
