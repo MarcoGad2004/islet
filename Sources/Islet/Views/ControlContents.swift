@@ -258,6 +258,9 @@ private struct ConnectingMark: View {
 
 struct WiFiContent: View {
     let wifi: WiFiController
+    /// The network (or Known Networks) open on its own page (`IslandStore.controlItem`), nil for the list.
+    var item: String? = nil
+    var open: (String?) -> Void = { _ in }
     @State private var asking: WiFiNetwork?
     @State private var username = ""
     @State private var password = ""
@@ -269,10 +272,15 @@ struct WiFiContent: View {
         VStack(alignment: .leading, spacing: 4) {
             Group {
                 if !wifi.powerOn { message("Turn Wi-Fi on to see networks.") }
+                else if item == wifiKnownNetworksItem { KnownNetworksPage(wifi: wifi, open: { open($0) }).transition(pageTransition) }
+                else if let item { WiFiNetworkPage(wifi: wifi, ssid: item, close: { open(nil) }).id(item).transition(pageTransition) }
                 else if let net = asking { passwordPrompt(net) }
                 else if !wifi.locationAllowed { locationPrompt }
                 else { list }
-            }.frame(maxHeight: .infinity)
+            }
+            .frame(maxHeight: .infinity)
+            .clipped()
+            .animation(IsletSpring.smooth.animation, value: item)
             DetailFooter(link: "Wi-Fi Settings…", pane: SystemSettings.wifi) {
                 // Bottom left: refresh, and how old the list is (it also refreshes itself every 15 s while the page is open).
                 if wifi.powerOn && wifi.locationAllowed {
@@ -356,6 +364,11 @@ struct WiFiContent: View {
     }
 
 
+    /// A network's page slides in from the right over the list, and back out (2.0's Smooth spring, set by the page).
+    private var pageTransition: AnyTransition {
+        .asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity), removal: .move(edge: .trailing).combined(with: .opacity))
+    }
+
     /// "Off", "Not connected", the network, "Connected · name needs Location", or "Personal Hotspot · Marco's iPhone".
     static func status(_ wifi: WiFiController) -> String {
         guard wifi.powerOn else { return "Off" }
@@ -400,6 +413,13 @@ struct WiFiContent: View {
                     }
                 }
                 ForEach(others) { n in row(n) }
+                if wifi.locationAllowed {
+                    DetailRow(title: "Known Networks", action: { open(wifiKnownNetworksItem) }) {
+                        Image(systemName: "key.horizontal.fill")
+                    } trailing: {
+                        Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold)).foregroundStyle(Color.isletTertiary)
+                    }
+                }
             }
             .animation(.easeOut(duration: 0.2), value: SpeedTest.shared.state)
         }
@@ -412,7 +432,7 @@ struct WiFiContent: View {
         let connectedHotspot = connected && wifi.hotspot
         DetailRow(title: n.ssid, selected: connected, note: connected ? speedNote?.text : nil,
                   noteColor: speedNote?.color ?? .isletText, accessory: connected ? AnyView(speedTest) : nil,
-                  noteView: connected ? liveSpeedNote : nil, action: { tap(n) }) {
+                  noteView: connected ? liveSpeedNote : nil, info: n.known ? { open(n.ssid) } : nil, action: { tap(n) }) {
             if n.hotspot || phone != nil || connectedHotspot { Image(systemName: "personalhotspot") }
             else { Image(systemName: "wifi", variableValue: Double(n.bars) / 3) }
         } trailing: {

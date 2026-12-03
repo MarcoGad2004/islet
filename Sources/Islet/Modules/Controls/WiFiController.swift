@@ -50,6 +50,8 @@ final class WiFiController: NSObject, CWEventDelegate, CLLocationManagerDelegate
     @ObservationIgnored private var stopBrowsingAfterJoin = false
     @ObservationIgnored private var hotspotJoin = false
     private(set) var locationStatus = CLAuthorizationStatus.notDetermined
+    /// Low Data Mode is on for the network the Mac is on (readable, not changeable: RESEARCH.md "Wi-Fi details").
+    private(set) var lowData = false
     var error: String?
 
     @ObservationIgnored var onConnected: ((_ ssid: String, _ hotspot: Bool) -> Void)?
@@ -98,7 +100,9 @@ final class WiFiController: NSObject, CWEventDelegate, CLLocationManagerDelegate
         for t in [CWEventType.ssidDidChange, .powerDidChange, .linkDidChange] { try? client.startMonitoringEvent(with: t) }
         path.pathUpdateHandler = { [weak self] p in
             let expensive = p.status == .satisfied && p.isExpensive
+            let constrained = p.status == .satisfied && p.isConstrained
             Task { @MainActor in
+                self?.lowData = constrained
                 self?.expensiveSSID = expensive ? CWWiFiClient.shared().interface()?.ssid() : nil
                 self?.refresh()
             }
@@ -320,6 +324,20 @@ final class WiFiController: NSObject, CWEventDelegate, CLLocationManagerDelegate
         try? await Task.sleep(for: .milliseconds(500))
         refresh()
         await scan()
+    }
+
+    /// The Wi-Fi interface's name (en0), for the helper's steps.
+    var interfaceName: String? { CWWiFiClient.shared().interface()?.interfaceName }
+
+    /// The networks macOS has saved, in its own order (needs Location for the names, like the list).
+    func savedNetworks() -> [String] {
+        CWWiFiClient.shared().interface()?.configuration()?.networkProfiles.array
+            .compactMap { ($0 as? CWNetworkProfile)?.ssid }.filter { !$0.isEmpty } ?? []
+    }
+
+    /// A network was forgotten: it's no longer marked saved in the list.
+    func forgotten(_ ssid: String) {
+        networks = networks.map { n in var n = n; if n.ssid == ssid { n.known = false }; return n }
     }
 
     func requestLocation() { location.requestWhenInUseAuthorization() }

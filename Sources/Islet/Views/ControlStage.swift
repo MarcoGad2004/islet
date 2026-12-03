@@ -352,7 +352,7 @@ struct ControlStage: View {
                         status: wifi.shortStatus ?? "Off", on: wifi.powerOn,
                         toggle: { wifi.setPower(!wifi.powerOn) }, open: { store.setControlDetail(.wifi) },
                         iconPiece: .wifiIcon, statusPiece: .wifiName)
-            } detail: { WiFiContent(wifi: wifi).frame(width: W, height: 232, alignment: .topLeading) }
+            } detail: { WiFiContent(wifi: wifi, item: store.controlItem, open: { store.openControlItem($0) }).frame(width: W, height: 232, alignment: .topLeading) }
         }
         if let bt = store.bluetooth {
             let connected = bt.devices.filter(\.connected)

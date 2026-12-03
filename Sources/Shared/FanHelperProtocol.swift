@@ -8,7 +8,7 @@ enum FanHelperInfo {
     static let machService = "com.marcogad.islet.fanhelper"
     static let plistName = "com.marcogad.islet.fanhelper.plist"
     /// Raised when the protocol changes, so an older helper still registered is replaced.
-    static let version = 4
+    static let version = 5
 
     /// Only Dynamic Peninsula may talk to the helper, and the app only trusts that helper: each must be signed by the
     /// same team as the one checking. Development builds are signed by one team and releases (Developer ID) by another,
@@ -152,4 +152,35 @@ protocol FanHelperProtocol {
     func setAutomatic(reply: @escaping (Bool) -> Void)
     /// The app is still there; without one every `heartbeatTimeout` seconds the helper hands the fans back.
     func heartbeat()
+
+    // Wi-Fi (2.0, v5): what needs root in the Wi-Fi page's network details (RESEARCH.md "Wi-Fi details").
+
+    /// The networks macOS has saved, from its own list: `WiFiHelperKey` dictionaries.
+    func knownNetworks(reply: @escaping (NSArray) -> Void)
+    /// Turns Auto-Join on or off for a saved network.
+    func setAutoJoin(_ ssid: String, enabled: Bool, reply: @escaping (Bool, String?) -> Void)
+    /// Forgets a saved network and its stored password.
+    func forgetNetwork(_ ssid: String, interface: String, reply: @escaping (Bool, String?) -> Void)
+    /// Asks the router for a fresh address (DHCP) on the Wi-Fi interface.
+    func renewLease(_ interface: String, reply: @escaping (Bool, String?) -> Void)
+}
+
+/// Keys of a saved network's dictionary from `knownNetworks`.
+enum WiFiHelperKey {
+    static let ssid = "ssid"
+    static let autoJoin = "autoJoin"
+    static let lastJoined = "lastJoined"   // Date, absent when never joined
+    static let added = "added"             // Date
+}
+
+enum WiFiHelperInput {
+    /// A Wi-Fi interface name as macOS gives it (en0, en1...): anything else is refused before it reaches a command.
+    static func validInterface(_ s: String) -> Bool {
+        s.count <= 5 && s.hasPrefix("en") && s.dropFirst(2).allSatisfy(\.isASCII) && Int(s.dropFirst(2)) != nil
+    }
+    /// An SSID is 1 to 32 bytes; no NUL (it goes to a command as one argument, never through a shell).
+    static func validSSID(_ s: String) -> Bool {
+        let n = s.utf8.count
+        return n >= 1 && n <= 32 && !s.contains("\0")
+    }
 }
