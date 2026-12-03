@@ -168,6 +168,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         case "charge": notch.store.showCharge(ChargeEvent(kind: .connected, percent: 69, minutesToFull: 72))
         case "full": notch.store.showCharge(ChargeEvent(kind: .full, percent: 100))
+        case "wifipassword":
+            // A join that needed the password (2.0): hover it for the card. Joining tries a network that isn't there.
+            notch.store.showProgress(ConnectionProgress(name: "Home", hotspot: false, state: .failed(WiFiController.needsPassword),
+                                                        askPassword: WiFiNetwork(ssid: "Home", rssi: -50, secured: true, known: true)))
         case "accessory": notch.store.showAccessory(AccessoryAlert(id: "demo", name: "Magic Mouse", symbol: "magicmouse", percent: 10))
         case "low": notch.store.showCharge(ChargeEvent(kind: .low, percent: 20, offersLowPower: true))
         case "held": notch.store.showCharge(ChargeEvent(kind: .held, percent: 80, rule: "Home", limit: 80))

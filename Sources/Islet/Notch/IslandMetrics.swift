@@ -46,6 +46,12 @@ enum IslandLayout {
     /// The AirPods case card: the earbuds and the case, their charge underneath.
     static let earbudsCardWidth: Double = 330
     static let earbudsCardHeight: Double = 124
+    /// The Wi-Fi password card (2.0): the network, the field and Join, then the footer; a Username row more for
+    /// Enterprise networks. The failed join's body grows `passwordHintLine` for "Hover to enter the password".
+    static let passwordCardWidth: Double = 340
+    static let passwordCardHeight: Double = 110
+    static let passwordCardUsernameRow: Double = 34
+    static let passwordHintLine: Double = 16
     /// Quick info's chin: the time and battery, then Wi-Fi and Bluetooth on a line each (one line shorter without a
     /// Bluetooth device: `quickChinLine`).
     static let quickChinWidth: Double = 340
@@ -86,6 +92,8 @@ enum Presentation: Equatable {
     case shazam
     /// An AirPods case opened beside the Mac (DESIGN.md "AirPods case"): a card under the notch.
     case earbuds
+    /// A Wi-Fi join that needs the password, hovered (2.0): a card under the notch with the field.
+    case passwordCard
 }
 
 /// Every dimension of the island shape. Each one is animated on its own channel.
@@ -171,6 +179,8 @@ extension Presentation {
             return IslandMetrics(sw: nw, sh: nh, bw: L.notificationWidth, bh: L.notificationHeight, tr: 16, br: 20, ic: 10)
         case .earbuds:
             return IslandMetrics(sw: nw, sh: nh, bw: L.earbudsCardWidth, bh: L.earbudsCardHeight, tr: 16, br: 26, ic: 10)
+        case .passwordCard:
+            return IslandMetrics(sw: nw, sh: nh, bw: L.passwordCardWidth, bh: L.passwordCardHeight, tr: 16, br: 24, ic: 10)
         case .scan:
             // The wide notch expanded downward, so the padlock in the wings stays visible above the scan.
             let w = nw + L.wingsExtra
