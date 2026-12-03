@@ -835,7 +835,9 @@ in "Dynamic Peninsula stopped answering". A read-only watcher and two root probe
   target 0, but accepted within 0.1 s with the target at 3,000.
 - **Mode 0 hands back.** With the unlock on and a target set, `F<n>Md` = 0 is accepted, and after `Ftst` = 0 the SMC
   sets the targets itself (2,317–2,643 rpm, following the temperature). From mode 0 a takeover's `F<n>Md` = 1 was
-  accepted at once. Whether mode 0 later goes back to 3 (fans allowed to stop) still has to be watched.
+  accepted at once. Mode 0 goes back to 3 by itself (fans allowed to stop) once the SMC sees no need for them:
+  after 10 min of light use (2,300–3,300 rpm meanwhile) the first time, 2 s after the hand-back when the Mac was
+  cool. A takeover from mode 3 took the usual ~5 s.
 - **A takeover holds the helper's queue** for up to 20 s; the app's check-ins queued behind it, so the helper thought
   the app was gone and handed back. Check-ins now skip the queue.
 
