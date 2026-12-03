@@ -131,7 +131,7 @@ final class BluetoothNearby: NSObject {
         withUnsafeMutableBytes(of: &pin.data) { buf in
             for (i, c) in digits.utf8.enumerated() where i < buf.count { buf[i] = c }
         }
-        pairer.replyPINCode(ByteCount(digits.count), pinCode: &pin)
+        pairer.replyPINCode(.init(digits.count), pinCode: &pin)
         if keyboard { p.code = digits; p.compare = false; pairing = p }
     }
 }
