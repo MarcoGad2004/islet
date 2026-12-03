@@ -60,6 +60,28 @@ final class AirflowSim {
     private var exhaustTemp: [Double?] = [nil, nil]
     private var strokes: [Stroke: Path] = [:]
 
+    /// No air left moving: with the fans stopped too, there's nothing to animate.
+    var settled: Bool { parcels.isEmpty && rpm.allSatisfy { $0 < 1 } }
+
+    /// The page opened: start from still, so the fans spin up and the air flows in from the vents as if they'd just
+    /// started, rather than appearing mid-flow.
+    func restart() {
+        parcels = []
+        rpm = [0, 0]
+        last = 0
+        warm = true
+        strokes = [:]
+        spawn = spawn.map { _ in .random(in: 0..<1) }
+    }
+
+    /// The drawn fans' turns per second. The real speed can't be shown: 11 blades at 7,800 rpm, drawn 30 times a
+    /// second, alias and look still or backwards. So the drawing turns at a gentle rate that still rises with every
+    /// step in speed, and stays under a third of a blade's spacing a frame; past that, motion blur says "fast".
+    static func turnsPerSecond(_ rpm: Double) -> Double {
+        guard rpm > 1 else { return 0 }
+        return 0.42 * pow(rpm / 2300, 0.55)
+    }
+
     /// The air leaving a fin stack, as measured off the parcels crossing it.
     func exhaust(_ fan: Int) -> Double? { fan < exhaustTemp.count ? exhaustTemp[fan] : nil }
 
@@ -73,7 +95,7 @@ final class AirflowSim {
         for i in 0..<2 {
             let target = i < fans.count ? fans[i] : 0
             rpm[i] += (target - rpm[i]) * (1 - exp(-dt / 0.9))
-            angle[i] = (angle[i] + dt * 360 * rpm[i] / 2300 / 1.1).truncatingRemainder(dividingBy: 360)
+            angle[i] = (angle[i] + dt * 360 * Self.turnsPerSecond(rpm[i])).truncatingRemainder(dividingBy: 360)
         }
         let chip = [temps["cpuP"], temps["gpu"]].compactMap { $0 }.max()
         let sinkTarget = chip.map { $0 - 8 } ?? Self.ambient
@@ -227,14 +249,24 @@ final class AirflowSim {
         c.concatenate(geo.boardTransform)
         for (i, (f, r)) in geo.layout.fans.enumerated() {
             let turn = (i < angle.count ? angle[i] : 0) * .pi / 180
-            var blades = Path()
-            for b in 0..<11 {
-                let a = Double(b) * 2 * .pi / 11 + turn
-                let p = { (ang: Double, rr: CGFloat) in CGPoint(x: f.x + CGFloat(cos(ang)) * rr, y: f.y + CGFloat(sin(ang)) * rr) }
-                blades.move(to: p(a, r * 0.32))
-                blades.addQuadCurve(to: p(a + 0.62, r * 0.9), control: p(a + 0.28, r * 0.66))
+            let speed = i < rpm.count ? rpm[i] / 2300 : 0
+            // Motion blur: the faster the fan, the more the blades smear behind themselves and the disc fills in.
+            let smear = max(0, min(1, (speed - 1) / 2.2))
+            if smear > 0 {
+                let disc = Path(ellipseIn: CGRect(x: f.x - r * 0.92, y: f.y - r * 0.92, width: r * 1.84, height: r * 1.84))
+                c.fill(disc, with: .color(BoardColours.white(0.05 * smear)))
             }
-            c.stroke(blades, with: .color(BoardColours.white(0.26)), style: StrokeStyle(lineWidth: 2.2, lineCap: .round))
+            let trail = 0.22 * smear
+            for (ghost, alpha) in smear > 0 ? [(trail, 0.08), (trail * 0.66, 0.12), (trail * 0.33, 0.18), (0, 0.26 - 0.1 * smear)] : [(0, 0.26)] {
+                var blades = Path()
+                for b in 0..<11 {
+                    let a = Double(b) * 2 * .pi / 11 + turn - ghost
+                    let p = { (ang: Double, rr: CGFloat) in CGPoint(x: f.x + CGFloat(cos(ang)) * rr, y: f.y + CGFloat(sin(ang)) * rr) }
+                    blades.move(to: p(a, r * 0.32))
+                    blades.addQuadCurve(to: p(a + 0.62, r * 0.9), control: p(a + 0.28, r * 0.66))
+                }
+                c.stroke(blades, with: .color(BoardColours.white(alpha)), style: StrokeStyle(lineWidth: 2.2, lineCap: .round))
+            }
             let hub = Path(ellipseIn: CGRect(x: f.x - r * 0.3, y: f.y - r * 0.3, width: r * 0.6, height: r * 0.6))
             c.fill(hub, with: .color(BoardColours.hex(0x1B1E24)))
             c.stroke(hub, with: .color(BoardColours.white(0.34)), lineWidth: 1.4)

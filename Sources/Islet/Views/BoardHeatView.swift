@@ -56,6 +56,13 @@ struct BoardHeatCard: View {
     /// The hottest each part has been since the page opened.
     @State private var hottest: [String: Double] = [:]
     @State private var air = AirflowSim()
+    /// The opening: the drawing starts grey and each part fades to its colour as its reading comes in, a moment apart,
+    /// while the fans spin up from still and the air flows in from the vents (owner, 2026-12-03).
+    @State private var opened = Date.timeIntervalSinceReferenceDate
+    /// When each part's first reading arrived after opening.
+    @State private var seen: [String: Double] = [:]
+    @State private var introDone = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var layout: BoardLayout { BoardLayout.layout(for: kind) }
 
@@ -64,7 +71,8 @@ struct BoardHeatCard: View {
         let temps = partTemps(t)
         VStack(alignment: .leading, spacing: 8) {
             BoardDrawing(layout: layout, big: big, chip: stats.specs?.chip, temps: temps, fans: stats.snapshot.fans.map(\.rpm), air: air,
-                         highlight: highlight, hover: $hover)
+                         highlight: highlight, reveal: reduceMotion ? nil : Reveal(opened: opened, seen: seen, layout: layout),
+                         introDone: introDone || reduceMotion, visible: stats.panelOpen, hover: $hover)
                 .aspectRatio(BoardLayout.viewBox.width / BoardLayout.viewBox.height, contentMode: .fit)
                 .accessibilityElement()
                 .accessibilityLabel("Inside this Mac, coloured by temperature")
@@ -76,7 +84,21 @@ struct BoardHeatCard: View {
         }
         .padding(EdgeInsets(top: 10, leading: 12, bottom: 10, trailing: 12))
         .background(FanPlatter())
+        .onAppear {
+            opened = Date.timeIntervalSinceReferenceDate
+            seen = [:]
+            introDone = false
+            air.restart()
+        }
+        // The opening runs until the last part to get a reading has faded in.
+        .task(id: seen.count) {
+            let last = (seen.values.max() ?? opened) + Reveal.stagger * Double(layout.parts.count) + Reveal.fade
+            try? await Task.sleep(for: .seconds(max(0.3, last - Date.timeIntervalSinceReferenceDate) + 0.1))
+            if !Task.isCancelled, seen.count >= partTemps(stats.snapshot.thermal).count { introDone = true }
+        }
         .onChange(of: stats.snapshot.date, initial: true) { _, _ in
+            let now = Date.timeIntervalSinceReferenceDate
+            for id in partTemps(stats.snapshot.thermal).keys where seen[id] == nil { seen[id] = now }
             for (id, v) in partTemps(stats.snapshot.thermal) { hottest[id] = max(hottest[id] ?? v, v) }
         }
     }
@@ -186,6 +208,11 @@ private struct BoardDrawing: View {
     let fans: [Double]
     let air: AirflowSim
     let highlight: Set<String>?
+    /// nil: no opening (Reduce Motion).
+    let reveal: Reveal?
+    let introDone: Bool
+    /// The panel is on screen: nothing animates (or costs anything) while it's closed.
+    let visible: Bool
     @Binding var hover: BoardHover?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -197,10 +224,19 @@ private struct BoardDrawing: View {
 
     private func drawing(_ size: CGSize) -> some View {
         ZStack {
-            Canvas { ctx, size in BoardPainter(geo: geo, temps: temps, highlight: highlight).paint(&ctx, size) }
+            // The still drawing only redraws every frame during the opening.
+            TimelineView(.animation(minimumInterval: 1.0 / 60, paused: introDone || !visible)) { tl in
+                Canvas { ctx, size in
+                    let now = tl.date.timeIntervalSinceReferenceDate
+                    BoardPainter(geo: geo, temps: temps, highlight: highlight,
+                                 shown: { id in introDone ? 1 : reveal?.amount(id, now) ?? 1 }).paint(&ctx, size)
+                }
+            }
             if !layout.fans.isEmpty {
                 // The fans and the air: redrawn every frame, so they're a layer of their own over the still drawing.
-                TimelineView(.animation(minimumInterval: 1.0 / 30, paused: reduceMotion)) { tl in
+                // Stopped while the panel is closed, and once the fans are still and the air has settled.
+                TimelineView(.animation(minimumInterval: 1.0 / 30,
+                                        paused: reduceMotion || !visible || (fans.allSatisfy { $0 < 1 } && air.settled))) { tl in
                     Canvas { ctx, size in
                         let now = tl.date.timeIntervalSinceReferenceDate
                         air.step(now: now, geo: geo, temps: temps, fans: fans, size: size, animate: !reduceMotion)
@@ -288,6 +324,8 @@ private struct BoardPainter {
     let geo: BoardGeometry
     let temps: [String: Double]
     let highlight: Set<String>?
+    /// How far a part has faded from grey to its colour (the opening): 0 to 1.
+    var shown: (String) -> Double = { _ in 1 }
     var layout: BoardLayout { geo.layout }
 
     private let line = BoardColours.white(0.34), faint = BoardColours.white(0.14)
@@ -342,7 +380,7 @@ private struct BoardPainter {
                 let centre = p.radius != nil ? p.rect.origin : CGPoint(x: f.midX, y: f.midY)
                 let rx = p.radius != nil ? 40 : f.width * 0.6 + 12 * (p.onBoard ? geo.k : 1)
                 let ry = p.radius != nil ? 40 : f.height * 0.6 + 12 * (p.onBoard ? geo.k : 1)
-                var a = max(0.05, min(0.9, (t - 27) / 45))
+                var a = max(0.05, min(0.9, (t - 27) / 45)) * shown(p.id)
                 if dimmed(p.id) { a *= 0.1 }
                 g.fill(Path(ellipseIn: CGRect(x: centre.x - rx, y: centre.y - ry, width: rx * 2, height: ry * 2)),
                        with: .color(BoardColours.colour(t, a)))
@@ -400,7 +438,9 @@ private struct BoardPainter {
             var pipe = Path()
             pipe.addLines(layout.pipe)
             let soc = max(temps["cpuP"] ?? 0, temps["gpu"] ?? 0)
-            b.stroke(pipe, with: .color(soc > 0 ? BoardColours.colour(soc - 8, 0.7) : BoardColours.white(0.15)),
+            let sk = shown("cpuP")
+            b.stroke(pipe, with: .color(BoardColours.white(0.15 * (1 - sk))), style: StrokeStyle(lineWidth: layout.pipeWidth, lineCap: .round, lineJoin: .round))
+            b.stroke(pipe, with: .color(soc > 0 ? BoardColours.colour(soc - 8, 0.7 * sk) : .clear),
                      style: StrokeStyle(lineWidth: layout.pipeWidth, lineCap: .round, lineJoin: .round))
         }
         if let r = layout.plate {
@@ -424,20 +464,24 @@ private struct BoardPainter {
         if dimmed(p.id) { layer.opacity = 0.22 }
         if let r = p.radius {
             let circle = Path(ellipseIn: CGRect(x: p.rect.minX - r, y: p.rect.minY - r, width: r * 2, height: r * 2))
-            layer.fill(circle, with: .color(t.map { BoardColours.colour($0) } ?? BoardColours.white(0.15)))
+            layer.fill(circle, with: .color(BoardColours.white(0.15)))
+            if let t { layer.fill(circle, with: .color(BoardColours.colour(t, shown(p.id)))) }
             layer.stroke(circle, with: .color(BoardColours.white(0.55)), lineWidth: 2)
             layer.fill(Path(ellipseIn: CGRect(x: p.rect.minX - 3.5, y: p.rect.minY - 3.5, width: 7, height: 7)), with: .color(.white))
             return
         }
         let f = geo.frame(p)
-        let fill: GraphicsContext.Shading = .color(t.map { BoardColours.colour($0, 0.42) } ?? BoardColours.white(0.06))
-        let stroke = BoardColours.white(t == nil ? 0.28 : 0.42)
+        // Grey until the reading has faded in (and for good, on a part with no sensor).
+        let k = t == nil ? 0 : shown(p.id)
+        let grey = BoardColours.white(0.06 * (1 - k))
+        let colour = t.map { BoardColours.colour($0, 0.42 * k) } ?? .clear
+        let stroke = BoardColours.white(0.28 + 0.14 * k)
         if let (cols, rows) = p.grid {
             let gw = (f.width - CGFloat(cols - 1) * 12) / CGFloat(cols), gh = (f.height - CGFloat(rows - 1) * 12) / CGFloat(rows)
             for i in 0..<cols {
                 for j in 0..<rows {
                     let r = Path(roundedRect: CGRect(x: f.minX + CGFloat(i) * (gw + 12), y: f.minY + CGFloat(j) * (gh + 12), width: gw, height: gh), cornerRadius: 3)
-                    layer.fill(r, with: fill)
+                    layer.fill(r, with: .color(grey)); layer.fill(r, with: .color(colour))
                     layer.stroke(r, with: .color(stroke), lineWidth: sw(1.2))
                 }
             }
@@ -445,10 +489,30 @@ private struct BoardPainter {
         }
         let radius: CGFloat = p.group == .bat ? 12 : [BoardGroup.cpu, .gpu, .mem].contains(p.group) ? 3 : 4
         let shape = Path(roundedRect: f, cornerRadius: radius)
-        layer.fill(shape, with: fill)
+        layer.fill(shape, with: .color(grey)); layer.fill(shape, with: .color(colour))
         layer.stroke(shape, with: .color(stroke), lineWidth: sw(1.2))
         if p.group == .bat {
             layer.fill(Path(roundedRect: CGRect(x: f.midX - 14, y: f.minY + 6, width: 28, height: 7), cornerRadius: 2), with: .color(BoardColours.white(0.14)))
         }
+    }
+}
+
+/// The opening's timing: parts fade in one after another, from the chip outward, each as soon as its reading is in.
+struct Reveal {
+    let opened: Double
+    let seen: [String: Double]
+    let layout: BoardLayout
+    static let stagger = 0.035
+    static let fade = 0.45
+
+    func amount(_ id: String, _ now: Double) -> Double {
+        guard let at = seen[id] else { return 0 }
+        let centre = layout.package.map { CGPoint(x: $0.midX, y: $0.midY) } ?? CGPoint(x: 500, y: 200)
+        let order = layout.parts.sorted {
+            hypot($0.rect.midX - centre.x, $0.rect.midY - centre.y) < hypot($1.rect.midX - centre.x, $1.rect.midY - centre.y)
+        }.firstIndex { $0.id == id } ?? 0
+        let start = max(opened + 0.15 + Reveal.stagger * Double(order), at)
+        let u = max(0, min(1, (now - start) / Reveal.fade))
+        return u * u * (3 - 2 * u)
     }
 }
