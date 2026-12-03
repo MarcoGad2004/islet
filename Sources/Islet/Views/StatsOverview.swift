@@ -299,12 +299,17 @@ struct TemperatureCard: View {
                         if s.thermal.ssd != nil { TempChip(name: "SSD", celsius: s.thermal.ssd) }
                     }
                 }
+                // The hover reaches the card's edges (2.0, owner 2026-12-02): the whole top of the card lights up, its
+                // top corners the card's own and square where the Fans row starts, not a smaller box round the text.
+                .padding(EdgeInsets(top: IsletSpace.m, leading: IsletSpace.m, bottom: s.fans.isEmpty ? IsletSpace.m : 10, trailing: IsletSpace.m))
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
             }
-            .buttonStyle(StatsPressStyle(shape: RoundedRectangle(cornerRadius: IsletRadius.sm, style: .continuous), scales: false))
+            .buttonStyle(StatsPressStyle(shape: s.fans.isEmpty ? AnyShape(shape) : AnyShape(UnevenRoundedRectangle(
+                topLeadingRadius: IsletRadius.platter, topTrailingRadius: IsletRadius.platter, style: .continuous)), scales: false))
 
             if !s.fans.isEmpty {
-                Rectangle().fill(IsletColor.separator).frame(height: 1).padding(.vertical, 10)
+                Rectangle().fill(IsletColor.separator).frame(height: 1).padding(.horizontal, IsletSpace.m)
                 HStack(spacing: 6) {
                     Text("Fans").font(IsletFont.headline).foregroundStyle(IsletColor.label)
                     Spacer()
@@ -315,11 +320,12 @@ struct TemperatureCard: View {
                     Chip(title: FanProfiles.shared.chipTitle,
                          chevron: true, action: openFans)
                 }
+                .padding(EdgeInsets(top: 10, leading: IsletSpace.m, bottom: IsletSpace.m, trailing: IsletSpace.m))
             }
         }
-        .padding(IsletSpace.m)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(IsletCard(shape: shape))
+        .clipShape(shape)
     }
 }
 
