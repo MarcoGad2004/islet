@@ -339,6 +339,8 @@ struct ConnectionProgress: Equatable {
     var fraction: Double? = nil
     /// A speed test running: the glow bar along the notch's bottom edge (`SpeedGlowBar`).
     var speed: SpeedPhase? = nil
+    /// A Wi-Fi join that failed for want of the password (2.0): the notch offers to take it on hover.
+    var askPassword: WiFiNetwork? = nil
 
     /// The line under the wings, or beside the icon in the chin.
     var text: String {

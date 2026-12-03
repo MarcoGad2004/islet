@@ -122,6 +122,11 @@ struct IslandView: View {
                         AccessoryAlertView(store: store, alert: a)
                             .reveal(band: Self.band).transition(.revealing(reduceMotion: reduceMotion))
                     }
+                case .passwordCard:
+                    if let prompt = store.passwordPrompt {
+                        WiFiPasswordCard(store: store, prompt: prompt)
+                            .reveal(band: Self.band).transition(.revealing(reduceMotion: reduceMotion))
+                    }
                 case .shazam:
                     if case .shazam(let s)? = content {
                         // Pulled in, the mark is already where it listens: nothing fades in.

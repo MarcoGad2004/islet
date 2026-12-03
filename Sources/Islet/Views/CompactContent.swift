@@ -18,6 +18,7 @@ struct CompactContentView: View {
     /// The chin's height: a notification's text makes it taller.
     private var chinHeight: CGFloat {
         if case .notification(let n) = content { return NotificationText.chinBody(n, more: store.notificationCount >= 3) }
+        if case .progress = content, store.showsPasswordHint { return IslandLayout.chinHeight + IslandLayout.passwordHintLine }
         return IslandLayout.chinHeight
     }
 
@@ -62,6 +63,12 @@ struct CompactContentView: View {
                             .monospacedDigit().contentTransition(rolls(p) ? .identity : .opacity).animation(rolls(p) ? nil : .easeInOut(duration: 0.2), value: p.text)
                             .frame(width: nw + IslandLayout.wingsExtra - 2 * IslandLayout.levelSideInset,
                                    height: IslandLayout.levelBodyHeight).offset(y: -1)
+                    }
+                    if levelBody, case .progress = content, store.showsPasswordHint {
+                        // A join that needs the password, a second in: the notch can take it (2.0).
+                        passwordHint
+                            .frame(width: nw + IslandLayout.wingsExtra - 2 * IslandLayout.levelSideInset,
+                                   height: IslandLayout.passwordHintLine).offset(y: -5)
                     }
                     if levelBody, case .media = content {
                         // Hovered media: the song's name in the body; it rolls on a skip or previous swipe.
@@ -329,6 +336,7 @@ struct CompactContentView: View {
                 Text(e.detail).font(.system(size: 13, weight: .semibold)).foregroundStyle(eventTint(e))
             }
         case .progress(let p):
+          VStack(spacing: 2) {
             HStack(spacing: 10) {
                 progressIcon(p).frame(width: 18)
                 if let s = liveSpeed(p) {
@@ -348,6 +356,8 @@ struct CompactContentView: View {
                     progressMark(p)
                 }
             }
+            if store.showsPasswordHint { passwordHint }
+          }
         case .notification(let n):
             HStack(alignment: .top, spacing: 10) {
                 NotificationIcon(item: n, size: 20)
@@ -393,6 +403,13 @@ struct CompactContentView: View {
     }
 
     // MARK: Connection progress
+
+    /// "Hover to enter the password", under a join that needs it (2.0).
+    private var passwordHint: some View {
+        Text("Hover to enter the password").font(IsletFont.caption).foregroundStyle(IsletColor.secondary)
+            .lineLimit(1).minimumScaleFactor(0.85)
+            .transition(.materialize())
+    }
 
     private func progressTint(_ p: ConnectionProgress) -> Color {
         switch p.state {

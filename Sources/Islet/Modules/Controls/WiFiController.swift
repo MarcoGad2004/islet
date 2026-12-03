@@ -259,15 +259,23 @@ final class WiFiController: NSObject, CWEventDelegate, CLLocationManagerDelegate
         return false
     }
 
-    private func report(_ name: String, hotspot: Bool, _ state: ConnectionProgress.State) {
-        onProgress?(ConnectionProgress(name: name, hotspot: hotspot, state: state))
+    private func report(_ name: String, hotspot: Bool, _ state: ConnectionProgress.State, askPassword: WiFiNetwork? = nil) {
+        onProgress?(ConnectionProgress(name: name, hotspot: hotspot, state: state, askPassword: askPassword))
     }
 
-    private func finish(_ name: String, hotspot: Bool, message: String?) {
+    /// `askPassword`: the join failed for want of the right password, so the notch can offer to take it (2.0).
+    private func finish(_ name: String, hotspot: Bool, message: String?, askPassword: WiFiNetwork? = nil) {
         if message != nil { requested = nil }
         error = message
-        report(name, hotspot: hotspot, message.map { .failed($0) } ?? .done)
+        report(name, hotspot: hotspot, message.map { .failed($0) } ?? .done, askPassword: message == nil ? nil : askPassword)
     }
+
+    // What a join says when the password (or the sign-in) is missing or wrong.
+    nonisolated static let needsPassword = "This network needs a password."
+    nonisolated static let wrongPassword = "Couldn't join. Check the password."
+    nonisolated static let needsSignIn = "Sign in to join."
+    nonisolated static let wrongSignIn = "Couldn't sign in. Check the username and password."
+    nonisolated static let secretMessages: Set<String> = [needsPassword, wrongPassword, needsSignIn, wrongSignIn]
 
     /// Finds `ssid` and associates, off the main thread. Returns an error message, or nil. Retries a missing or
     /// failing network `attempts` times (a hotspot that is still starting up). Stops between steps once cancelled.
@@ -300,9 +308,8 @@ final class WiFiController: NSObject, CWEventDelegate, CLLocationManagerDelegate
                         attempt.markJoined(ssid)
                         cont.resume(returning: nil); return
                     } catch {
-                        if password == nil { last = enterprise ? "Sign in to join." : "This network needs a password." }
-                        else if enterprise { last = "Couldn't sign in. Check the username and password, or use Wi-Fi Settings." }
-                        else { last = "Couldn't join. Check the password." }
+                        if password == nil { last = enterprise ? Self.needsSignIn : Self.needsPassword }
+                        else { last = enterprise ? Self.wrongSignIn : Self.wrongPassword }
                     }
                 }
                 cont.resume(returning: last)
@@ -405,7 +412,8 @@ final class WiFiController: NSObject, CWEventDelegate, CLLocationManagerDelegate
                                       username: username, attempts: 3, attempt: attempt)
         if message == nil, !(await connected(to: network.ssid, attempt)) { message = "\(network.ssid) didn't connect. Try again." }
         guard !attempt.isCancelled else { return .cancelled }
-        finish(network.ssid, hotspot: network.hotspot, message: message)
+        let ask = network.secured && message.map { Self.secretMessages.contains($0) } == true
+        finish(network.ssid, hotspot: network.hotspot, message: message, askPassword: ask ? network : nil)
         return message == nil ? .connected : .failed
     }
 
