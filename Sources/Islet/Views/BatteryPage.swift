@@ -268,13 +268,18 @@ struct EnergyModeRow: View {
             ForEach(Self.order.filter { $0.0 != .high || controller.hasHighPower || mode == .high }, id: \.0) { item in
                 let selected = item.0 == mode
                 Button { controller.set(item.0, onAC: onAC) } label: {
-                    HStack(spacing: 5) {
+                    HStack(spacing: fill ? 4 : 5) {
                         Image(systemName: item.2).font(.system(size: 10, weight: .semibold))
                             .foregroundStyle(selected ? AnyShapeStyle(item.0 == .automatic || platters ? AnyShapeStyle(IsletInk.onKnob) : AnyShapeStyle(item.3))
                                              : AnyShapeStyle(IsletInk.tertiary))
                         Text(item.1).font(.system(size: 11, weight: .semibold))
                             .foregroundStyle(selected ? IsletInk.onKnob : IsletInk.secondary)
-                            .lineLimit(1).fixedSize()
+                            .lineLimit(1)
+                            // Full width (the battery panel's Energy Mode platter): the three share what's there and
+                            // tighten a little rather than push past it. A fixed size here made the switch wider than
+                            // the platter, which pushed every section of the panel off centre (owner, 2026-12-02).
+                            .fixedSize(horizontal: !fill, vertical: false)
+                            .allowsTightening(true).minimumScaleFactor(fill ? 0.8 : 1)
                     }
                     .padding(.horizontal, fill ? 4 : 10).frame(maxWidth: fill ? .infinity : nil).frame(height: 26)
                     .background { if selected { IsletKnob(shape: Capsule()) } }
