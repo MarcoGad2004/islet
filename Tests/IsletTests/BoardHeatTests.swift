@@ -71,4 +71,25 @@ final class BoardHeatTests: XCTestCase {
         let sd = g.caseFrame(BoardLayout.pro.parts.first { $0.id == "sd" }!)
         XCTAssertEqual(sd.maxX, 970, accuracy: 0.01)
     }
+
+    @MainActor func testSmoothingCalmsJitterButFollowsRealChanges() {
+        XCTAssertEqual(BoardHeatCard.smooth(nil, 50), 50)
+        XCTAssertEqual(BoardHeatCard.smooth(50, 51), 50.25, accuracy: 0.001)   // jitter: a quarter of the way
+        XCTAssertGreaterThan(BoardHeatCard.smooth(50, 60), 58)                // a real jump: nearly all of it
+    }
+
+    @MainActor func testHeatPipeWarmsFromTheChipOutward() {
+        let th = BoardThermals()
+        let l = BoardLayout.pro
+        th.step(now: 1, layout: l, targets: ["cpuP": 50, "gpu": 45], fanSpeed: 1)
+        let cool = th.pipe
+        XCTAssertEqual(cool.count, BoardThermals.nodes)
+        // The chip jumps 30°C: a moment later the middle of the pipe has warmed more than its ends.
+        th.step(now: 1.5, layout: l, targets: ["cpuP": 80, "gpu": 45], fanSpeed: 1)
+        let mid = th.pipe[BoardThermals.nodes / 2] - cool[BoardThermals.nodes / 2], end = th.pipe[0] - cool[0]
+        XCTAssertGreaterThan(mid, end)
+        XCTAssertGreaterThan(end, 0)
+        // And the fins are cooler than the pipe over the chip.
+        XCTAssertLessThan(th.finTemperature(atX: 200) ?? 99, th.pipe[BoardThermals.nodes / 2])
+    }
 }

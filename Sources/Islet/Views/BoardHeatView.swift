@@ -57,6 +57,8 @@ struct BoardHeatCard: View {
     @State private var hottest: [String: Double] = [:]
     @State private var air = AirflowSim()
     @State private var thermals = BoardThermals()
+    /// Each part's reading with the second-to-second jitter taken out (`smooth`).
+    @State private var smoothed: [String: Double] = [:]
     /// The opening: the drawing starts grey and each part fades to its colour as its reading comes in, a moment apart,
     /// while the fans spin up from still and the air flows in from the vents (owner, 2026-12-03).
     @State private var opened = Date.timeIntervalSinceReferenceDate
@@ -69,7 +71,8 @@ struct BoardHeatCard: View {
 
     var body: some View {
         let t = stats.snapshot.thermal
-        let temps = partTemps(t)
+        // The drawing follows the smoothed readings; a part not yet smoothed (just appeared) uses its raw one.
+        let temps = partTemps(t).merging(smoothed.filter { partTemps(t)[$0.key] != nil }) { _, s in s }
         VStack(alignment: .leading, spacing: 8) {
             BoardDrawing(layout: layout, big: big, chip: stats.specs?.chip, temps: temps, fans: stats.snapshot.fans.map(\.rpm), air: air, thermals: thermals,
                          highlight: highlight, reveal: reduceMotion ? nil : BoardReveal(opened: opened, seen: seen, layout: layout),
@@ -100,7 +103,10 @@ struct BoardHeatCard: View {
         .onChange(of: stats.snapshot.date, initial: true) { _, _ in
             let now = Date.timeIntervalSinceReferenceDate
             for id in partTemps(stats.snapshot.thermal).keys where seen[id] == nil { seen[id] = now }
-            for (id, v) in partTemps(stats.snapshot.thermal) { hottest[id] = max(hottest[id] ?? v, v) }
+            for (id, v) in partTemps(stats.snapshot.thermal) {
+                smoothed[id] = Self.smooth(smoothed[id], v)
+                hottest[id] = max(hottest[id] ?? v, v)
+            }
         }
     }
 
@@ -186,6 +192,15 @@ struct BoardHeatCard: View {
                   let p = layout.parts.first(where: { $0.id == top.key }) else { return " " }
             return "Hottest: \(p.name) · \(fmt(top.value))"
         }
+    }
+
+    /// The sensors wander by a degree or so from one second to the next. A small change is averaged in slowly (about
+    /// four readings), so that jitter doesn't flicker the colours; a big one is real and goes through almost at once.
+    static func smooth(_ old: Double?, _ new: Double) -> Double {
+        guard let old else { return new }
+        let jump = abs(new - old)
+        let a = 0.25 + 0.6 * max(0, min(1, (jump - 1.5) / 6))
+        return old + (new - old) * a
     }
 
     /// "171°" from "171°F".
