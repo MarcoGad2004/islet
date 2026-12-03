@@ -71,7 +71,7 @@ struct BoardHeatCard: View {
         let temps = partTemps(t)
         VStack(alignment: .leading, spacing: 8) {
             BoardDrawing(layout: layout, big: big, chip: stats.specs?.chip, temps: temps, fans: stats.snapshot.fans.map(\.rpm), air: air,
-                         highlight: highlight, reveal: reduceMotion ? nil : Reveal(opened: opened, seen: seen, layout: layout),
+                         highlight: highlight, reveal: reduceMotion ? nil : BoardReveal(opened: opened, seen: seen, layout: layout),
                          introDone: introDone || reduceMotion, visible: stats.panelOpen, hover: $hover)
                 .aspectRatio(BoardLayout.viewBox.width / BoardLayout.viewBox.height, contentMode: .fit)
                 .accessibilityElement()
@@ -92,7 +92,7 @@ struct BoardHeatCard: View {
         }
         // The opening runs until the last part to get a reading has faded in.
         .task(id: seen.count) {
-            let last = (seen.values.max() ?? opened) + Reveal.stagger * Double(layout.parts.count) + Reveal.fade
+            let last = (seen.values.max() ?? opened) + BoardReveal.stagger * Double(layout.parts.count) + BoardReveal.fade
             try? await Task.sleep(for: .seconds(max(0.3, last - Date.timeIntervalSinceReferenceDate) + 0.1))
             if !Task.isCancelled, seen.count >= partTemps(stats.snapshot.thermal).count { introDone = true }
         }
@@ -209,7 +209,7 @@ private struct BoardDrawing: View {
     let air: AirflowSim
     let highlight: Set<String>?
     /// nil: no opening (Reduce Motion).
-    let reveal: Reveal?
+    let reveal: BoardReveal?
     let introDone: Bool
     /// The panel is on screen: nothing animates (or costs anything) while it's closed.
     let visible: Bool
@@ -498,7 +498,7 @@ private struct BoardPainter {
 }
 
 /// The opening's timing: parts fade in one after another, from the chip outward, each as soon as its reading is in.
-struct Reveal {
+struct BoardReveal {
     let opened: Double
     let seen: [String: Double]
     let layout: BoardLayout
@@ -511,8 +511,8 @@ struct Reveal {
         let order = layout.parts.sorted {
             hypot($0.rect.midX - centre.x, $0.rect.midY - centre.y) < hypot($1.rect.midX - centre.x, $1.rect.midY - centre.y)
         }.firstIndex { $0.id == id } ?? 0
-        let start = max(opened + 0.15 + Reveal.stagger * Double(order), at)
-        let u = max(0, min(1, (now - start) / Reveal.fade))
+        let start = max(opened + 0.15 + BoardReveal.stagger * Double(order), at)
+        let u = max(0, min(1, (now - start) / BoardReveal.fade))
         return u * u * (3 - 2 * u)
     }
 }
