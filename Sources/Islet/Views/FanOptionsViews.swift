@@ -249,28 +249,50 @@ struct FanRow<Trailing: View>: View {
         self.trailing = trailing
     }
 
+    /// The explanation, open under the row after a click on ⓘ (tooltips don't show in the notch's panels; owner,
+    /// 2026-12-03).
+    @State private var showInfo = false
+
     var body: some View {
-        HStack(spacing: 8) {
-            if let icon {
-                Image(systemName: icon).font(.system(size: 11, weight: .semibold)).foregroundStyle(tint).frame(width: 14)
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 8) {
+                if let icon {
+                    Image(systemName: icon).font(.system(size: 11, weight: .semibold)).foregroundStyle(tint).frame(width: 14)
+                }
+                Text(title).font(.system(size: 12.5)).foregroundStyle(IsletInk.primary).lineLimit(1)
+                if let info { FanInfo(text: info, open: $showInfo) }
+                Spacer(minLength: 6)
+                trailing()
             }
-            Text(title).font(.system(size: 12.5)).foregroundStyle(IsletInk.primary).lineLimit(1)
-            if let info { FanInfo(text: info) }
-            Spacer(minLength: 6)
-            trailing()
+            .frame(minHeight: 30)
+            if showInfo, let info {
+                Caption(info)
+                    .padding(.leading, icon == nil ? 0 : 22)
+                    .padding(.bottom, 8)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .transition(.opacity)
+            }
         }
-        .frame(minHeight: 30)
         .padding(.horizontal, 10)
+        .animation(.easeInOut(duration: 0.2), value: showInfo)
     }
 }
 
-/// ⓘ: the explanation, shown on hover.
+/// ⓘ: click to open or close the explanation (shown where `open` puts it).
 struct FanInfo: View {
     let text: String
+    @Binding var open: Bool
+
     var body: some View {
-        Image(systemName: "info.circle").font(.system(size: 10.5)).foregroundStyle(IsletInk.tertiary)
-            .help(text)
-            .accessibilityLabel(text)
+        Button { open.toggle() } label: {
+            Image(systemName: open ? "info.circle.fill" : "info.circle").font(.system(size: 10.5))
+                .foregroundStyle(open ? IsletInk.secondary : IsletInk.tertiary)
+                .frame(width: 18, height: 18)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(open ? "Hide explanation" : "Explain")
+        .accessibilityHint(text)
     }
 }
 

@@ -524,6 +524,9 @@ struct FansSection: View {
     @State private var dragging: Double?
     /// The profile picker's selection slides between the profiles.
     @Namespace private var picker
+    /// Manual's ⓘ open.
+    @State private var manualInfo = false
+    private static let manualNote = "Quietest on the left, full speed on the right. If the Mac gets too hot for this speed, macOS takes over again."
 
     var body: some View {
         let s = stats.snapshot
@@ -785,11 +788,12 @@ struct FansSection: View {
         VStack(spacing: 4) {
             HStack(spacing: 8) {
                 Text("Both fans").font(.system(size: 12.5)).foregroundStyle(IsletInk.primary)
-                FanInfo(text: "Quietest on the left, full speed on the right. If the Mac gets too hot for this speed, macOS takes over again.")
+                FanInfo(text: Self.manualNote, open: $manualInfo)
                 Spacer(minLength: 6)
                 Text(MacStatsFormat.rpm(dragging ?? rpm)).font(.system(size: 12.5)).monospacedDigit().foregroundStyle(IsletInk.primary)
             }
             .frame(height: 22)
+            if manualInfo { Caption(Self.manualNote).frame(maxWidth: .infinity, alignment: .leading).padding(.bottom, 2) }
             Slider(value: Binding(get: { dragging ?? rpm }, set: { dragging = $0 }), in: range, step: 100) { editing in
                 if !editing, let value = dragging {
                     dragging = nil
