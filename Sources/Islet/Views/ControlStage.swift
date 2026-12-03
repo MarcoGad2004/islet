@@ -391,7 +391,8 @@ struct ControlStage: View {
             let bright = mode == .display
             SliderCard(icon: "sun.max.fill", value: levels.brightness, enabled: levels.brightnessAvailable, large: bright,
                        iconAction: { if !bright { store.setControlDetail(.display) } },
-                       set: { levels.setBrightness($0) }, expand: { store.setControlDetail(.display) }, extra: levels.brightnessExtra)
+                       set: { levels.setBrightness($0) }, expand: { store.setControlDetail(.display) }, extra: levels.brightnessExtra,
+                       scrolls: inControls || bright)
                 .slot(bright ? sliderBig : brightSmall, visible: inControls || bright, reveal: .detail)
                 .opacity(rest)
             // Extended brightness on: what it costs, under the slider, and a way back to 100.
@@ -399,13 +400,13 @@ struct ControlStage: View {
                 .slot(CGRect(x: 0, y: 102, width: W, height: IslandLayout.xdrCardHeight), visible: bright && levels.brightnessExtra > 0)
             // Keyboard backlight: only on the Display page, under the screen's slider, when the Mac has one.
             SliderCard(icon: levels.keyboard == 0 ? "light.min" : "light.max", value: levels.keyboard, enabled: true, large: true,
-                       iconAction: {}, set: { levels.setKeyboard($0) }, expand: {})
+                       iconAction: {}, set: { levels.setKeyboard($0) }, expand: {}, scrolls: bright && levels.keyboardAvailable)
                 .slot(CGRect(x: 0, y: 102 + xdrShift, width: W, height: 56), visible: bright && levels.keyboardAvailable)
             let loud = mode == .sound
             SliderCard(icon: levels.muted ? "speaker.slash.fill" : "speaker.wave.2.fill", value: levels.muted ? 0 : levels.volume,
                        enabled: true, large: loud,
                        iconAction: { if loud { levels.toggleMute() } else { store.setControlDetail(.sound) } },
-                       set: { levels.setVolume($0) }, expand: { store.setControlDetail(.sound) })
+                       set: { levels.setVolume($0) }, expand: { store.setControlDetail(.sound) }, scrolls: inControls || loud)
                 .slot(loud ? sliderBig : volumeSmall, visible: inControls || loud, reveal: .detail)
                 .opacity(rest)
             SoundOutputList(levels: levels).slot(CGRect(x: 0, y: 102, width: W, height: max(H - 102, 60)), visible: loud)
@@ -698,8 +699,29 @@ struct SliderCard: View {
     var expand: () -> Void
     /// Extended brightness past 100: drawn in red over the fill, the number counts on, and an XDR label shows.
     var extra = 0.0
+    /// On show and usable: two fingers over the card move it (`PanelSliders`).
+    var scrolls = true
+    @State private var id = UUID()
 
     var body: some View {
+        card
+            .background(GeometryReader { g in
+                let frame = g.frame(in: .global)
+                Color.clear
+                    .onAppear { register(frame) }
+                    .onChange(of: frame) { _, f in register(f) }
+                    .onChange(of: value) { register(frame) }
+                    .onChange(of: scrolls) { register(frame) }
+                    .onChange(of: enabled) { register(frame) }
+            })
+            .onDisappear { PanelSliders.shared.set(id, nil) }
+    }
+
+    private func register(_ frame: CGRect) {
+        PanelSliders.shared.set(id, scrolls && enabled ? .init(frame: frame, value: value, set: set) : nil)
+    }
+
+    private var card: some View {
         HStack(spacing: large ? 12 : 10) {
             Button(action: iconAction) {
                 Image(systemName: icon).font(.system(size: large ? 15 : 13, weight: .semibold)).frame(width: large ? 22 : 20)
@@ -719,6 +741,17 @@ struct SliderCard: View {
         .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         .onTapGesture { if !large { expand() } }
     }
+}
+
+/// Where the panel's sliders are (top-left window points), their value and how to set it, so two fingers over one
+/// move it (owner, 2026-12-02; DESIGN.md "Gestures", "Over a slider").
+@MainActor
+final class PanelSliders {
+    static let shared = PanelSliders()
+    struct Slider { var frame: CGRect; var value: Double; var set: (Double) -> Void }
+    private var sliders: [UUID: Slider] = [:]
+    func set(_ id: UUID, _ s: Slider?) { sliders[id] = s }
+    func slider(at p: CGPoint) -> Slider? { sliders.values.first { $0.frame.contains(p) } }
 }
 
 /// "XDR" in red: extended brightness is on.

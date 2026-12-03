@@ -43,7 +43,14 @@ final class IslandHostingView: NSHostingView<IslandView> {
     var swipeUpAllowedAt: ((CGPoint) -> Bool)?
     private var upAllowed = true
 
-    private enum Axis { case undecided, vertical, verticalTracked, horizontal, ignored }
+    private enum Axis { case undecided, vertical, verticalTracked, horizontal, slider, ignored }
+    /// The slider under the fingers when this gesture began (volume, brightness, keyboard), and its value then.
+    var sliderAt: ((CGPoint) -> PanelSliders.Slider?)?
+    private var slider: PanelSliders.Slider?
+    private var sliderStart = 0.0
+    private var sliderLast = 0.0
+    /// Finger travel for the whole range: about two thirds of the trackpad's height.
+    private let sliderTravel: CGFloat = 300
     private var axis = Axis.undecided
     private var accX: CGFloat = 0
     private var accY: CGFloat = 0
@@ -76,6 +83,8 @@ final class IslandHostingView: NSHostingView<IslandView> {
             let p = convert(event.locationInWindow, from: nil)
             let q = CGPoint(x: p.x, y: isFlipped ? p.y : bounds.height - p.y)
             list = listAt?(q)
+            slider = sliderAt?(q)
+            if let slider { sliderStart = slider.value; sliderLast = (slider.value * 100).rounded() / 100 }
             upAllowed = swipeUpAllowedAt?(q) ?? true
             fingersAtBegan = FingerTravel.shared.x
         }
@@ -91,7 +100,10 @@ final class IslandHostingView: NSHostingView<IslandView> {
             let travel = hypot(accX, accY)
             let clear = abs(accX) >= 1.5 * abs(accY) || abs(accY) >= 1.5 * abs(accX)
             if axis == .undecided && travel >= 8 && (clear || travel >= 24) {
-                if abs(accX) > abs(accY) {
+                if slider != nil {
+                    // Over a slider, two fingers move it, up or right for more; nothing else happens.
+                    axis = .slider
+                } else if abs(accX) > abs(accY) {
                     axis = (onSideBegan?() ?? false) ? .horizontal : .ignored
                     physical = FingerTravel.shared.live(at: event.timestamp)
                 } else {
@@ -122,6 +134,20 @@ final class IslandHostingView: NSHostingView<IslandView> {
                 samples.append((event.timestamp, dx))
                 if samples.count > 12 { samples.removeFirst() }
                 onSideChanged?(dx)
+            case .slider:
+                guard let slider else { break }
+                // Whichever way the fingers mostly go now, counted from where they started (up and right add).
+                let along = abs(accY) >= abs(accX) ? -accY : accX
+                let v = min(max(sliderStart + Double(along / sliderTravel), 0), 1)
+                let step = (v * 100).rounded() / 100
+                if step != sliderLast {
+                    // A light tick reaching either end, like a slider's detent.
+                    if (step == 0 || step == 1) && sliderLast != step {
+                        NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
+                    }
+                    sliderLast = step
+                    slider.set(step)
+                }
             case .verticalTracked:
                 samples.append((event.timestamp, accY))
                 if samples.count > 12 { samples.removeFirst() }
@@ -143,7 +169,7 @@ final class IslandHostingView: NSHostingView<IslandView> {
         return (last.x - first.x) / CGFloat(last.t - first.t)
     }
 
-    private func reset() { axis = .undecided; accX = 0; accY = 0; fired = false; samples = []; list = nil; began = false; physical = false }
+    private func reset() { axis = .undecided; accX = 0; accY = 0; fired = false; samples = []; list = nil; slider = nil; began = false; physical = false }
 }
 
 /// Owns the panel and the pointer/click/screen monitors that feed the store.
@@ -184,6 +210,7 @@ final class NotchController {
         host.onVerticalChanged = { [weak self] dy in self?.store.verticalChanged(Double(dy)) }
         host.onVerticalEnded = { [weak self] v in self?.store.verticalEnded(velocity: Double(v)) }
 
+        host.sliderAt = { [weak self] p in self?.store.slider(at: p) }
         host.listAt = { [weak self] p in self?.store.scrollRegion(at: p).map { ($0.atTop, $0.atBottom) } }
         host.swipeUpAllowedAt = { [weak self] p in self?.store.swipeUpAllowed(at: p) ?? true }
         let panel = NotchPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel],

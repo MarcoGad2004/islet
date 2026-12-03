@@ -142,6 +142,12 @@ final class IslandStore {
     private(set) var searchFromPanel = false
     /// Lists scrolling in the panel, where they are (top-left window points) and whether they're at either end
     /// (DESIGN.md "Gestures", "Over a list").
+    /// A slider in the open panel under this point (top-left window points), for two fingers to move it.
+    func slider(at p: CGPoint) -> PanelSliders.Slider? {
+        guard expanded else { return nil }
+        return PanelSliders.shared.slider(at: p)
+    }
+
     func scrollRegion(at p: CGPoint) -> PanelScrollRegions.Region? {
         guard expanded else { return nil }
         return PanelScrollRegions.shared.region(at: p)
