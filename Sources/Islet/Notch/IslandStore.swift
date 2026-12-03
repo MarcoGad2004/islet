@@ -10,12 +10,12 @@ final class IslandStore {
     /// Enrolment, the lock-screen scan and debug shapes. Enrol and scan override everything.
     private(set) var base: Presentation?
     private(set) var expanded = false
-    private(set) var expandedPage = ExpandedPage.displaySound
+    private(set) var expandedPage = ExpandedPage.displaySound { didSet { if expandedPage != oldValue { forgetPanelFit() } } }
     /// The open detail of the Control Center page. Wi-Fi and Bluetooth make the panel taller.
-    private(set) var controlDetail: ControlDetail? { didSet { if controlDetail != oldValue { controlItem = nil } } }
+    private(set) var controlDetail: ControlDetail? { didSet { if controlDetail != oldValue { controlItem = nil; forgetPanelFit() } } }
     /// The item open inside the Wi-Fi or Bluetooth page (2.0): a network's SSID or a device's address, shown on its own
     /// page; nil for the list. Changing or closing the page clears it.
-    private(set) var controlItem: String?
+    private(set) var controlItem: String? { didSet { if controlItem != oldValue { forgetPanelFit() } } }
     private(set) var pointerInside = false
     private(set) var paused = false
     /// Set by the app; the gear in the expanded view calls it.
@@ -223,7 +223,8 @@ final class IslandStore {
     /// grows or shrinks by the difference, so the page shows all of it and scrolls only past the limit. The page is
     /// laid out again at the new height, which then measures the same, so it settles in one step.
     func reportPanelFit(content: CGFloat, visible: CGFloat) {
-        guard expanded, expandedPage != .search else { return }
+        // Nothing laid out yet (a list between scans, a page still arriving) is no reason to fold the panel up.
+        guard expanded, expandedPage != .search, content >= 1, visible >= 0 else { return }
         let key = currentPageKey
         if key != pageFitKey { pageFitKey = key; pageFit = 0 }
         let delta = (content - visible).rounded()
@@ -237,6 +238,11 @@ final class IslandStore {
         pageFit = next - base
         refresh()
     }
+
+    /// A page's fit is only good while it shows: one opened again starts from its own height and measures itself
+    /// afresh (a page kept mounted, like the Wi-Fi list, would otherwise come back at a stale height and never
+    /// re-measure, since its content didn't change).
+    private func forgetPanelFit() { pageFit = 0; pageFitKey = "" }
 
     /// Each page's own height, before fitting.
     private var basePageBodyHeight: CGFloat {
