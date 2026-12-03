@@ -230,9 +230,6 @@ struct PanelScrollView<Content: View>: View {
     @State private var id = UUID()
     @Environment(\.isletPanelFit) private var fit
     @Environment(\.isletPanelFitActive) private var fitsPanel
-    /// The content's last measured height, so the list can tell the panel again when only its own height changed
-    /// (the panel resized, or this page came on show) and the content didn't.
-    @State private var contentHeight: CGFloat = 0
 
     var body: some View {
         GeometryReader { outer in
@@ -248,16 +245,9 @@ struct PanelScrollView<Content: View>: View {
                     let frame = outer.frame(in: .global), height = outer.size.height
                     MainActor.assumeIsolated {
                         PanelScrollRegions.shared.set(id, .init(frame: frame, atTop: f.minY >= -1, atBottom: f.maxY <= height + 1))
-                        contentHeight = f.height
                         // The page on show tells the panel how tall it wants to be, so it fits instead of scrolling.
                         if fitsPanel, let fit { fit.reportPanelFit(content: f.height, visible: height) }
                     }
-                }
-                .onChange(of: outer.size.height) { _, height in
-                    if fitsPanel, let fit { fit.reportPanelFit(content: contentHeight, visible: height) }
-                }
-                .onChange(of: fitsPanel) { _, on in
-                    if on, let fit { fit.reportPanelFit(content: contentHeight, visible: outer.size.height) }
                 }
                 .onChange(of: scrollTo) { _, target in
                     guard let target else { return }

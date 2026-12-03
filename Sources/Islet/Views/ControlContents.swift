@@ -279,43 +279,20 @@ struct WiFiContent: View {
     /// The eye button: the password in plain text, to check what was typed.
     @State private var showPassword = false
     @FocusState private var passwordFocused: Bool
-    /// The page that is showing or sliding away (`item` goes nil at once on Back).
-    @State private var shownItem: String?
-    @Environment(\.isletPanelFitActive) private var fitActive
-
-    private var showsList: Bool { item == nil || !wifi.powerOn }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            // The list and an item's page are both kept in place while one slides over the other, and only the one
-            // on show measures itself for the panel (two lists telling it different heights left it folded up).
-            ZStack(alignment: .topLeading) {
-                Group {
-                    if !wifi.powerOn { message("Turn Wi-Fi on to see networks.") }
-                    else if let net = asking { passwordPrompt(net) }
-                    else if !wifi.locationAllowed { locationPrompt }
-                    else { list }
-                }
-                .environment(\.isletPanelFitActive, fitActive && showsList)
-                .opacity(showsList ? 1 : 0).offset(x: showsList ? 0 : -24).allowsHitTesting(showsList)
-                if let page = shownItem, wifi.powerOn {
-                    Group {
-                        if page == wifiKnownNetworksItem { KnownNetworksPage(wifi: wifi, open: { open($0) }) }
-                        else { WiFiNetworkPage(wifi: wifi, ssid: page, close: { open(nil) }).id(page) }
-                    }
-                    .environment(\.isletPanelFitActive, fitActive && !showsList)
-                    .opacity(showsList ? 0 : 1).offset(x: showsList ? 24 : 0).allowsHitTesting(!showsList)
-                }
+            Group {
+                if !wifi.powerOn { message("Turn Wi-Fi on to see networks.") }
+                else if item == wifiKnownNetworksItem { KnownNetworksPage(wifi: wifi, open: { open($0) }).transition(pageTransition) }
+                else if let item { WiFiNetworkPage(wifi: wifi, ssid: item, close: { open(nil) }).id(item).transition(pageTransition) }
+                else if let net = asking { passwordPrompt(net) }
+                else if !wifi.locationAllowed { locationPrompt }
+                else { list }
             }
             .frame(maxHeight: .infinity)
             .clipped()
             .animation(IsletSpring.smooth.animation, value: item)
-            .task(id: item) {
-                if let item { shownItem = item; return }
-                // Kept until it has slid away, then let go (its details stop refreshing). Cancelled if one opens meanwhile.
-                try? await Task.sleep(for: .seconds(0.45))
-                if !Task.isCancelled { shownItem = nil }
-            }
             DetailFooter(link: "Wi-Fi Settings…", pane: SystemSettings.wifi,
                          beside: item == nil && wifi.powerOn && wifi.locationAllowed && asking == nil
                             ? ("Known Networks", { open(wifiKnownNetworksItem) }) : nil) {
@@ -400,6 +377,11 @@ struct WiFiContent: View {
             .padding(.horizontal, 9).frame(height: 20).background(Capsule().fill(Color.white.opacity(0.12)))
     }
 
+
+    /// A network's page slides in from the right over the list, and back out (2.0's Smooth spring, set by the page).
+    private var pageTransition: AnyTransition {
+        .asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity), removal: .move(edge: .trailing).combined(with: .opacity))
+    }
 
     /// "Off", "Not connected", the network, "Connected · name needs Location", or "Personal Hotspot · Marco's iPhone".
     static func status(_ wifi: WiFiController) -> String {
