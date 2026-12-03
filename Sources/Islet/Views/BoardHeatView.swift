@@ -112,7 +112,7 @@ struct BoardHeatCard: View {
         default: nil
         }
         return Button(action: explain) {
-            HStack(spacing: 14) {
+            HStack(spacing: 10) {
                 ForEach(groups.filter { $0.2 != nil || $0.0 != .ssd }, id: \.1) { g, name, v in
                     HStack(spacing: 5) {
                         Circle().fill(v.map { AnyShapeStyle(BoardColours.colour($0)) } ?? AnyShapeStyle(IsletInk.tertiary)).frame(width: 7, height: 7)
@@ -120,7 +120,9 @@ struct BoardHeatCard: View {
                         Text(MacStatsFormat.temperature(v)).fontWeight(.semibold).monospacedDigit()
                             .foregroundStyle(IsletInk.primary)
                     }
-                    .font(.system(size: 12.5))
+                    .font(.system(size: 12))
+                    .lineLimit(1)
+                    .fixedSize()
                     .opacity(lit == nil || lit == g ? 1 : 0.45)
                     .onContinuousHover { phase in
                         if case .active = phase { hover = .group(g) } else if hover == .group(g) { hover = nil }
