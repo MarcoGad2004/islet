@@ -42,7 +42,7 @@ enum WiFiAdmin {
         }
         do { try out.write(to: URL(fileURLWithPath: knownPath), options: .atomic) } catch { return (false, "The change couldn't be saved.") }
         // An atomic write makes a new file: give it the original's owner and permissions (root, read-write by root only).
-        try? FileManager.default.setAttributes([.ownerAccountID: 0, .groupAccountID: 0, .posixPermissions: 0o600], ofItemAtPath: knownPath)
+        try? FileManager.default.setAttributes([.ownerAccountID: 0, .groupOwnerAccountID: 0, .posixPermissions: 0o600], ofItemAtPath: knownPath)
         return (true, nil)
     }
 
