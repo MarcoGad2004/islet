@@ -115,7 +115,7 @@ struct BoardHeatCard: View {
             HStack(spacing: 14) {
                 ForEach(groups.filter { $0.2 != nil || $0.0 != .ssd }, id: \.1) { g, name, v in
                     HStack(spacing: 5) {
-                        Circle().fill(v.map { BoardColours.colour($0) } ?? IsletInk.tertiary).frame(width: 7, height: 7)
+                        Circle().fill(v.map { AnyShapeStyle(BoardColours.colour($0)) } ?? AnyShapeStyle(IsletInk.tertiary)).frame(width: 7, height: 7)
                         Text(name).foregroundStyle(IsletInk.secondary)
                         Text(MacStatsFormat.temperature(v)).fontWeight(.semibold).monospacedDigit()
                             .foregroundStyle(IsletInk.primary)
