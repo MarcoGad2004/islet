@@ -87,7 +87,8 @@ final class AirflowSim {
 
     // MARK: Simulation
 
-    func step(now: Double, geo: BoardGeometry, temps: [String: Double], fans: [Double], size: CGSize, animate: Bool) {
+    func step(now: Double, geo: BoardGeometry, temps: [String: Double], fans: [Double], size: CGSize, animate: Bool,
+              thermals: BoardThermals? = nil) {
         let dt = last == 0 ? 0 : min(0.05, max(0, now - last))
         last = now
         let layout = geo.layout
@@ -151,7 +152,11 @@ final class AirflowSim {
                 w = 22 + 18 * e; v = 1.4 - 0.45 * e; lw = 4.5 + 1.5 * e
             } else if y > hotTop {
                 w = 40; v = 0.95; lw = 6
-                q.temp += (hs - q.temp) * ex(0.18)
+                // Convection from the fin it is crossing, which is only as warm as the heat pipe has made it there.
+                // h grows with air speed (∝ v^0.8) while the time spent in the fins falls (∝ 1/v), so faster air
+                // leaves a little cooler but carries far more heat away in total.
+                let fin = thermals?.finTemperature(atX: P.0) ?? hs
+                q.temp += (fin - q.temp) * ex(0.18 / pow(max(k, 0.1), 0.8))
                 q.inFins = true
             } else {
                 past = hotTop - y

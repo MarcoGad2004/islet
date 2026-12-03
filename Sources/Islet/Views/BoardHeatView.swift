@@ -56,6 +56,7 @@ struct BoardHeatCard: View {
     /// The hottest each part has been since the page opened.
     @State private var hottest: [String: Double] = [:]
     @State private var air = AirflowSim()
+    @State private var thermals = BoardThermals()
     /// The opening: the drawing starts grey and each part fades to its colour as its reading comes in, a moment apart,
     /// while the fans spin up from still and the air flows in from the vents (owner, 2026-12-03).
     @State private var opened = Date.timeIntervalSinceReferenceDate
@@ -70,7 +71,7 @@ struct BoardHeatCard: View {
         let t = stats.snapshot.thermal
         let temps = partTemps(t)
         VStack(alignment: .leading, spacing: 8) {
-            BoardDrawing(layout: layout, big: big, chip: stats.specs?.chip, temps: temps, fans: stats.snapshot.fans.map(\.rpm), air: air,
+            BoardDrawing(layout: layout, big: big, chip: stats.specs?.chip, temps: temps, fans: stats.snapshot.fans.map(\.rpm), air: air, thermals: thermals,
                          highlight: highlight, reveal: reduceMotion ? nil : BoardReveal(opened: opened, seen: seen, layout: layout),
                          introDone: introDone || reduceMotion, visible: stats.panelOpen, hover: $hover)
                 .aspectRatio(BoardLayout.viewBox.width / BoardLayout.viewBox.height, contentMode: .fit)
@@ -207,6 +208,7 @@ private struct BoardDrawing: View {
     let temps: [String: Double]
     let fans: [Double]
     let air: AirflowSim
+    let thermals: BoardThermals
     let highlight: Set<String>?
     /// nil: no opening (Reduce Motion).
     let reveal: BoardReveal?
@@ -217,6 +219,8 @@ private struct BoardDrawing: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var geo: BoardGeometry { BoardGeometry(layout: layout, big: big) }
+    /// The fans' speed as a multiple of their minimum (about 2,300 rpm): air speed, for convection.
+    private var fanSpeed: Double { fans.isEmpty ? 0 : fans.reduce(0, +) / Double(fans.count) / 2300 }
 
     var body: some View {
         GeometryReader { g in drawing(g.size) }
@@ -224,12 +228,15 @@ private struct BoardDrawing: View {
 
     private func drawing(_ size: CGSize) -> some View {
         ZStack {
-            // The still drawing only redraws every frame during the opening.
-            TimelineView(.animation(minimumInterval: 1.0 / 60, paused: introDone || !visible)) { tl in
+            // The still drawing redraws every frame only while something on it is changing: the opening, a part's colour
+            // moving to a new reading, heat travelling along the pipe.
+            TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !visible || (introDone && thermals.settled(temps)))) { tl in
                 Canvas { ctx, size in
                     let now = tl.date.timeIntervalSinceReferenceDate
-                    BoardPainter(geo: geo, temps: temps, highlight: highlight,
-                                 shown: { id in introDone ? 1 : reveal?.amount(id, now) ?? 1 }).paint(&ctx, size)
+                    thermals.step(now: now, layout: layout, targets: temps, fanSpeed: fanSpeed)
+                    BoardPainter(geo: geo, temps: thermals.shown, highlight: highlight,
+                                 shown: { id in introDone ? 1 : reveal?.amount(id, now) ?? 1 },
+                                 pipe: Array(zip(thermals.pipePoints, thermals.pipe))).paint(&ctx, size)
                 }
             }
             if !layout.fans.isEmpty {
@@ -239,7 +246,7 @@ private struct BoardDrawing: View {
                                         paused: reduceMotion || !visible || (fans.allSatisfy { $0 < 1 } && air.settled))) { tl in
                     Canvas { ctx, size in
                         let now = tl.date.timeIntervalSinceReferenceDate
-                        air.step(now: now, geo: geo, temps: temps, fans: fans, size: size, animate: !reduceMotion)
+                        air.step(now: now, geo: geo, temps: temps, fans: fans, size: size, animate: !reduceMotion, thermals: thermals)
                         air.paintFans(&ctx, size, geo: geo)
                         if !reduceMotion { air.paintAir(&ctx, size, geo: geo) }
                     }
@@ -326,6 +333,8 @@ private struct BoardPainter {
     let highlight: Set<String>?
     /// How far a part has faded from grey to its colour (the opening): 0 to 1.
     var shown: (String) -> Double = { _ in 1 }
+    /// The heat pipe's nodes and their temperatures (BoardThermals).
+    var pipe: [(CGPoint, Double)] = []
     var layout: BoardLayout { geo.layout }
 
     private let line = BoardColours.white(0.34), faint = BoardColours.white(0.14)
@@ -437,11 +446,27 @@ private struct BoardPainter {
         if !layout.pipe.isEmpty {
             var pipe = Path()
             pipe.addLines(layout.pipe)
-            let soc = max(temps["cpuP"] ?? 0, temps["gpu"] ?? 0)
             let sk = shown("cpuP")
             b.stroke(pipe, with: .color(BoardColours.white(0.15 * (1 - sk))), style: StrokeStyle(lineWidth: layout.pipeWidth, lineCap: .round, lineJoin: .round))
-            b.stroke(pipe, with: .color(soc > 0 ? BoardColours.colour(soc - 8, 0.7 * sk) : .clear),
-                     style: StrokeStyle(lineWidth: layout.pipeWidth, lineCap: .round, lineJoin: .round))
+            // Each node in its own colour, so warmth can be seen travelling from the chip out to the fins. Drawn opaque in
+            // a layer that's then faded, so the joins between nodes don't show.
+            let nodes = self.pipe
+            var layer = b
+            layer.opacity = 0.7 * sk
+            layer.drawLayer { l in
+                for (i, (p, t)) in nodes.enumerated() {
+                    var seg = Path()
+                    // From halfway to the previous node (or the pipe's own end) to halfway to the next.
+                    let a = i > 0 ? CGPoint(x: (nodes[i - 1].0.x + p.x) / 2, y: (nodes[i - 1].0.y + p.y) / 2) : layout.pipe[0]
+                    let z = i < nodes.count - 1 ? CGPoint(x: (nodes[i + 1].0.x + p.x) / 2, y: (nodes[i + 1].0.y + p.y) / 2)
+                                                : layout.pipe[layout.pipe.count - 1]
+                    seg.move(to: a)
+                    seg.addLine(to: p)
+                    seg.addLine(to: z)
+                    l.stroke(seg, with: .color(BoardColours.colour(t)),
+                             style: StrokeStyle(lineWidth: layout.pipeWidth, lineCap: i == 0 || i == nodes.count - 1 ? .round : .butt, lineJoin: .round))
+                }
+            }
         }
         if let r = layout.plate {
             b.stroke(Path(roundedRect: r, cornerRadius: 16), with: .color(BoardColours.white(0.26)), lineWidth: sw(1.3))
