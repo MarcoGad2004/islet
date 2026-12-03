@@ -81,7 +81,7 @@ enum IslandLayout {
     /// Pages grow to fit their content (2.0, owner 2026-12-03) and only scroll past this share of the screen's height.
     static let maxPanelShare: CGFloat = 0.6
     /// The shortest a page that fits its content gets.
-    static let minFittedBodyHeight: CGFloat = 96
+    static let minFittedBodyHeight: CGFloat = 160
     /// Bezel mode: the floating panel's top margin (no notch to clear).
     static let floatingContentTop: CGFloat = 14
 }

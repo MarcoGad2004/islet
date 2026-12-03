@@ -7,11 +7,6 @@ struct BatteryPage: View {
     let power: PowerMonitor
 
     var body: some View {
-        // In a panel list so the page measures itself and the notch fits it (IslandStore.reportPanelFit).
-        PanelScrollView(indicators: false) { page }
-    }
-
-    @ViewBuilder private var page: some View {
         let s = power.state, d = power.details
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .center, spacing: 14) {
