@@ -228,6 +228,8 @@ struct PanelScrollView<Content: View>: View {
     var follow: String? = nil
     @ViewBuilder var content: Content
     @State private var id = UUID()
+    @Environment(\.isletPanelFit) private var fit
+    @Environment(\.isletPanelFitActive) private var fitsPanel
 
     var body: some View {
         GeometryReader { outer in
@@ -243,6 +245,8 @@ struct PanelScrollView<Content: View>: View {
                     let frame = outer.frame(in: .global), height = outer.size.height
                     MainActor.assumeIsolated {
                         PanelScrollRegions.shared.set(id, .init(frame: frame, atTop: f.minY >= -1, atBottom: f.maxY <= height + 1))
+                        // The page on show tells the panel how tall it wants to be, so it fits instead of scrolling.
+                        if fitsPanel, let fit { fit.reportPanelFit(content: f.height, visible: height) }
                     }
                 }
                 .onChange(of: scrollTo) { _, target in
@@ -366,3 +370,11 @@ private enum ThumbnailCache {
     }()
 }
 
+
+extension EnvironmentValues {
+    /// Set by the island: a panel page's list reports its content's height and its own to it
+    /// (`IslandStore.reportPanelFit`). The store itself rather than a closure, so it compares equal from frame to frame.
+    @Entry var isletPanelFit: IslandStore? = nil
+    /// False for pages that are mounted but not on show (the Controls stage keeps every page in place).
+    @Entry var isletPanelFitActive = true
+}

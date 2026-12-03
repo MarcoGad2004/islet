@@ -66,6 +66,7 @@ struct ControlStage: View {
             mediaElements(mode).opacity(rest)
             if let power = store.power, power.state.hasBattery {
                 BatteryPage(power: power).slot(below, visible: mode == .battery)
+                    .environment(\.isletPanelFitActive, mode == .battery)
             }
             if let u = store.updater, let tag = u.availableTag {
                 UpdatePage(updater: u, tag: tag) { store.collapse() }.slot(below, visible: mode == .update)
@@ -352,7 +353,7 @@ struct ControlStage: View {
                         status: wifi.shortStatus ?? "Off", on: wifi.powerOn,
                         toggle: { wifi.setPower(!wifi.powerOn) }, open: { store.setControlDetail(.wifi) },
                         iconPiece: .wifiIcon, statusPiece: .wifiName)
-            } detail: { WiFiContent(wifi: wifi, item: store.controlItem, open: { store.openControlItem($0) }).frame(width: W, height: 232, alignment: .topLeading) }
+            } detail: { WiFiContent(wifi: wifi, item: store.controlItem, open: { store.openControlItem($0) }).frame(width: W, height: below.height, alignment: .topLeading) }
         }
         if let bt = store.bluetooth {
             let connected = bt.devices.filter(\.connected)
@@ -362,7 +363,7 @@ struct ControlStage: View {
                         on: bt.powerOn, toggle: { bt.setPower(!bt.powerOn) }, open: { store.setControlDetail(.bluetooth) },
                         iconPiece: QuickInfoView.showsBluetooth(store) ? .bluetoothIcon : nil,
                         statusPiece: QuickInfoView.showsBluetooth(store) ? .bluetoothName : nil)
-            } detail: { BluetoothContent(bt: bt, store: store).frame(width: W, height: 232, alignment: .topLeading) }
+            } detail: { BluetoothContent(bt: bt, store: store).frame(width: W, height: below.height, alignment: .topLeading) }
         }
         if let ad = store.airdrop {
             RowFace(icon: "dot.radiowaves.left.and.right", title: "AirDrop", status: ad.mode.status, on: ad.mode != .off,
@@ -375,7 +376,7 @@ struct ControlStage: View {
             RowFace(icon: "rectangle.on.rectangle", title: "Mirroring", status: Self.mirroringStatus(store.sidecar), on: false,
                     stacked: true,
                     toggle: { store.setControlDetail(.mirroring) }, open: { store.setControlDetail(.mirroring) })
-        } detail: { MirroringContent(sidecar: store.sidecar).frame(width: W, height: 148, alignment: .topLeading) }
+        } detail: { MirroringContent(sidecar: store.sidecar).frame(width: W, height: below.height, alignment: .topLeading) }
 
         if Feature.messages.isOn, let m = store.messages {
             RowFace(icon: "message.fill", title: "Messages", status: m.unreadCount > 0 ? "\(m.unreadCount) new" : "Recent",
@@ -408,6 +409,7 @@ struct ControlStage: View {
                 .slot(loud ? sliderBig : volumeSmall, visible: inControls || loud, reveal: .detail)
                 .opacity(rest)
             SoundOutputList(levels: levels).slot(CGRect(x: 0, y: 102, width: W, height: max(H - 102, 60)), visible: loud)
+                .environment(\.isletPanelFitActive, loud)
         }
         if let d = store.display {
             let y: CGFloat = (store.levels?.keyboardAvailable == true ? 168 : 102) + xdrShift
@@ -424,7 +426,7 @@ struct ControlStage: View {
         return ZStack(alignment: .topLeading) {
             face().frame(width: rect.width, height: rect.height, alignment: .topLeading)
                 .opacity(mode == .controls ? 1 : 0).allowsHitTesting(mode == .controls)
-            detail().opacity(active ? 1 : 0).allowsHitTesting(active)
+            detail().environment(\.isletPanelFitActive, active).opacity(active ? 1 : 0).allowsHitTesting(active)
         }
         .frame(width: r.width, height: r.height, alignment: .topLeading)
         // The fill is the card's own background, sized by the card's frame, and drawn afresh on each page change:
