@@ -105,11 +105,23 @@ struct DetailRow<Icon: View, Trailing: View>: View {
 private struct DetailFooter<Status: View>: View {
     var link: String
     var pane: String
+    /// A button of the same look before the Settings link (Wi-Fi's Known Networks).
+    var beside: (title: String, action: () -> Void)? = nil
     @ViewBuilder var status: () -> Status
     var body: some View {
         HStack(spacing: 8) {
             status()
             Spacer()
+            if let beside {
+                Button(action: beside.action) {
+                    Text(beside.title).font(.system(size: 11, weight: .semibold)).foregroundStyle(IsletInk.primary)
+                        .padding(.horizontal, 10).frame(height: 22)
+                        .background(IsletCard(shape: Capsule()))
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.isletPress)
+                .transition(.opacity.combined(with: .scale(scale: 0.9)))
+            }
             SettingsLink(title: link, pane: pane)
         }
         .padding(.leading, 8).padding(.bottom, 4)
@@ -281,7 +293,9 @@ struct WiFiContent: View {
             .frame(maxHeight: .infinity)
             .clipped()
             .animation(IsletSpring.smooth.animation, value: item)
-            DetailFooter(link: "Wi-Fi Settings…", pane: SystemSettings.wifi) {
+            DetailFooter(link: "Wi-Fi Settings…", pane: SystemSettings.wifi,
+                         beside: item == nil && wifi.powerOn && wifi.locationAllowed && asking == nil
+                            ? ("Known Networks", { open(wifiKnownNetworksItem) }) : nil) {
                 // Bottom left: refresh, and how old the list is (it also refreshes itself every 15 s while the page is open).
                 if wifi.powerOn && wifi.locationAllowed {
                     Button { Task { await wifi.scan() } } label: {
@@ -413,13 +427,6 @@ struct WiFiContent: View {
                     }
                 }
                 ForEach(others) { n in row(n) }
-                if wifi.locationAllowed {
-                    DetailRow(title: "Known Networks", action: { open(wifiKnownNetworksItem) }) {
-                        Image(systemName: "key.horizontal.fill")
-                    } trailing: {
-                        Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold)).foregroundStyle(Color.isletTertiary)
-                    }
-                }
             }
             .animation(.easeOut(duration: 0.2), value: SpeedTest.shared.state)
         }
