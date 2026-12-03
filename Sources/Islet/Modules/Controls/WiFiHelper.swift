@@ -1,7 +1,7 @@
 import Foundation
 import Observation
 
-/// The Wi-Fi page's root steps (2.0): Auto-Join, Forget and Renew Lease go through Dynamic Peninsula's helper, the
+/// The Wi-Fi page's root steps (2.0): Forget and Renew Lease go through Dynamic Peninsula's helper, the
 /// same one the fans use (one approval in Login Items covers both). Its own connection, opened when needed and let go
 /// after a while, so the helper can quit when nothing uses it.
 @MainActor @Observable
@@ -15,7 +15,7 @@ final class WiFiHelper {
 
     /// macOS's saved networks with their Auto-Join, by name; nil before the helper has answered (or without it).
     private(set) var saved: [String: Saved]?
-    /// What was asked and is running: "forget:<ssid>", "renew", "autojoin:<ssid>".
+    /// What was asked and is running: "forget:<ssid>", "renew".
     private(set) var busy: String?
 
     @ObservationIgnored private var connection: NSXPCConnection?
@@ -41,14 +41,6 @@ final class WiFiHelper {
                 Task { @MainActor [weak self] in self?.saved = result; done() }
             }
         }
-    }
-
-    func setAutoJoin(_ ssid: String, _ on: Bool) async -> String? {
-        let old = saved?[ssid]
-        saved?[ssid]?.autoJoin = on
-        let error = await call("autojoin:\(ssid)") { proxy, reply in proxy.setAutoJoin(ssid, enabled: on, reply: reply) }
-        if error != nil { saved?[ssid] = old }
-        return error
     }
 
     func forget(_ ssid: String, interface: String) async -> String? {

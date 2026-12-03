@@ -202,8 +202,6 @@ protocol FanHelperProtocol {
 
     /// The networks macOS has saved, from its own list: `WiFiHelperKey` dictionaries.
     func knownNetworks(reply: @escaping (NSArray) -> Void)
-    /// Turns Auto-Join on or off for a saved network.
-    func setAutoJoin(_ ssid: String, enabled: Bool, reply: @escaping (Bool, String?) -> Void)
     /// Forgets a saved network and its stored password.
     func forgetNetwork(_ ssid: String, interface: String, reply: @escaping (Bool, String?) -> Void)
     /// Asks the router for a fresh address (DHCP) on the Wi-Fi interface.

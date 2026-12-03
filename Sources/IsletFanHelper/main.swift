@@ -54,10 +54,6 @@ final class Service: NSObject, FanHelperProtocol {
         WiFiAdmin.queue.async { reply(WiFiAdmin.knownNetworks() as NSArray) }
     }
 
-    func setAutoJoin(_ ssid: String, enabled: Bool, reply: @escaping (Bool, String?) -> Void) {
-        WiFiAdmin.queue.async { let r = WiFiAdmin.setAutoJoin(ssid, enabled: enabled); reply(r.0, r.1) }
-    }
-
     func forgetNetwork(_ ssid: String, interface: String, reply: @escaping (Bool, String?) -> Void) {
         WiFiAdmin.queue.async { let r = WiFiAdmin.forget(ssid, interface: interface); reply(r.0, r.1) }
     }

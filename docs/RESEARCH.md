@@ -964,10 +964,13 @@ The Wi-Fi page's network pages bring over what System Settings > Wi-Fi offers, w
   the interface's address differing from `SCNetworkInterfaceGetHardwareAddressString`. Low Data Mode is `NWPath.isConstrained`
   (readable only). The saved list is `CWConfiguration.networkProfiles`.
 - **Through the helper (root):** Forget runs `networksetup -removepreferredwirelessnetwork <en> <ssid>`, then deletes the
-  "AirPort network password" item from the System keychain. Renew Lease runs `ipconfig set <en> DHCP`. Auto-Join sets or
-  clears `AutoJoinDisabled` on the `wifi.network.ssid.<name>` entry of `/Library/Preferences/com.apple.wifi.known-networks.plist`
-  (root-only). The CoreWiFi route stays closed (15b). **Untested on macOS 27:** whether wifid notices the plist change
-  without a restart, and whether networksetup's removal clears the network from that list too.
-- **Not possible:** Private Wi-Fi Address mode, Limit IP Address Tracking, switching Low Data Mode, and Ask to join
+  "AirPort network password" item from the System keychain. Renew Lease runs `ipconfig set <en> DHCP`.
+- **Auto-Join: not possible (tested 2026-12-02, macOS 27.2.1).** The helper set `AutoJoinDisabled` on the network's
+  `wifi.network.ssid.<name>` entry in `/Library/Preferences/com.apple.wifi.known-networks.plist` (root-only, about 600 KB,
+  153 networks on the owner's Mac). The file changed, but System Settings still showed "Automatically join this network"
+  on: wifid keeps its own copy and doesn't reread the file. Restarting wifid to force it would drop the connection and
+  may write its copy back, so the switch was removed and the helper no longer writes that file (it only reads it, for
+  "last joined"). The CoreWiFi route stays closed (15b).
+- **Not possible:** Auto-Join (above), Private Wi-Fi Address mode, Limit IP Address Tracking, switching Low Data Mode, and Ask to join
   networks/hotspots: all go through CoreWiFi's Apple-only entitlement.
 

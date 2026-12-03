@@ -1,6 +1,6 @@
 import Foundation
 
-// The Wi-Fi page's network details (2.0) need root for three things: Auto-Join, Forget and Renew Lease
+// The Wi-Fi page's network details (2.0) need root for two things: Forget and Renew Lease
 // (RESEARCH.md "Wi-Fi details"). CoreWiFi's own calls for them are kept for Apple's apps, so the helper uses what macOS
 // gives root: its saved-network list and its own command-line tools. Nothing here goes through a shell.
 
@@ -22,28 +22,6 @@ enum WiFiAdmin {
             if let added = entry["AddedAt"] as? Date { out[WiFiHelperKey.added] = added }
             return out
         }
-    }
-
-    /// Sets or clears `AutoJoinDisabled` on the network's entry, keeping the file's format and owner.
-    static func setAutoJoin(_ ssid: String, enabled: Bool) -> (Bool, String?) {
-        guard WiFiHelperInput.validSSID(ssid) else { return (false, "That network name isn't valid.") }
-        guard let data = FileManager.default.contents(atPath: knownPath) else { return (false, "macOS's list of saved networks couldn't be read.") }
-        var format = PropertyListSerialization.PropertyListFormat.binary
-        guard var root = try? PropertyListSerialization.propertyList(from: data, options: [], format: &format) as? [String: Any] else {
-            return (false, "macOS's list of saved networks couldn't be read.")
-        }
-        guard let key = root.first(where: { k, v in
-            k.hasPrefix(prefix) && (((v as? [String: Any])?["SSID"] as? Data).flatMap { String(data: $0, encoding: .utf8) } ?? String(k.dropFirst(prefix.count))) == ssid
-        })?.key, var entry = root[key] as? [String: Any] else { return (false, "\(ssid) isn't saved on this Mac.") }
-        if enabled { entry.removeValue(forKey: "AutoJoinDisabled") } else { entry["AutoJoinDisabled"] = true }
-        root[key] = entry
-        guard let out = try? PropertyListSerialization.data(fromPropertyList: root, format: format, options: 0) else {
-            return (false, "The change couldn't be saved.")
-        }
-        do { try out.write(to: URL(fileURLWithPath: knownPath), options: .atomic) } catch { return (false, "The change couldn't be saved.") }
-        // An atomic write makes a new file: give it the original's owner and permissions (root, read-write by root only).
-        try? FileManager.default.setAttributes([.ownerAccountID: 0, .groupOwnerAccountID: 0, .posixPermissions: 0o600], ofItemAtPath: knownPath)
-        return (true, nil)
     }
 
     static func forget(_ ssid: String, interface: String) -> (Bool, String?) {
