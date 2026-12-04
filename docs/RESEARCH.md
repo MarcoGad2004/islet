@@ -790,7 +790,8 @@ The probe tools were throwaway command-line programs, not kept in the repo.
 **Fan helper design (1.7, built 2026-11-24, not yet run)**: `SMAppService.daemon(plistName:)` rather than Energy Mode's
 sudoers rule, because the fans need a process that stays and watches: launchd starts it when the app connects (Mach
 service `com.marcogad.islet.fanhelper`), relaunches it after a crash (`KeepAlive` `Crashed`), and it exits after a minute
-idle with the fans automatic. The listener only accepts Dynamic Peninsula signed by team L4Y6A9NY9T
+idle with the fans automatic, or within 2 s of the app being replaced by an update (it re-reads its own executable's
+inode, size and mtime each tick, owner 2026-12-03). The listener only accepts Dynamic Peninsula signed by team L4Y6A9NY9T
 (`setConnectionCodeSigningRequirement`), and the app only trusts the helper's identifier. The team in both rules is the
 checker's own (`SecCodeCopySigningInformation`): Debug builds are signed by the development team (L4Y6A9NY9T), releases
 by Developer ID (X9Q5Y948RX), so a fixed team would have shut a release out of its own helper. `make-dmg.sh` signs the

@@ -53,6 +53,7 @@ A redesign that makes the notch feel like part of macOS: new Controls, smoother 
 
 **Fixes**
 
+- The fan helper no longer outlives an update. It used to keep running the old version for up to a minute after Dynamic Peninsula was replaced; it now hands the fans back and quits within seconds, and the new version starts its own.
 - Fan control works again after the fans were handed back to macOS. Handing them back could leave them stopped and stuck, so macOS didn't run them and every later change of profile or speed failed with "macOS didn't hand over the fans" or "Dynamic Peninsula stopped answering". The helper now hands the fans back properly and frees them if they're found stuck.
 - The Stats panel's Fans row reads "Off" when the fans are stopped, not "Off · Off rpm". The menu bar's temperature follows your Mac's temperature unit, as the panel does.
 - **Dragging a slider out of the panel closed it.** Dragging volume, brightness or the timeline past the panel's edge no longer starts it closing while you still hold the button.

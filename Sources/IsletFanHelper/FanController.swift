@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 /// Holds the fans at a speed and always gives them back. Everything runs on one serial queue.
 ///
@@ -62,6 +63,12 @@ final class FanController {
         didSet { if connections == 0 { idleSince = Date(); handBack("Dynamic Peninsula closed") } }
     }
     private var idleSince = Date()
+    /// The helper's own executable as it was when it started, and where to look for it again (owner, 2026-12-03). An
+    /// update moves a new app over /Applications/Dynamic Peninsula.app, so this path then names a different file; the
+    /// helper in memory is old code, and quits at the next check instead of waiting out the idle minute.
+    private let executablePath = Bundle.main.executablePath.map { URL(fileURLWithPath: $0).resolvingSymlinksInPath().path }
+    private lazy var startedAs = executablePath.flatMap(ExecutableIdentity.read)
+    private let log = Logger(subsystem: "com.marcogad.islet.fanhelper", category: "update")
     /// Cool: whether the helper holds the fans now (false while macOS has them, below the curve's start).
     private var engaged = false
     /// Cool: since when the CPU has been at or below the release point while engaged.
@@ -99,6 +106,7 @@ final class FanController {
     }
 
     func start() {
+        _ = startedAs   // read before anything can replace the file
         queue.sync { handBack(nil, force: true) }
         let t = DispatchSource.makeTimerSource(queue: queue)
         t.schedule(deadline: .now() + 2, repeating: 2)
@@ -364,6 +372,13 @@ final class FanController {
     func didWake() { lastHeard = Date() }
 
     private func check() {
+        // Checked every tick (2 s), connected or not. The new app reconnects and launchd starts the new helper.
+        if let executablePath, ExecutableIdentity.replaced(started: startedAs, now: ExecutableIdentity.read(executablePath)) {
+            handBack(fans == 1 ? "Dynamic Peninsula was updated, so macOS took the fan back"
+                               : "Dynamic Peninsula was updated, so macOS took the fans back")
+            log.notice("Dynamic Peninsula was updated (\(executablePath, privacy: .public) changed): fans handed back, exiting")
+            exit(0)
+        }
         measureLoad()
         if mode == .capped {
             checkCapped()

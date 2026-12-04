@@ -227,3 +227,30 @@ enum WiFiHelperInput {
         return n >= 1 && n <= 32 && !s.contains("\0")
     }
 }
+
+/// Which file a running program was started from, to notice that the app was replaced under it (owner, 2026-12-03:
+/// an update swaps the whole app, so the helper's path then names a new file). Two readings are the same file when
+/// the device, inode, size and modification time all match.
+struct ExecutableIdentity: Equatable {
+    var device: UInt64
+    var inode: UInt64
+    var size: Int64
+    var modifiedSeconds: Int64
+    var modifiedNanoseconds: Int64
+
+    /// The file at `path` now, or nil when it is gone or can't be read.
+    static func read(_ path: String) -> ExecutableIdentity? {
+        var info = stat()
+        guard stat(path, &info) == 0 else { return nil }
+        return ExecutableIdentity(device: UInt64(info.st_dev), inode: UInt64(info.st_ino), size: Int64(info.st_size),
+                                  modifiedSeconds: Int64(info.st_mtimespec.tv_sec),
+                                  modifiedNanoseconds: Int64(info.st_mtimespec.tv_nsec))
+    }
+
+    /// Whether the file has been replaced: it is gone, or no longer the file `started` read. A reading that failed at
+    /// the start (nil) never counts as replaced, so a helper that couldn't tell never quits on a guess.
+    static func replaced(started: ExecutableIdentity?, now: ExecutableIdentity?) -> Bool {
+        guard let started else { return false }
+        return now != started
+    }
+}
