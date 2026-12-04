@@ -716,7 +716,7 @@ client, as `SMCSensors` already does, with no special rights:
 - **Fans**: `FNum` = 2 (`ui8`). `F0Ac`/`F1Ac` (actual rpm, `flt`) read 0.0 at idle: Apple silicon stops the fans when
   cool. `F0Mn`/`F1Mn` 2317, `F0Mx`/`F1Mx` 7826 rpm. `F0Md` = 3 (`ui8`), `Ftst` = 0.
 - **Temperatures** (`flt`, °C): `Tp01`/`Tp05`/`Tp09` 40.0 (performance cores, they move in steps), `Te05` 44.8
-  (efficiency), `Tg05` 44.4 (GPU), `TCMb` 47.9 / `TCMz` 63.2 (unknown: possibly memory or the SoC). `TC0P` (the Intel
+  (efficiency), `Tg05` 44.4 (GPU), `TCMb` 47.9 / `TCMz` 63.2 (not memory: they follow the cores; see "Memory temperature" below). `TC0P` (the Intel
   CPU key) doesn't exist. The full list of `Tp*`, `Te*`, `Tg*` keys has to be enumerated (SMC key count `#KEY`, then
   read keys by index) rather than hard-coded, since it differs per chip.
 - **Power**: `PSTR` 8.45 W, as in "Battery stats".
@@ -786,6 +786,24 @@ The probe tools were throwaway command-line programs, not kept in the repo.
   (WindowServer, launchd); `/bin/ps -axo pid=,%cpu=,rss=,comm=` lists them all. So `ProcessReader` takes the list and
   CPU from `ps` (its %cpu is a recent average, as Activity Monitor's) and the memory footprint from `proc_pid_rusage`
   where it can, else `ps`'s resident size. Run only while a page shows the lists.
+
+### Memory temperature (2026-12-03, M4 Pro, macOS 27.2)
+
+**No SMC key reads the RAM's temperature, so the app shows none.** A throwaway probe listed every `T*` key (321, 309
+readable; `#KEY`'s count, filtered) and averaged each one over 20 s: at rest, under 8 threads of register-only math
+(cores hot, memory idle), after a minute's cool-down, and under 4 threads copying 512 MB buffers back and forth (memory
+bandwidth at its limit). A memory sensor should rise more in the copying run than in the math one; none did. The Mac
+was already warm at rest (cores 56-72 °C), and the copying also heated the cores (+31 °C), so the runs overlap.
+
+| Key | Math run | Copying run | Likely |
+|---|---|---|---|
+| `TMVR` | +4.5 °C | +1.4 °C | The only "M" key: probably the memory's voltage regulator; follows the package loosely |
+| `TCMb` / `TCMz` | +30 / +28 | +9 / +12 | SoC or core-cluster die temperatures (read 78-101 °C under load) |
+| `Tp2W`/`Tp2T`/`Tp2Q` | +35 | +38 | Core hot spots the copy threads ran on |
+| `TVMr` | -7 | +5 | Not a temperature (read 138 °C once) |
+
+There are no `Tm**` keys on this chip. Still unchecked: whether iStat Menus shows a "Memory" sensor here, which would
+name the key it uses. Showing `TMVR` as "Memory" would label a regulator as the RAM: don't, unless that settles it.
 
 **Fan helper design (1.7, built 2026-11-24, not yet run)**: `SMAppService.daemon(plistName:)` rather than Energy Mode's
 sudoers rule, because the fans need a process that stays and watches: launchd starts it when the app connects (Mach
