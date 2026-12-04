@@ -99,7 +99,7 @@ final class AirflowSim {
             angle[i] = (angle[i] + dt * 360 * Self.turnsPerSecond(rpm[i])).truncatingRemainder(dividingBy: 360)
         }
         let chip = [temps["cpuP"], temps["gpu"]].compactMap { $0 }.max()
-        let sinkTarget = chip.map { $0 - 8 } ?? Self.ambient
+        let sinkTarget = chip.map { $0 - 6 } ?? Self.ambient
         sink = sink.map { $0 + (sinkTarget - $0) * (1 - exp(-dt / 1.2)) } ?? sinkTarget
         strokes = [:]
         guard animate, !lanes.isEmpty, let hs = sink else { return }

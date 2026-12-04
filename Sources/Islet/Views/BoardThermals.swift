@@ -18,12 +18,16 @@ import SwiftUI
 final class BoardThermals {
     static let nodes = 48
     /// Conduction between neighbouring nodes over their heat capacity (per second, in node spacings²).
-    private static let diffusion = 500.0
-    /// Chip → pipe through the cold plate and its thermal paste (s), and the plate's drop (°C).
-    private static let feedTime = 0.4
-    private static let plateDrop = 6.0
-    /// Convection from the fin nodes: hA/C at the fans' minimum speed, scaled by (air speed)^0.8.
-    private static let finLoss = 0.13
+    private static let diffusion = 300.0
+    /// Chip → pipe through the cold plate and its thermal paste (s), and the plate's drop (°C). The plate is copper and
+    /// clamped right onto the chip, so the pipe over it runs only a few degrees under the chip: a red-hot chip makes a
+    /// red-hot pipe (owner, 2026-12-04: "the pipes should get hot").
+    private static let feedTime = 0.15
+    private static let plateDrop = 2.5
+    /// Convection from the fin nodes: hA/C at the fans' minimum speed, scaled by (air speed)^0.8. Small next to the
+    /// pipe's own conduction, as on a real heat pipe: the fin ends run a few degrees under the middle (about 6°C at full
+    /// fans, 3°C at the slowest).
+    private static let finLoss = 0.07
     /// Everywhere else the pipe is wrapped in the case: a small loss.
     private static let otherLoss = 0.01
     /// Parts' colours following their sensors (s).
@@ -111,7 +115,8 @@ final class BoardThermals {
         layoutKind = layout.kind
         pipePoints = Self.resample(layout.pipe, count: Self.nodes)
         pipe = pipePoints.isEmpty ? [] : Array(repeating: 0, count: pipePoints.count)
-        let chip = layout.package ?? .zero
+        // The whole cold plate feeds the pipe, not only the part right over the die.
+        let chip = layout.plate ?? layout.package ?? .zero
         feeds = pipePoints.map { $0.x >= chip.minX && $0.x <= chip.maxX }
         cools = pipePoints.map { p in layout.fins.contains { p.x >= $0.minX && p.x <= $0.maxX } }
     }

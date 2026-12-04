@@ -140,29 +140,44 @@ struct BoardHeatCard: View {
         case .part(let id): layout.parts.first { $0.id == id }?.group
         default: nil
         }
-        return Button(action: explain) {
-            HStack(spacing: 10) {
-                ForEach(groups.filter { $0.2 != nil || $0.0 != .ssd }, id: \.1) { g, name, v in
-                    HStack(spacing: 5) {
-                        Circle().fill(v.map { AnyShapeStyle(BoardColours.colour($0)) } ?? AnyShapeStyle(IsletInk.tertiary)).frame(width: 7, height: 7)
-                        Text(name).foregroundStyle(IsletInk.secondary)
-                        Text(MacStatsFormat.temperature(v)).fontWeight(.semibold).monospacedDigit()
-                            .foregroundStyle(IsletInk.primary)
-                    }
-                    .font(.system(size: 12))
-                    .lineLimit(1)
-                    .fixedSize()
-                    .opacity(lit == nil || lit == g ? 1 : 0.45)
-                    .onContinuousHover { phase in
-                        if case .active = phase { hover = .group(g) } else if hover == .group(g) { hover = nil }
-                    }
-                }
-                Spacer(minLength: 0)
-            }
-            .contentShape(Rectangle())
+        // Each reading keeps its full width, never "182…": when "182 °F" three times over doesn't fit the card, the row
+        // drops the unit letter ("182°", as Weather does). A plain tap explains; a Button's label got squeezed in the panel.
+        return ViewThatFits(in: .horizontal) {
+            readingsRow(groups, lit, short: false)
+            readingsRow(groups, lit, short: true)
         }
-        .buttonStyle(.plain)
+        .contentShape(Rectangle())
+        .onTapGesture(perform: explain)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction(named: "Explain", explain)
         .accessibilityHint("Explains the readings")
+    }
+
+    private func readingsRow(_ groups: [(BoardGroup, String, Double?)], _ lit: BoardGroup?, short: Bool) -> some View {
+        HStack(spacing: short ? 8 : 10) {
+            ForEach(groups.filter { $0.2 != nil || $0.0 != .ssd }, id: \.1) { g, name, v in
+                HStack(spacing: 5) {
+                    Circle().fill(v.map { AnyShapeStyle(BoardColours.colour($0)) } ?? AnyShapeStyle(IsletInk.tertiary)).frame(width: 7, height: 7)
+                    Text(name).foregroundStyle(IsletInk.secondary)
+                    Text(short ? Self.shortTemperature(v) : MacStatsFormat.temperature(v)).fontWeight(.semibold).monospacedDigit()
+                        .foregroundStyle(IsletInk.primary)
+                }
+                .font(.system(size: 12))
+                .lineLimit(1)
+                .fixedSize()
+                .opacity(lit == nil || lit == g ? 1 : 0.45)
+                .onContinuousHover { phase in
+                    if case .active = phase { hover = .group(g) } else if hover == .group(g) { hover = nil }
+                }
+            }
+            Spacer(minLength: 0)
+        }
+    }
+
+    /// "182°" from "182 °F": the unit letter goes, the degree sign stays.
+    static func shortTemperature(_ v: Double?) -> String {
+        MacStatsFormat.temperature(v).replacingOccurrences(of: #"\s*°\s*[CF]"#, with: "°", options: .regularExpression)
     }
 
     private func caption(_ temps: [String: Double], _ t: ThermalSample) -> String {
@@ -467,7 +482,7 @@ private struct BoardPainter {
             // a layer that's then faded, so the joins between nodes don't show.
             let nodes = self.pipe
             var layer = b
-            layer.opacity = 0.7 * sk
+            layer.opacity = 0.92 * sk
             layer.drawLayer { l in
                 for (i, (p, t)) in nodes.enumerated() {
                     var seg = Path()

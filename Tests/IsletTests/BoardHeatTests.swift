@@ -92,4 +92,20 @@ final class BoardHeatTests: XCTestCase {
         // And the fins are cooler than the pipe over the chip.
         XCTAssertLessThan(th.finTemperature(atX: 200) ?? 99, th.pipe[BoardThermals.nodes / 2])
     }
+
+    /// A red-hot chip makes a red-hot pipe (owner, 2026-12-04): the pipe over the chip settles a few degrees under it and
+    /// the fin ends only a few more, cooler with the fans fast than slow.
+    @MainActor func testPipeRunsCloseToTheChip() {
+        func settled(fanSpeed: Double) -> BoardThermals {
+            let th = BoardThermals()
+            th.step(now: 1, layout: .pro, targets: ["cpuP": 83, "gpu": 89], fanSpeed: fanSpeed)
+            return th
+        }
+        let fast = settled(fanSpeed: 2.8), slow = settled(fanSpeed: 1)
+        let mid = BoardThermals.nodes / 2
+        XCTAssertGreaterThan(fast.pipe[mid], 82)
+        XCTAssertLessThan(fast.pipe[mid], 89)
+        XCTAssertGreaterThan(fast.pipe[0], 75)
+        XCTAssertLessThan(fast.pipe[0], slow.pipe[0])
+    }
 }
