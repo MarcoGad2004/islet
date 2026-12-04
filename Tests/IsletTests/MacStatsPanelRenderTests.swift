@@ -4,6 +4,7 @@ import XCTest
 
 /// Renders the Mac Stats panel's pages from live readings to PNGs, to look at the layout without opening the panel.
 /// Only runs when asked: `TEST_RUNNER_MACSTATS_RENDER_DIR=/some/folder xcodebuild test -only-testing:IsletTests/MacStatsPanelRenderTests`.
+/// TEST_RUNNER_MACSTATS_RENDER_FANS=1 draws them as on a one-fan Mac.
 @MainActor
 final class MacStatsPanelRenderTests: XCTestCase {
     func testRenderPages() async throws {
@@ -12,6 +13,9 @@ final class MacStatsPanelRenderTests: XCTestCase {
         defer { PanelHeight.scrolls = true }
         let stats = MacStats.shared
         stats.interval = .seconds(1)
+        // Set fan limit for rendering
+        ThermalReader.fanLimit = ProcessInfo.processInfo.environment["MACSTATS_RENDER_FANS"].flatMap { Int($0) }
+        defer { ThermalReader.fanLimit = nil }
         stats.start()
         stats.wantsProcesses = true
         stats.panelOpen = true // the readings and charts only the open panel takes

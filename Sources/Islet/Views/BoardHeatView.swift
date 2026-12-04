@@ -67,7 +67,7 @@ struct BoardHeatCard: View {
     @State private var introDone = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private var layout: BoardLayout { BoardLayout.layout(for: kind) }
+    private var layout: BoardLayout { BoardLayout.layout(for: kind, chip: stats.specs?.chip) }
 
     var body: some View {
         let t = stats.snapshot.thermal
@@ -140,8 +140,8 @@ struct BoardHeatCard: View {
         case .part(let id): layout.parts.first { $0.id == id }?.group
         default: nil
         }
-        // Each reading keeps its full width, never "182…": when "182 °F" three times over doesn't fit the card, the row
-        // drops the unit letter ("182°", as Weather does). A plain tap explains; a Button's label got squeezed in the panel.
+        // Never "182…": when "182 °F" three times over doesn't fit the card, the row drops the unit letter ("182°", as
+        // Weather does). A plain tap explains.
         return ViewThatFits(in: .horizontal) {
             readingsRow(groups, lit, short: false)
             readingsRow(groups, lit, short: true)
@@ -165,13 +165,22 @@ struct BoardHeatCard: View {
                 }
                 .font(.system(size: 12))
                 .lineLimit(1)
-                .fixedSize()
+                // The full row only counts as fitting at its natural width. The short one is the last resort: it may
+                // shrink a little rather than ask for more than the card has (which pushed the card past the panel).
+                .modifier(ReadingFit(fixed: !short))
                 .opacity(lit == nil || lit == g ? 1 : 0.45)
                 .onContinuousHover { phase in
                     if case .active = phase { hover = .group(g) } else if hover == .group(g) { hover = nil }
                 }
             }
             Spacer(minLength: 0)
+        }
+    }
+
+    private struct ReadingFit: ViewModifier {
+        let fixed: Bool
+        func body(content: Content) -> some View {
+            if fixed { content.fixedSize() } else { content.minimumScaleFactor(0.75) }
         }
     }
 
@@ -192,13 +201,13 @@ struct BoardHeatCard: View {
             var seen = Set<String>()
             return list.filter { seen.insert($0.0).inserted }.map { "\($0.0) \(Self.short(fmt($0.1)))" }.joined(separator: " · ")
         case .thing(let name):
-            if name.hasSuffix(" fan") {
+            if name.hasSuffix(" fan") || name == "Fan" {
                 let i = name.hasPrefix("Right") ? 1 : 0
                 let fans = stats.snapshot.fans
                 guard i < fans.count else { return name }
                 return fans[i].rpm < 1 ? "\(name) · stopped" : "\(name) · \(Self.rpm(fans[i].rpm)) rpm"
             }
-            if name.hasSuffix("heat sink fins"), let e = air.exhaust(name.hasPrefix("Right") ? 1 : 0) {
+            if name.lowercased().hasSuffix("heat sink fins"), let e = air.exhaust(name.hasPrefix("Right") ? 1 : 0) {
                 return "\(name) · air out about \(fmt(e))"
             }
             return name
@@ -308,10 +317,10 @@ private struct BoardDrawing: View {
         }
         for (i, f) in layout.fans.enumerated() {
             let c = f.0.applying(bt)
-            if hypot(q.x - c.x, q.y - c.y) <= f.1 * geo.k { return .thing(i == 0 ? "Left fan" : "Right fan") }
+            if hypot(q.x - c.x, q.y - c.y) <= f.1 * geo.k { return .thing(layout.fans.count == 1 ? "Fan" : (i == 0 ? "Left fan" : "Right fan")) }
         }
         for (i, r) in layout.fins.enumerated() where r.applying(bt).contains(q) {
-            return .thing(i == 0 ? "Left heat sink fins" : "Right heat sink fins")
+            return .thing(layout.fins.count == 1 ? "Heat sink fins" : (i == 0 ? "Left heat sink fins" : "Right heat sink fins"))
         }
         if !layout.pipe.isEmpty, Self.near(q, layout.pipe.map { $0.applying(bt) }, within: layout.pipeWidth / 2 * geo.k) {
             return .thing("Heat pipe")

@@ -165,7 +165,9 @@ final class AirflowSim {
                     q.inFins = false
                     exhaustTemp[fan] = exhaustTemp[fan].map { $0 + (q.temp - $0) * 0.04 } ?? q.temp
                 }
-                q.temp += (amb - q.temp) * ex(2)   // the plume mixes into the room and cools
+                // The plume mixes into the room and cools, but slowly: air that has crossed warm fins is still warm as
+                // it leaves, only a little cooler than the fins (owner, 2026-12-03).
+                q.temp += (amb - q.temp) * ex(10)
             }
             let speed = 95 * max(k, 0.03) * Double(v)
             // A little turbulence, more once the air is free of the case.
@@ -254,6 +256,9 @@ final class AirflowSim {
         c.concatenate(geo.boardTransform)
         for (i, (f, r)) in geo.layout.fans.enumerated() {
             let turn = (i < angle.count ? angle[i] : 0) * .pi / 180
+            // The left fan spins the other way (owner, 2026-12-03), so its blades curve the other way too: a blade's
+            // curve always sweeps back from its spin.
+            let dir: Double = i == 0 ? -1 : 1
             let speed = i < rpm.count ? rpm[i] / 2300 : 0
             // Motion blur: the faster the fan, the more the blades smear behind themselves and the disc fills in.
             let smear = max(0, min(1, (speed - 1) / 2.2))
@@ -265,10 +270,10 @@ final class AirflowSim {
             for (ghost, alpha) in smear > 0 ? [(trail, 0.08), (trail * 0.66, 0.12), (trail * 0.33, 0.18), (0, 0.26 - 0.1 * smear)] : [(0, 0.26)] {
                 var blades = Path()
                 for b in 0..<11 {
-                    let a = Double(b) * 2 * .pi / 11 + turn - ghost
+                    let a = Double(b) * 2 * .pi / 11 + dir * (turn - ghost)
                     let p = { (ang: Double, rr: CGFloat) in CGPoint(x: f.x + CGFloat(cos(ang)) * rr, y: f.y + CGFloat(sin(ang)) * rr) }
                     blades.move(to: p(a, r * 0.32))
-                    blades.addQuadCurve(to: p(a + 0.62, r * 0.9), control: p(a + 0.28, r * 0.66))
+                    blades.addQuadCurve(to: p(a + dir * 0.62, r * 0.9), control: p(a + dir * 0.28, r * 0.66))
                 }
                 c.stroke(blades, with: .color(BoardColours.white(alpha)), style: StrokeStyle(lineWidth: 2.2, lineCap: .round))
             }

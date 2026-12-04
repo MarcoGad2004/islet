@@ -1356,6 +1356,20 @@ mode: it's the Manual slider's far end ("Quietest" to "Full Speed").
 - Intel Macs: Automatic and Quiet work; Cool and Manual need Apple silicon's fan sequence (untested on Intel). A Mac
   without fans has no Fans section (Low Power is already on the battery page).
 
+### One-fan Macs (2.0, owner 2026-12-03)
+
+- Which: the 14″ MacBook Pro with a base M3, M4 or M5 (one fan, notch) and the 13″ with M1 or M2 (one fan, no notch).
+  Mock-ups: <https://claude.ai/artifact/3i2TprXZKJR6ojsR5mn2cj>.
+- Words: wherever Mac Stats means the one fan it says "fan": "Off" over "fan" in the menu bar, the "Fan" row in the
+  panel, "Temperature & Fan", "1 fan" with one bar, "Fan" on the Manual slider, and every note ("macOS runs the
+  fan…"). Two-fan Macs read as before.
+- Board drawing (`BoardKind.proOneFan`, 14″ only): the fan sits on the Mac's left (the MagSafe side, seen from above),
+  the logic board runs on across where Pro and Max models have their right fan, and the one heat pipe goes from the
+  chip to the left fins only. Air comes in on the left only. From iFixit's M3 fan guide, whose photos are taken from
+  underneath and so are mirrored. The M3 has no right Thunderbolt port; the M4 and M5 do. Hovering says "Fan" and
+  "Heat sink fins".
+- The 13″ keeps the plain tiles (no drawing).
+
 ## AirPods case (1.7.1, owner's request, 2026-11-24)
 
 - Only for AirPods that were added (1.7.6, owner's request, 2026-11-28: other people's cases nearby set it off). Under

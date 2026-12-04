@@ -790,7 +790,8 @@ The probe tools were throwaway command-line programs, not kept in the repo.
 **Fan helper design (1.7, built 2026-11-24, not yet run)**: `SMAppService.daemon(plistName:)` rather than Energy Mode's
 sudoers rule, because the fans need a process that stays and watches: launchd starts it when the app connects (Mach
 service `com.marcogad.islet.fanhelper`), relaunches it after a crash (`KeepAlive` `Crashed`), and it exits after a minute
-idle with the fans automatic. The listener only accepts Dynamic Peninsula signed by team L4Y6A9NY9T
+idle with the fans automatic, or within 2 s of the app being replaced by an update (it re-reads its own executable's
+inode, size and mtime each tick, owner 2026-12-03). The listener only accepts Dynamic Peninsula signed by team L4Y6A9NY9T
 (`setConnectionCodeSigningRequirement`), and the app only trusts the helper's identifier. The team in both rules is the
 checker's own (`SecCodeCopySigningInformation`): Debug builds are signed by the development team (L4Y6A9NY9T), releases
 by Developer ID (X9Q5Y948RX), so a fixed team would have shut a release out of its own helper. `make-dmg.sh` signs the
@@ -821,6 +822,29 @@ timeouts.
   with Cool engaged (released before sleep, taken again after the wake when warm); `pmset -g custom` lists both
   sources' `powermode`; High Power on battery on this Mac; quitting restores Energy Mode.
 
+
+### Fans stuck in mode 1 (M4 Pro, Mac16,8, macOS 27.2.1, 2026-12-03)
+
+Fan control stopped working on the owner's Mac: every takeover ended in "macOS didn't hand over the fans", and Cool
+in "Dynamic Peninsula stopped answering". A read-only watcher and two root probes (throwaway, run with sudo) found:
+- **The old hand-back left the fans stuck.** Targets to 0 then `Ftst` = 0 left `F<n>Md` at 1 (not 3 as in the
+  1.7 spike), the fans stopped, nothing running them. Reproduced on purpose by the probe.
+- **The SMC refuses to write a mode a fan already has.** With the fans stuck at 1, `Ftst` = 1 then `F<n>Md` = 1 was
+  refused (result 130) for 25 s straight: the takeover's retries all failed. A target alone was followed at once
+  (0 → 3,000 rpm in 2 s): mode 1 is already the held state.
+- **The SMC refuses a mode change while the fan's target is 0.** `F<n>Md` = 0 (or 3) was refused for 25 s with
+  target 0, but accepted within 0.1 s with the target at 3,000.
+- **Mode 0 hands back.** With the unlock on and a target set, `F<n>Md` = 0 is accepted, and after `Ftst` = 0 the SMC
+  sets the targets itself (2,317–2,643 rpm, following the temperature). From mode 0 a takeover's `F<n>Md` = 1 was
+  accepted at once. Mode 0 goes back to 3 by itself (fans allowed to stop) once the SMC sees no need for them:
+  after 10 min of light use (2,300–3,300 rpm meanwhile) the first time, 2 s after the hand-back when the Mac was
+  cool. A takeover from mode 3 took the usual ~5 s.
+- **A takeover holds the helper's queue** for up to 20 s; the app's check-ins queued behind it, so the helper thought
+  the app was gone and handed back. Check-ins now skip the queue.
+
+So the helper (version 7) takes over leaving fans already in mode 1 as they are, and gives back with `giveBack`: a
+zero target raised to the fan's minimum, `F<n>Md` = 0 while unlocked, then `Ftst` = 0. Its start-up hand-back frees
+fans found stuck.
 
 ### Comfort sensors (M4 Pro, Mac16,8, 2026-12-03)
 
