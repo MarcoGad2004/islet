@@ -204,7 +204,7 @@ final class FanController {
     private func takeOver(request: Int) -> TakeOver {
         // A takeover already started keeps its unlock: writing it again would start the SMC's wait over.
         if !unlocked {
-            guard smc.write("Ftst", [1]) else { return .failed("The fans can't be changed.") }
+            guard smc.write("Ftst", [1]) else { return .failed(fans == 1 ? "The fan can't be changed." : "The fans can't be changed.") }
             unlocked = true
         }
         // The mode is refused for a few seconds after the unlock (about 6 s on an M4 Pro), longer right after the
@@ -217,7 +217,7 @@ final class FanController {
         }
         guard taken else {
             handBack(nil, force: true)
-            return .failed("macOS didn't hand over the fans. Try again in a few seconds.")
+            return .failed(fans == 1 ? "macOS didn't hand over the fan. Try again in a few seconds." : "macOS didn't hand over the fans. Try again in a few seconds.")
         }
         unlocked = false
         return .taken
@@ -402,7 +402,7 @@ final class FanController {
             if Date().timeIntervalSince(lastHeard) > FanHelperInfo.heartbeatTimeout {
                 handBack("Dynamic Peninsula stopped answering")
             } else if let t = cpuAverage(), t >= FanHelperInfo.handBackCelsius {
-                handBack("The Mac got hot, so macOS took the fans back")
+                handBack(fans == 1 ? "The Mac got hot, so macOS took the fan back" : "The Mac got hot, so macOS took the fans back")
             } else if (0..<fans).contains(where: { smc.number("F\($0)Md") != 1 }) {
                 // The SMC can still be putting a fan back to automatic from just before: take it again.
                 for i in 0..<fans { smc.write("F\(i)Md", [1]) }
