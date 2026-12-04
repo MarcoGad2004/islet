@@ -150,8 +150,10 @@ struct BoardHeatCard: View {
                             .foregroundStyle(IsletInk.primary)
                     }
                     .font(.system(size: 12))
+                    // Shrinks a little rather than asking for more than the card has (fixedSize made the row 256 pt wide
+                    // in a 252 pt card, which pushed the whole card past the panel's right edge).
                     .lineLimit(1)
-                    .fixedSize()
+                    .minimumScaleFactor(0.7)
                     .opacity(lit == nil || lit == g ? 1 : 0.45)
                     .onContinuousHover { phase in
                         if case .active = phase { hover = .group(g) } else if hover == .group(g) { hover = nil }
