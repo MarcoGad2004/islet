@@ -354,6 +354,10 @@ struct SMCReading {
 }
 
 final class ThermalReader {
+    /// The render test pretends the Mac has this many fans (MACSTATS_RENDER_FANS), to look at a one-fan Mac's pages
+    /// on a two-fan one. Nil, as always outside that test: every fan the SMC has.
+    nonisolated(unsafe) static var fanLimit: Int?
+
     /// Which SMC keys are which: found once by listing them all (RESEARCH.md "Mac Stats"). Which CPU sensors make the
     /// fairest "CPU" figure is still to be compared with iStat Menus; for now every `Tp`/`Te` key that reads sensibly.
     /// Kept only once the SMC answered: a failed first try (right after waking, say) is tried again, not remembered.
@@ -383,7 +387,7 @@ final class ThermalReader {
         guard full else { return SMCReading(systemWatts: Self.watts(SMCSensors.values(["PSTR"]))) }
         load()
         let keys = keys ?? ([], [], [])
-        let fanCount = fanCount ?? 0
+        let fanCount = min(fanCount ?? 0, Self.fanLimit ?? .max)
         let extra = board ? Array(Set(boardKeys.values.joined()).subtracting(keys.cpu + keys.gpu + keys.ssd)) : []
         let v = SMCSensors.values(keys.cpu + keys.gpu + keys.ssd + extra + fanKeys + ["PSTR"])
         var thermal = ThermalSample(cpuAverage: Self.mean(keys.cpu, v), cpuHottest: Self.hottest(keys.cpu, v),

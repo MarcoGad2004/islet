@@ -311,7 +311,7 @@ struct TemperatureCard: View {
             if !s.fans.isEmpty {
                 Rectangle().fill(IsletColor.separator).frame(height: 1).padding(.horizontal, IsletSpace.m)
                 HStack(spacing: 6) {
-                    Text("Fans").font(IsletFont.headline).foregroundStyle(IsletColor.label)
+                    Text(s.fans.count == 1 ? "Fan" : "Fans").font(IsletFont.headline).foregroundStyle(IsletColor.label)
                     Spacer()
                     // "Off" once when they're all stopped, not "Off · Off rpm".
                     Text(s.fans.allSatisfy { $0.rpm < 1 } ? "Off"

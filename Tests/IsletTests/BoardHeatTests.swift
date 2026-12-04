@@ -6,10 +6,14 @@ final class BoardHeatTests: XCTestCase {
         XCTAssertEqual(BoardDetect.kind(chip: "Apple M4 Pro", fanCount: 2, hasBattery: true), .pro)
         XCTAssertEqual(BoardDetect.kind(chip: "Apple M5", fanCount: 0, hasBattery: true), .air)
         XCTAssertEqual(BoardDetect.kind(chip: "Apple A18 Pro", fanCount: 0, hasBattery: true), .neo)
-        // No drawing: desktops, Intel, the one-fan 13″ Pro.
+        XCTAssertEqual(BoardDetect.kind(chip: "Apple M3", fanCount: 1, hasBattery: true), .proOneFan)
+        XCTAssertEqual(BoardDetect.kind(chip: "Apple M4", fanCount: 1, hasBattery: true), .proOneFan)
+        XCTAssertEqual(BoardDetect.kind(chip: "Apple M5", fanCount: 1, hasBattery: true), .proOneFan)
+        // No drawing: desktops, Intel, the one-fan 13″ Pro (M1 or M2).
         XCTAssertNil(BoardDetect.kind(chip: "Apple M4 Pro", fanCount: 1, hasBattery: false))
         XCTAssertNil(BoardDetect.kind(chip: "Intel(R) Core(TM) i9", fanCount: 2, hasBattery: true))
         XCTAssertNil(BoardDetect.kind(chip: "Apple M2", fanCount: 1, hasBattery: true))
+        XCTAssertNil(BoardDetect.kind(chip: "Apple M1", fanCount: 1, hasBattery: true))
         XCTAssertNil(BoardDetect.kind(chip: nil, fanCount: 2, hasBattery: true))
     }
 
@@ -46,8 +50,30 @@ final class BoardHeatTests: XCTestCase {
         XCTAssertEqual(BoardSensors.temperature(of: l.parts.first { $0.id == "ssd2" }!, in: l, ["ssd": 40]), 40)
     }
 
+    /// The one-fan 14″ (owner, 2026-12-03): one fan on the left, the pipe from the chip to its fins only, no right Thunderbolt port on the M3.
+    func testOneFanLayout() {
+        let l = BoardLayout.layout(for: .proOneFan, chip: "Apple M4")
+        XCTAssertEqual(l.fans.count, 1)
+        XCTAssertEqual(l.fins.count, 1)
+        XCTAssertFalse(l.air.isEmpty)
+        for route in l.air where route.fan != 0 {
+            XCTFail("Route should have fan == 0")
+        }
+        XCTAssertTrue(l.plate!.contains(l.pipe.last!))
+        XCTAssertTrue(l.fans[0].0.x < 500)
+        XCTAssertTrue(l.parts.contains { $0.id == "tbR" })
+
+        let lM3 = BoardLayout.layout(for: .proOneFan, chip: "Apple M3")
+        XCTAssertFalse(lM3.parts.contains { $0.id == "tbR" })
+        XCTAssertFalse(lM3.portsRight.contains { $0.name == "Thunderbolt" })
+
+        let pro = BoardLayout.pro
+        XCTAssertEqual(pro.fans.count, 2)
+        XCTAssertEqual(pro.fins.count, 2)
+    }
+
     func testLayouts() {
-        for kind in [BoardKind.pro, .air, .neo] {
+        for kind in [BoardKind.pro, .proOneFan, .air, .neo] {
             let l = BoardLayout.layout(for: kind)
             XCTAssertEqual(Set(l.parts.map(\.id)).count, l.parts.count, "\(kind): part ids are unique")
             XCTAssertGreaterThan(l.outline { $0 }.count, 6)
@@ -91,5 +117,25 @@ final class BoardHeatTests: XCTestCase {
         XCTAssertGreaterThan(end, 0)
         // And the fins are cooler than the pipe over the chip.
         XCTAssertLessThan(th.finTemperature(atX: 200) ?? 99, th.pipe[BoardThermals.nodes / 2])
+    }
+
+    /// The one-fan pipe ends over the chip: nodes there are fed, the fins' nodes cool, and heat still travels chip to fins.
+    @MainActor func testOneFanPipeWarmsFromTheChipToTheLeftFins() {
+        let th = BoardThermals()
+        let l = BoardLayout.layout(for: .proOneFan, chip: "Apple M4")
+        th.step(now: 1, layout: l, targets: ["cpuP": 50, "gpu": 45], fanSpeed: 1)
+        let cool = th.pipe
+        XCTAssertEqual(cool.count, BoardThermals.nodes)
+        // The chip jumps 30°C. The pipe is longer between the chip and the fins than on the Pro, so give the heat 2 s.
+        for k in 1...20 { th.step(now: 1 + 0.1 * Double(k), layout: l, targets: ["cpuP": 80, "gpu": 45], fanSpeed: 1) }
+        let n = BoardThermals.nodes
+        // The end over the chip warms most, the middle less, and the fins' end warms too once the heat arrives.
+        let chipEnd = th.pipe[n - 1] - cool[n - 1], mid = th.pipe[n / 2] - cool[n / 2], finEnd = th.pipe[0] - cool[0]
+        XCTAssertGreaterThan(chipEnd, mid)
+        XCTAssertGreaterThan(mid, finEnd)
+        XCTAssertGreaterThan(finEnd, 0)
+        // The one fin stack is cooler than the pipe over the chip, and there is none on the right.
+        XCTAssertLessThan(th.finTemperature(atX: 250) ?? 99, th.pipe[n - 1])
+        XCTAssertEqual(th.finTemperature(atX: 750), th.finTemperature(atX: 345))
     }
 }

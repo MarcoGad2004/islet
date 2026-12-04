@@ -14,6 +14,9 @@ enum BoardKind: String, Sendable, Equatable {
     case air
     /// MacBook Pro 14″ and 16″ (two fans): the M1 Pro through M5 generations share this inside.
     case pro
+
+    /// MacBook Pro 14″ with a base chip (M3 and later): one fan, on the left, and the board across the right.
+    case proOneFan
     /// MacBook Neo (A-series, fanless).
     case neo
 }
@@ -128,11 +131,13 @@ private func steps(_ start: CGPoint, _ moves: [(Character, CGFloat)], _ x: (CGFl
 // MARK: - The layouts
 
 extension BoardLayout {
-    static func layout(for kind: BoardKind) -> BoardLayout {
+    /// `chip` decides the M3's missing right Thunderbolt port.
+    static func layout(for kind: BoardKind, chip: String? = nil) -> BoardLayout {
         switch kind {
         case .pro: pro
         case .air: air
         case .neo: neo
+        case .proOneFan: proOneFan(rightThunderbolt: !(chip?.hasPrefix("Apple M3") ?? false))
         }
     }
 
@@ -203,6 +208,45 @@ extension BoardLayout {
         l.air = routes
         return l
     }()
+
+    /// MacBook Pro 14″ with a base M3/M4/M5: one fan on the Mac's left, MagSafe side; the logic board runs on across where
+    /// the Pro and Max models have their right fan; one heat pipe from the chip to the left fin stack. Comes from iFixit's
+    /// M3 fan guide whose photos are taken from underneath and so mirrored (its step 36 puts the left speaker's connector
+    /// on the right of the board). The M3 has no right Thunderbolt port.
+    static func proOneFan(rightThunderbolt: Bool) -> BoardLayout {
+        let parts = pro.parts.map { p in
+            if p.id == "ssd1" { return R("ssd1", .ssd, "Storage (NAND) 1", 690, 130, 78, 56) }
+            if p.id == "ssd2" { return R("ssd2", .ssd, "Storage (NAND) 2", 782, 130, 78, 56) }
+            return p
+        }.filter { rightThunderbolt || $0.id != "tbR" }
+        var l = BoardLayout(
+            kind: .proOneFan,
+            outline: { x in
+                var p = steps(CGPoint(x: 24, y: 40), [("H", 138), ("V", 250)], x)
+                p += arc(CGPoint(x: 246, y: 250), 108, from: 180, to: 0)
+                p += steps(CGPoint(x: 354, y: 250), [("V", 99), ("H", 862), ("V", 40), ("H", 976), ("V", 409), ("H", 24)], x).dropFirst()
+                return p
+            },
+            bounds: pro.bounds,
+            parts: parts
+        )
+        l.trackpad = pro.trackpad
+        l.speakers = pro.speakers
+        l.package = pro.package
+        l.plate = pro.plate
+        l.pipeWidth = pro.pipeWidth
+        l.antenna = pro.antenna
+        l.screws = pro.screws
+        l.portsLeft = pro.portsLeft
+        l.fanInY = pro.fanInY
+        l.air = pro.air.filter { $0.fan == 0 }
+        l.fins = [rect([153, 100, 192, 26])]
+        l.fans = [(CGPoint(x: 246, y: 250), 98)]
+        l.pipe = [CGPoint(x: 150, y: 138), CGPoint(x: 330, y: 138)] + cubicPoints(CGPoint(x: 330, y: 138), CGPoint(x: 400, y: 138), CGPoint(x: 420, y: 206), CGPoint(x: 500, y: 206))
+        l.connectors = pro.connectors.filter { $0.origin.x != 570 || $0.origin.y != 100 }
+        l.portsRight = pro.portsRight.filter { rightThunderbolt || $0.name != "Thunderbolt" }
+        return l
+    }
 
     /// MacBook Air 13″/15″ (from the X-ray of the 15″): the board along the hinge under one spreader, the chip just left
     /// of centre, power toward the ports, speakers in slots at the hinge.
@@ -312,12 +356,13 @@ struct BoardGeometry: Sendable {
 // MARK: - Which Mac this is
 
 enum BoardDetect {
-    /// The drawing for this Mac, or nil for one without a layout (Intel, desktops, the 13″ MacBook Pro with one fan).
+    /// The drawing for this Mac, or nil for one without a layout (Intel, desktops, the 13″ MacBook Pro with M1/M2).
     static func kind(chip: String?, fanCount: Int, hasBattery: Bool = laptop) -> BoardKind? {
         guard hasBattery, let chip, chip.hasPrefix("Apple") else { return nil }
         if chip.hasPrefix("Apple A") { return fanCount == 0 ? .neo : nil }
         switch fanCount {
         case 0: return .air
+        case 1: return chip == "Apple M1" || chip == "Apple M2" ? nil : .proOneFan
         case 2: return .pro
         default: return nil
         }

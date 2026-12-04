@@ -294,7 +294,7 @@ final class FanControl {
                 guard let self, sent == self.request else { return }
                 self.busy = false
                 if !ok {
-                    self.note = message ?? "The fans couldn't be changed."
+                    self.note = message ?? (MacStats.shared.oneFan ? "The fan couldn't be changed." : "The fans couldn't be changed.")
                     self.mode = .automatic
                     self.stopHeartbeat()
                 }
@@ -364,7 +364,7 @@ final class FanControl {
                     self.helperVersionChecked = false
                     if self.mode != .automatic {
                         self.mode = .automatic
-                        self.note = "The fan helper stopped, so macOS has the fans again."
+                        self.note = MacStats.shared.oneFan ? "The fan helper stopped, so macOS has the fan again." : "The fan helper stopped, so macOS has the fans again."
                         self.onHandedBack?()
                     }
                     self.busy = false

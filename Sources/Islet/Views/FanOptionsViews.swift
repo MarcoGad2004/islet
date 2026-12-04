@@ -115,13 +115,13 @@ struct FanCoolOptions: View {
     var body: some View {
         VStack(spacing: 0) {
             FanRow(icon: "bolt.fill", tint: Color(hex: 0x64D2FF), title: "Get ahead of heat",
-                   info: "When the chip stays busy, the fans start rising right away instead of waiting for the heat to arrive a few seconds later.") {
+                   info: MacStats.shared.oneFan ? "When the chip stays busy, the fan starts rising right away instead of waiting for the heat to arrive a few seconds later." : "When the chip stays busy, the fans start rising right away instead of waiting for the heat to arrive a few seconds later.") {
                 FanSwitch(title: "Get ahead of heat", isOn: Binding(get: { profiles.preCool }, set: { profiles.setPreCool($0) }))
             }
             FanRowDivider()
             FanRow(icon: "laptopcomputer", tint: IsletInk.primary, title: "Keep cool",
                    info: profiles.comfort
-                       ? "Case: steers by the case near the palm rests, so the Mac stays pleasant to touch. The chip can run warmer while the case is cool, and still gets the fans if it nears its limits."
+                       ? (MacStats.shared.oneFan ? "Case: steers by the case near the palm rests, so the Mac stays pleasant to touch. The chip can run warmer while the case is cool, and still gets the fan if it nears its limits." : "Case: steers by the case near the palm rests, so the Mac stays pleasant to touch. The chip can run warmer while the case is cool, and still gets the fans if it nears its limits.")
                        : "Chip: steers by the chip's hot spots, the battery and the SSD. The coolest chip, even when the case already feels fine.") {
                 FanMiniSwitch(options: ["Chip", "Case"], selected: profiles.comfort ? 1 : 0, width: 100) { profiles.setComfort($0 == 1) }
             }
@@ -130,7 +130,7 @@ struct FanCoolOptions: View {
                 FanRow(icon: "hare.fill", tint: Color(hex: 0xFF9F0A), title: "Also use High Power",
                        info: profiles.highPowerAdapterOnly
                            ? "On this Mac High Power only works on the power adapter. Off again when you leave Cool."
-                           : "Lets the chip run faster for longer, with the fans ready for it. Uses more battery. Off again when you leave Cool.") {
+                           : (MacStats.shared.oneFan ? "Lets the chip run faster for longer, with the fan ready for it. Uses more battery. Off again when you leave Cool." : "Lets the chip run faster for longer, with the fans ready for it. Uses more battery. Off again when you leave Cool.")) {
                     if profiles.busy { ProgressView().controlSize(.mini) }
                     FanSwitch(title: "Also use High Power", isOn: Binding(get: { profiles.highPower }, set: { profiles.setHighPower($0) }))
                         .disabled(profiles.busy)
@@ -164,7 +164,7 @@ struct FanQuietHours: View {
             if open {
                 VStack(spacing: 0) {
                     FanRowDivider()
-                    FanRow(title: "On", info: "At set times the fans stay under a speed you choose, whatever the profile. For late nights, meetings and recordings.") {
+                    FanRow(title: "On", info: (MacStats.shared.oneFan ? "At set times the fan stays under a speed you choose, whatever the profile. For late nights, meetings and recordings." : "At set times the fans stay under a speed you choose, whatever the profile. For late nights, meetings and recordings.")) {
                         FanSwitch(title: "Quiet hours", isOn: Binding(get: { q.on }, set: { on in var n = q; n.on = on; profiles.setQuietHours(n) }))
                     }
                     FanRowDivider()
@@ -181,7 +181,7 @@ struct FanQuietHours: View {
                     FanRowDivider()
                     let cap = dragging ?? min(max(q.cap, range.lowerBound), range.upperBound)
                     VStack(spacing: 2) {
-                        FanRow(title: "Fans no faster than",
+                        FanRow(title: (MacStats.shared.oneFan ? "Fan no faster than" : "Fans no faster than"),
                                info: "The limit lifts if the CPU reaches \(MacStatsFormat.temperature(FanHelperInfo.handBackCelsius)), so the Mac never overheats.") {
                             Text(MacStatsFormat.rpm(cap) + (MacStatsFormat.noise(rpm: cap, min: range.lowerBound).map { " · \($0.word.lowercased())" } ?? ""))
                                 .font(.system(size: 12)).monospacedDigit().foregroundStyle(IsletInk.primary)
@@ -203,7 +203,7 @@ struct FanQuietHours: View {
     /// "10 PM – 8 AM", "Holding the fans down", or "Off".
     private func summary(_ q: FanSituations.QuietHours) -> String {
         guard q.on else { return "Off" }
-        if profiles.quietNow && FanControl.shared.capped { return "Holding the fans down" }
+        if profiles.quietNow && FanControl.shared.capped { return (MacStats.shared.oneFan ? "Holding the fan down" : "Holding the fans down") }
         return "\(Self.time(q.from)) – \(Self.time(q.to))" + (profiles.quietNow ? " · now" : "")
     }
 

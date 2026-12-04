@@ -300,3 +300,8 @@ struct LevelHold: Sendable, Equatable {
         return level
     }
 }
+
+/// One fan (the 14″ MacBook Pro with a base chip, or the 13″ with M1 or M2): the words say "the fan" (owner, 2026-12-03).
+extension MacStats {
+    var oneFan: Bool { snapshot.fans.count == 1 }
+}

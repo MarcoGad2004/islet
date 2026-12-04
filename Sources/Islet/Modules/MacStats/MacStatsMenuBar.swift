@@ -126,13 +126,15 @@ struct MacStatsMenuBarContent: Equatable {
     struct Readout: Equatable {
         var text: String
         var level: StatLevel
-        /// Under the number: "rpm", "manual" while fan control holds the fans, or "fans" under "Off".
+        /// Under the number: "rpm", "manual" while fan control holds the fans, or "fans" ("fan" on a one-fan Mac) under "Off".
         var unit: String? = nil
     }
 
     var temperature: Readout?
     var power: Readout?
     var fan: Readout?
+    /// One fan: "fan" under "Off", and "Fan" when spoken.
+    var oneFan = false
     var fansHeld = false
     var bars: [Bar] = []
 
@@ -153,7 +155,8 @@ struct MacStatsMenuBarContent: Equatable {
                 c.power = Readout(text: "\(Int(w.rounded())) W", level: .normal)
             }
             if on(MacStatsSettings.fan), let fan = s.fastestFan {
-                c.fan = fan.rpm < 1 ? Readout(text: "Off", level: .normal, unit: "fans")
+                c.oneFan = s.fans.count == 1
+                c.fan = fan.rpm < 1 ? Readout(text: "Off", level: .normal, unit: c.oneFan ? "fan" : "fans")
                     : Readout(text: rpm(fan.rpm), level: .normal, unit: profileUnit ?? (s.fansHeld ? heldUnit : "rpm"))
                 c.fansHeld = s.fansHeld
             }
@@ -202,7 +205,7 @@ struct MacStatsMenuBarContent: Equatable {
         var parts = bars.map { "\(names[$0.part]!) \(Int(($0.value * 100).rounded()))%" }
         if let t = temperature { parts.append("Temperature \(t.text)") }
         if let p = power { parts.append("Power \(p.text)") }
-        if let f = fan { parts.append(f.text == "Off" ? "Fans off" : "Fans \(f.text) rpm" + (fansHeld ? ", set by you" : "")) }
+        if let f = fan { parts.append(f.text == "Off" ? (oneFan ? "Fan off" : "Fans off") : (oneFan ? "Fan \(f.text) rpm" : "Fans \(f.text) rpm") + (fansHeld ? ", set by you" : "")) }
         return parts.joined(separator: ", ")
     }
 }

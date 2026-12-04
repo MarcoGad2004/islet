@@ -110,7 +110,7 @@ struct MacStatsSettingsPage: View {
 
             Section {
                 Toggle(isOn: $fanControl) {
-                    SettingsLabel("Let me control the fans", "Lets the Cool and Manual fan profiles change the fans, on the Temperature & Fans page. They go back to Automatic when Dynamic Peninsula quits, and macOS takes over if the Mac gets too hot.")
+                    SettingsLabel(MacStats.shared.oneFan ? "Let me control the fan" : "Let me control the fans", MacStats.shared.oneFan ? "Lets the Cool and Manual fan profiles change the fan, on the Temperature & Fan page. It goes back to Automatic when Dynamic Peninsula quits, and macOS takes over if the Mac gets too hot." : "Lets the Cool and Manual fan profiles change the fans, on the Temperature & Fans page. They go back to Automatic when Dynamic Peninsula quits, and macOS takes over if the Mac gets too hot.")
                 }
                 .onChange(of: fanControl) { _, on in if !on { FanProfiles.shared.fansTakenAway() } }
                 if fanControl {
