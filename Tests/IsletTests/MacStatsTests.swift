@@ -70,6 +70,17 @@ final class MacStatsTests: XCTestCase {
         XCTAssertNil(ThermalReader.mean(["Tg01"], v))
     }
 
+    /// Every core powered down at deep idle reads placeholders: the last real figure stays instead of vanishing.
+    func testSleepingSensorsKeepTheLastReading() {
+        let asleep = ["Tp01": 1.5, "Te05": 0, "Tg05": 44]
+        let now = ThermalSample(cpuAverage: ThermalReader.mean(["Tp01", "Te05"], asleep),
+                                gpuAverage: ThermalReader.mean(["Tg05"], asleep))
+        XCTAssertNil(now.cpuAverage)
+        let held = ThermalReader.held(now, last: ThermalSample(cpuAverage: 36, gpuAverage: 40))
+        XCTAssertEqual(held.cpuAverage, 36)
+        XCTAssertEqual(held.gpuAverage, 44)
+    }
+
     func testLevels() {
         XCTAssertEqual(StatLevel(load: 0.7), .normal)
         XCTAssertEqual(StatLevel(load: 0.71), .warning)

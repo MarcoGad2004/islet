@@ -59,6 +59,7 @@ A redesign that makes the notch feel like part of macOS: new Controls, smoother 
 - **Dragging a slider out of the panel closed it.** Dragging volume, brightness or the timeline past the panel's edge no longer starts it closing while you still hold the button.
 
 - **Dynamic Peninsula's own cache grew with every update.** macOS kept a compiled copy of the face models for each version installed, up to hundreds of MB. Old copies are now removed when a new version first opens.
+- **The menu bar temperature disappeared when the Mac sat idle**, and came back only once the Stats panel was opened. With every core asleep the chip's sensors give no reading for a moment; the last real temperature now stays until they read again.
 - **The menu bar battery stayed white at 20%.** It now turns red at 20% on battery, like every other battery in the app.
 - **The battery in the Battery panel looked dim.** It is now the menu bar battery drawn bigger: a solid white charge (black on light glass), green while charging, red at 20%, yellow in Low Power Mode, with the same bolt or plug.
 - **The charge limit could disappear on battery.** macOS sometimes doesn't list it while the Mac is unplugged; the last limit seen is now kept until you're back on the charger.
