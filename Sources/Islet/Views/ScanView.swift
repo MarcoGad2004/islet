@@ -2,8 +2,9 @@ import SwiftUI
 
 /// The face scan, in the wide notch expanded downward so the padlock stays visible in the right wing.
 /// The line-drawn face (`FaceGlyph`, owner 2026-11-24, replacing the dot grid in a ring): grey and breathing while it
-/// looks, cyan once a face is in view, blinking when it asks for a blink. A match turns it into a green check, which
-/// then flies to the left wing while the right-hand padlock opens. No match: red, with a shake.
+/// looks, cyan once a face is in view, blinking when it asks for a blink. A match rounds the brackets into a ring that
+/// spins and gets a check (2.0, `SuccessGlyph`); the circled check then flies to the left wing while the right-hand
+/// padlock opens. No match: red, with a shake.
 struct ScanView: View {
     let model: ScanModel
     let notchWidth: CGFloat
@@ -33,7 +34,7 @@ struct ScanView: View {
             // Wings row: the padlock (closed until the match) on the right, the check's landing spot on the left.
             HStack(spacing: 0) {
                 ZStack {
-                    CheckMark()
+                    CircledCheck()
                         .opacity(model.flown ? 1 : 0)
                         .scaleEffect(model.flown ? 1 : 0.5)
                         .animation(IsletMotion.pop.delay(model.flown ? 0.28 : 0), value: model.flown)
@@ -52,13 +53,13 @@ struct ScanView: View {
                               blinking: model.phase == .looking && model.challenge == .blink,
                               breathing: model.phase == .looking && model.challenge == nil
                                   && (!model.faceVisible || model.step == .recognizing),
-                              checked: matched)
+                              checkedAt: matched ? model.matchedAt : nil)
                         .modifier(ShakeEffect(shakes: CGFloat(model.shakes)))
                         .opacity(model.flown ? 0 : 1)
                         .animation(IsletSpring.exit.animation.delay(model.flown ? 0.32 : 0), value: model.flown)
                 }
                 .frame(width: ringSize, height: ringSize)
-                .scaleEffect(model.flown ? 0.43 : 1)
+                .scaleEffect(model.flown ? 0.24 : 1) // the ring lands the size of the wing's circled check
                 .offset(model.flown ? fly : .zero)
                 .animation(IsletSpring.glide.animation, value: model.flown)
                 .animation(IsletSpring.smooth.animation, value: model.phase)

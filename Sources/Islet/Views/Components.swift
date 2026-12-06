@@ -416,7 +416,7 @@ struct CheckMark: View {
     }
 }
 
-/// Green check that pops in from scale 0 with overshoot (0.4 s).
+/// Green circled check that pops in from scale 0 with overshoot (0.4 s).
 struct CheckPop: View {
     var start: Date
     var delay: Double = 0.8
@@ -425,7 +425,7 @@ struct CheckPop: View {
             let x = min(max((ctx.date.timeIntervalSince(start) - delay) / 0.4, 0), 1)
             let c1 = 1.70158, c3 = c1 + 1
             let s = x == 0 ? 0 : 1 + c3 * pow(x - 1, 3) + c1 * pow(x - 1, 2) // easeOutBack
-            CheckMark().scaleEffect(s)
+            CircledCheck().scaleEffect(s) // 2.0: every unlock ends on the circled check
         }
     }
 }
