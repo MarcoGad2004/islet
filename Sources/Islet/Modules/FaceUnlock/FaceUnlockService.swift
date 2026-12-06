@@ -113,13 +113,13 @@ final class FaceUnlockService {
     private var observers: [(NotificationCenter, NSObjectProtocol)] = []
     /// The Touch ID tile over the key (2.0) and the log watcher that tells it a finger landed or Touch ID opened the
     /// Mac. Both run only while the screen is locked and awake.
-    private let touchCorner = TouchIDCorner()
-    private lazy var touchWatcher = TouchIDWatcher { [weak self] event in
+    @ObservationIgnored private let touchCorner = TouchIDCorner()
+    @ObservationIgnored private lazy var touchWatcher = TouchIDWatcher { [weak self] event in
         Task { @MainActor in self?.touchEvent(event) }
     }
     /// macOS wants the password before Touch ID (after a restart or a long sleep): no tile until the next unlock.
     private var touchIDBlocked = false
-    private var watcherStopTask: Task<Void, Never>?
+    @ObservationIgnored private var watcherStopTask: Task<Void, Never>?
     private var keyMonitor: Any?
 
     init(owner: FaceUnlockCoordinator, island: IslandStore) {
