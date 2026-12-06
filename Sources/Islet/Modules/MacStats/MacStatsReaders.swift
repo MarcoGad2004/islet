@@ -365,6 +365,8 @@ final class ThermalReader {
     private var fanCount: Int?
     private var fanKeys: [String] = []
     private var boardKeys: [String: [String]] = [:]
+    /// The figures from the last reading, to stand in for any that give nothing (`held`).
+    private var lastThermal = ThermalSample()
 
     private func load() {
         if keys == nil {
@@ -395,11 +397,30 @@ final class ThermalReader {
                                     ssd: Self.mean(keys.ssd, v),
                                     hotSpots: FanCurve.reading((keys.cpu + keys.gpu).compactMap { v[$0] }))
         if board { thermal.board = BoardSensors.readings(boardKeys, v) }
+        // The SMC answered (its draw or a fan): fill any figure that gave nothing from the last one that did.
+        if !v.isEmpty { thermal = Self.held(thermal, last: lastThermal) }
+        lastThermal = thermal
         let fans = (0..<fanCount).compactMap { i -> FanSample? in
             guard let rpm = v["F\(i)Ac"] else { return nil }
             return FanSample(rpm: max(rpm, 0), min: v["F\(i)Mn"] ?? 0, max: v["F\(i)Mx"] ?? 0)
         }
         return SMCReading(thermal: thermal, fans: fans, fansHeld: (v["Ftst"] ?? 0) == 1, systemWatts: Self.watts(v))
+    }
+
+    /// `now`, with each figure that gave nothing taken from `last`. At deep idle with the panel closed every core can
+    /// be powered down at once, and a powered-down core's sensors read placeholders (0–5°C, RESEARCH.md "Board heat
+    /// map sensors") that the 10–130°C filter drops: the CPU figure then came out empty and the menu bar's
+    /// temperature vanished until something (opening the panel, say) woke a core. The last real reading stands in
+    /// until a sensor reads again; a sleeping core is idle, so it's a fair figure.
+    static func held(_ now: ThermalSample, last: ThermalSample) -> ThermalSample {
+        var t = now
+        t.cpuAverage = now.cpuAverage ?? last.cpuAverage
+        t.cpuHottest = now.cpuHottest ?? last.cpuHottest
+        t.gpuAverage = now.gpuAverage ?? last.gpuAverage
+        t.gpuHottest = now.gpuHottest ?? last.gpuHottest
+        t.ssd = now.ssd ?? last.ssd
+        t.hotSpots = now.hotSpots ?? last.hotSpots
+        return t
     }
 
     /// `PSTR` as `SMCSensors.power()` reads it: not below 0.
