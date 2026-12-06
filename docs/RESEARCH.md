@@ -1016,3 +1016,19 @@ what colours each part of the Temperature & Fans board drawing (`BoardSensors`):
   unknown, perhaps air near the fans; `Ta01`–`Ta0S` read 8.3 (unused). `TD*` 24–34°C barely move: unknown board spots.
 - **Nothing for memory or the ports**: those parts stay grey and show only their name.
 
+## Touch ID unlock and finger-on (2.0, 2026-12-06, macOS 27.2, owner's 14-inch MacBook Pro)
+
+macOS has no public notice that says Touch ID opened the Mac; apps only get `com.apple.screenIsUnlocked`. The unified
+log tells it apart, readable by the logged-in user with `/usr/bin/log` (no sudo; the app isn't sandboxed):
+
+- loginwindow (`com.apple.loginwindow.logging`, Standard, Default level), 20-100 ms before screenIsUnlocked:
+  `... _authSuccessUsingPassword:forUser:] | Screen unlock succeeded via auth service: la, ...` for Touch ID and
+  `... | Screen unlock succeeded using password, ...` for a typed password (the method name says "Password" for both).
+- coreauthd (`com.apple.LocalAuthentication`, Default): `MechanismTouchId[..](run) has received finger-on` /
+  `finger-off`, 0.4-0.9 s before the unlock, but only while a Touch ID match is running (lock screen or a prompt).
+- biometrickitd: `matchResult:timestamp: MATCH 501: <uuid>`. A rejected finger wasn't observed yet.
+- After a long sleep or restart loginwindow logs `Keybag is locked, setting promptForPassword = YES`: Touch ID can't
+  open the Mac then.
+
+`TouchIDWatcher` runs `log stream --style ndjson` with those predicates only while the screen is locked and awake.
+

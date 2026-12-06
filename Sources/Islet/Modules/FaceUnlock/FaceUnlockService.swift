@@ -56,8 +56,9 @@ final class FaceUnlockService {
     private static let enabledKey = "faceUnlockEnabled"
     private static let rejectedKey = "faceUnlockPasswordRejected"
     private static let maxAttempts = 3
-    /// Match -> check flies at 0.65 s (the shape folds into the wide bar) -> hold ~2 s -> disappear.
-    private static let sequenceLength = 0.65 + 0.5 + 2.0
+    /// Match -> ring, spin and check (2.0) -> the circled check flies (the shape folds into the wide bar) -> hold
+    /// ~1.5 s -> disappear.
+    private static let sequenceLength = FaceGlyph.successDone + 0.5 + 1.5
     private static let log = Logger(subsystem: "com.marcogad.islet", category: "unlock")
     /// No face in front of the camera for this long: say so and stop.
     private static let noFaceSeconds = 10.0
@@ -110,6 +111,15 @@ final class FaceUnlockService {
     private var scanGeneration = 0
     private var brightened = false
     private var observers: [(NotificationCenter, NSObjectProtocol)] = []
+    /// The Touch ID tile over the key (2.0) and the log watcher that tells it a finger landed or Touch ID opened the
+    /// Mac. Both run only while the screen is locked and awake.
+    @ObservationIgnored private let touchCorner = TouchIDCorner()
+    @ObservationIgnored private lazy var touchWatcher = TouchIDWatcher { [weak self] event in
+        Task { @MainActor in self?.touchEvent(event) }
+    }
+    /// macOS wants the password before Touch ID (after a restart or a long sleep): no tile until the next unlock.
+    private var touchIDBlocked = false
+    @ObservationIgnored private var watcherStopTask: Task<Void, Never>?
     private var keyMonitor: Any?
 
     init(owner: FaceUnlockCoordinator, island: IslandStore) {
@@ -154,6 +164,34 @@ final class FaceUnlockService {
     private func syncLockScreen() {
         island.setLockScreen(locked && screenAwake)
         island.setLockHint(locked && screenAwake && needsKey && !screensaverRunning && model == nil && canScan)
+        syncTouchID()
+    }
+
+    // MARK: Touch ID tile
+
+    private func syncTouchID() {
+        let watching = locked && screenAwake && !screensaverRunning
+        if watching {
+            watcherStopTask?.cancel(); watcherStopTask = nil
+            touchWatcher.start()
+        } else if locked {
+            touchWatcher.stop() // screen asleep or the screensaver: nothing to show
+        }
+        // A face scan has the stage; the tile steps aside until it ends.
+        if watching && !touchIDBlocked && model == nil { touchCorner.setShown(true) }
+        else if locked { touchCorner.setShown(false) } // once unlocked, `unlocked(grace:)` decides
+    }
+
+    private func touchEvent(_ event: TouchIDWatcher.Event) {
+        Self.log.info("touchid \(String(describing: event), privacy: .public)")
+        switch event {
+        case .fingerOn: touchCorner.reading()
+        case .fingerOff, .match: break
+        case .noMatch: touchCorner.missed()
+        case .unlockedWithTouchID: touchCorner.matched()
+        case .unlockedWithPassword: touchCorner.setShown(false)
+        case .passwordRequired: touchIDBlocked = true; syncTouchID()
+        }
     }
 
     /// Everything face unlock needs, apart from the lock state.
@@ -198,6 +236,16 @@ final class FaceUnlockService {
         needsKey = false
         syncLockScreen()
         unlockWaiter?.resume(returning: true); unlockWaiter = nil
+        // loginwindow says which way it opened just before this notice; the log can deliver it a moment later.
+        // The tile waits for it (it plays or slips away), then the watcher stops.
+        touchIDBlocked = false
+        touchCorner.unlocked(grace: 0.8)
+        watcherStopTask?.cancel()
+        watcherStopTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(1.5))
+            guard let self, !Task.isCancelled, !self.locked else { return }
+            self.touchWatcher.stop()
+        }
         if model?.matchedAt != nil, !simulated {
             // The password went in and the Mac opened: the live sample really was the owner.
             if let sample = pendingLearn {
@@ -213,7 +261,7 @@ final class FaceUnlockService {
         }
         pendingLearn = nil; pendingScore = nil; pendingPulse = nil; lastMiss = nil
         if let model, let matched = model.matchedAt {
-            // Face unlock: the scan sequence is the unlock animation. Let it finish (1.8 s from the match).
+            // Face unlock: the scan sequence is the unlock animation. Let it finish (`sequenceLength` from the match).
             stop(collapseAfter: max(0, matched.addingTimeInterval(Self.sequenceLength).timeIntervalSinceNow))
         } else {
             // Touch ID, Apple Watch or password: the lock-opens animation in the wings.
@@ -366,8 +414,9 @@ final class FaceUnlockService {
             model.phase = .match
             model.matchedAt = Date()
             camera?.stop(); camera = nil
-            // The dots become a check (0.5 s), then the check flies to the left wing as the padlock opens.
-            Task { try? await Task.sleep(for: .milliseconds(650)); if self.model === model { model.flown = true; self.island.presentationChanged() } }
+            // The brackets round into a ring that spins and gets a check (about 1.3 s, FaceGlyph), then the circled check
+            // flies to the left wing as the padlock opens.
+            Task { try? await Task.sleep(for: .seconds(FaceGlyph.successDone)); if self.model === model { model.flown = true; self.island.presentationChanged() } }
             Task { await completeMatch() }
         case .noMatch(let score, let refused):
             attempts += 1

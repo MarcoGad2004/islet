@@ -6,6 +6,8 @@ import SwiftUI
 struct EnrolView: View {
     let model: EnrolmentModel
     private let ringRadius: CGFloat = 58
+    /// When enrolment succeeded: the face glyph's success animation runs from here.
+    @State private var successAt: Date?
 
     private var success: Bool { model.phase == .success }
     private var failed: Bool { if case .failed = model.phase { true } else { false } }
@@ -25,11 +27,12 @@ struct EnrolView: View {
                 }
                 FaceGlyph(color: success ? .isletGreen : failed ? .isletRed : s.faceVisible ? .isletCyan : Color(hex: 0x48484A),
                           size: 92, tilt: s.calibrated && scanning ? CGSize(width: s.x, height: s.y) : .zero, reach: 10,
-                          breathing: scanning && !s.faceVisible, checked: success)
+                          breathing: scanning && !s.faceVisible, checkedAt: success ? successAt ?? Date() : nil)
                     .modifier(ShakeEffect(shakes: failed ? 1 : 0))
                     .animation(.linear(duration: 0.45), value: failed)
             }
             .frame(width: 140, height: 140)
+            .onChange(of: success) { _, now in successAt = now ? Date() : nil }
 
             Text(model.label)
                 .font(.system(size: 13, weight: .semibold))
