@@ -561,26 +561,27 @@ struct FansSection: View {
 
     // MARK: Fans
 
-    /// "2 fans · 2,322 · 2,323 rpm", a bar each, their range, and how loud they are.
+    /// Each fan on its own row (name, speed, bar), then how loud they are.
     private func fanCard(_ s: MacStatsSnapshot) -> some View {
-        let speeds = s.fans.map { $0.rpm < 1 ? "Off" : Int($0.rpm.rounded()).formatted() }
-        let allOff = s.fans.allSatisfy { $0.rpm < 1 }
-        return VStack(alignment: .leading, spacing: 7) {
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text(s.fans.count == 1 ? "1 fan" : "\(s.fans.count) fans").font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(IsletInk.primary)
-                Spacer(minLength: 6)
-                Text(allOff ? "Off" : speeds.joined(separator: " · ") + " rpm").font(.system(size: 13)).monospacedDigit()
-                    .foregroundStyle(IsletInk.primary).lineLimit(1)
-            }
-            HStack(spacing: 6) {
-                ForEach(Array(s.fans.enumerated()), id: \.offset) { i, fan in
+        // A row per fan: its name, speed and bar together (owner, 2026-12-06, mock-up A at
+        // https://claude.ai/artifact/QDiD4vFgiLoFshnAyQdiUj), so no speed has to be matched to a bar by position.
+        VStack(alignment: .leading, spacing: 9) {
+            ForEach(Array(s.fans.enumerated()), id: \.offset) { i, fan in
+                let name = MacStatsFormat.fanName(i, of: s.fans.count)
+                VStack(spacing: 5) {
+                    HStack(spacing: 6) {
+                        Text(s.fans.count == 2 ? name + " fan" : name).foregroundStyle(IsletInk.primary)
+                        Spacer(minLength: 6)
+                        Text(MacStatsFormat.rpm(fan.rpm)).monospacedDigit().foregroundStyle(IsletInk.primary).lineLimit(1)
+                    }
+                    .font(.system(size: 13))
                     MeterBar(fraction: fan.rpm / max(fan.max, 1), colour: Color(nsColor: .labelColor))
-                        .accessibilityLabel("\(MacStatsFormat.fanName(i, of: s.fans.count)): \(MacStatsFormat.rpm(fan.rpm))")
                 }
+                .accessibilityElement(children: .combine)
             }
+            Rectangle().fill(IsletInk.rule).frame(height: 1)
             HStack(spacing: 6) {
-                Text(MacStatsFormat.fanRange(s.fans) ?? "").foregroundStyle(IsletInk.secondary)
+                Text("How loud").foregroundStyle(IsletInk.secondary)
                 Spacer(minLength: 6)
                 if let n = MacStatsFormat.noise(rpm: s.fastestFan?.rpm ?? 0, min: range(s).lowerBound) {
                     (Text(n.word).foregroundStyle(n.colour).fontWeight(.semibold)
@@ -589,10 +590,11 @@ struct FansSection: View {
                     FanInfo(text: "How loud", open: $noiseInfo)
                 }
             }
-            .font(.system(size: 11))
+            .font(.system(size: 12))
             if noiseInfo {
                 HStack(alignment: .top, spacing: 8) {
-                    Caption(one ? "How loud is an estimate from the fan's speed, for a quiet room." : "How loud is an estimate from the fans' speed, for a quiet room.")
+                    Caption((one ? "How loud is an estimate from the fan's speed, for a quiet room." : "How loud is an estimate from the fans' speed, for a quiet room.")
+                            + (MacStatsFormat.fanRange(s.fans).map { " An empty bar is the slowest and a full one the fastest: \($0)." } ?? ""))
                     Spacer(minLength: 6)
                     Toggle("Show in menu bar", isOn: Binding(get: { profiles.noiseInMenuBar }, set: { profiles.setNoiseInMenuBar($0) }))
                         .toggleStyle(.checkbox).controlSize(.mini).font(.system(size: 11)).fixedSize()

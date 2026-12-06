@@ -1469,8 +1469,9 @@ The Temperature & Fans page was too tall; Marco picked "A: Compact, one page" fr
 <https://claude.ai/artifact/VGFVJd6pHshd93PoXiM5Be>. Everything sits on flat 12 pt platters (Stats glass style B):
 
 - CPU, GPU and SSD as three tiles (name, average, "hottest"); the colour key moves to the tiles' tooltip.
-- One fan card: "2 fans · 2,322 · 2,323 rpm", a bar per fan side by side, the range, and the loudness word with its
-  dB. "Show How Loud in the Menu Bar" moves to the card's right-click menu.
+- One fan card: a row per fan ("Left fan … 5,539 rpm" over its own full-width bar; owner 2026-12-06, mock-up
+  <https://claude.ai/artifact/QDiD4vFgiLoFshnAyQdiUj> A), then "How loud" with its word and dB; the range moves into
+  How loud's ⓘ. No microphone room check (owner skipped it). "Show How Loud in the Menu Bar" moves to the card's right-click menu.
 - The profile switch with no label over it.
 - Cool and Chill: one card with Cool | Chill and "Following Battery 81°F" on one line over the chart (its reading,
   asked and actual speeds in the tooltip), then Get ahead of heat, Keep cool (Chip | Case) and Also use High Power as
