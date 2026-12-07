@@ -1032,3 +1032,21 @@ log tells it apart, readable by the logged-in user with `/usr/bin/log` (no sudo;
 
 `TouchIDWatcher` runs `log stream --style ndjson` with those predicates only while the screen is locked and awake.
 
+
+## Power by part (M4 Pro, Mac16,8, macOS 27.2.1, 2026-12-07, on battery)
+
+Read-only survey for the detailed Power page: every IOReport "Energy Model" channel and every numeric SMC `P*`/`I*`/`V*`/`D*`
+key, over 5 s idle and 5 s under 4 × `yes`.
+
+- **IOReport Energy Model** (mJ unless noted), idle → CPU load: `CPU Energy` 1.21 → 16.9 W = `PACC0_CPU` + `PACC1_CPU`
+  (performance clusters, per-core `PACCn_CPUm`; CPU4/5 always 0 on this 12-core chip) + `EACC_CPU` (efficiency, 0.08 → 0.12).
+  `GPU` 0.02 (and `GPU Energy` in nJ), `ANE` 0 (not exercised). Memory: `DRAM` 0.28 → 0.66, `DCS` 0.44 → 2.68, `AMCC`
+  0.41 → 1.29 (memory chips, DRAM control subsystem, memory controller). `DISP` 0.17 → 0.25 is the display engine on the
+  chip, not the panel. `ISP`, `AVE`, `MSR`, `AFR`, `DISPEXT` ~0.002. Zero throughout: `*_SRAM`, `*_CPM`, `PCIe Port n`.
+- **PMP group**: residency/state channels and tick counters only; its "Energy" subgroup is format 2 (no joules). Not useful.
+- **SMC**: `PSTR` whole Mac (16.5/10.1 → 29.4/33.4 W), `PPBR` ≈ `Pb0f` battery rail (track PSTR on battery), `Vb0f`/`Vb1f`
+  battery volts, `Ib0f`/`Ib8f` amps. `PDTR` ≈ 0 and `VBUS` 0 on battery. Chip package rails `PMVC`, `PTHS`, `PHPC`, `PHPS`,
+  `PZC0`, `PZC1` (≈4–10 → 19–26 W); `PR0b` 0 → 7–13 W looks like a P-cluster rail. `PDBR` a flat 4.0 W: maybe the
+  backlight, unconfirmed (needs a brightness test). Charging not surveyed.
+- **ioreg battery** `Amperage`, `InstantAmperage`, `PowerTelemetryData.BatteryPower` read 0 on battery: use the SMC.
+- So the page shows CPU (P/E split), GPU, Memory (`DRAM`+`DCS`+`AMCC`), Neural Engine, and Rest of Mac = `PSTR` minus those.
