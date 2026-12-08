@@ -270,15 +270,18 @@ struct EnergyTally: Sendable {
     private(set) var fromCharger: Double = 0
     /// The first reading counted.
     private(set) var since: Date?
-    /// The charger figure was there in every reading: the battery/charger split can be shown.
-    private(set) var split = true
+    /// The Mac reports the charger's input (`PDTR`), so the battery/charger split can be shown.
+    private(set) var split = false
     private var last: (date: Date, watts: Double, charger: Double?)?
 
     static let longestGap: TimeInterval = 15
 
     mutating func add(_ s: MacStatsSnapshot) {
         guard let watts = s.systemWatts else { return }
-        defer { last = (s.date, watts, s.chargerWatts) }
+        // A reading that missed the charger's figure keeps the last one (the charger rarely changes in a second).
+        let chargerNow = s.chargerWatts ?? last?.charger
+        if chargerNow != nil { split = true }
+        defer { last = (s.date, watts, chargerNow) }
         guard let last else {
             since = since ?? s.date
             return
@@ -289,12 +292,12 @@ struct EnergyTally: Sendable {
         let mean = (last.watts + watts) / 2
         let wh = mean * seconds / 3600
         total += wh
-        if let a = last.charger, let b = s.chargerWatts {
+        if let a = last.charger, let b = chargerNow {
             let charger = min(mean, (a + b) / 2)
             fromCharger += charger * seconds / 3600
             fromBattery += (mean - charger) * seconds / 3600
         } else {
-            split = false
+            fromBattery += wh
         }
     }
 

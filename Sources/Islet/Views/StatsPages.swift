@@ -282,10 +282,15 @@ enum PowerPage {
         let service = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("AppleSmartBattery"))
         guard service != 0 else { return nil }
         defer { IOObjectRelease(service) }
-        func num(_ key: String) -> Double? {
-            (IORegistryEntryCreateCFProperty(service, key as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue() as? NSNumber)?.doubleValue
-        }
-        guard let mAh = num("AppleRawMaxCapacity"), let mV = num("Voltage"), mAh > 0, mV > 0 else { return nil }
+        var props: Unmanaged<CFMutableDictionary>?
+        guard IORegistryEntryCreateCFProperties(service, &props, kCFAllocatorDefault, 0) == KERN_SUCCESS,
+              let p = props?.takeRetainedValue() as? [String: Any] else { return nil }
+        // As the battery page reads them: some keys sit at the top, some only in BatteryData (macOS 27).
+        let data = p["BatteryData"] as? [String: Any] ?? [:]
+        func num(_ k: String) -> Double? { ((p[k] ?? data[k]) as? NSNumber).map { Double($0.int64Value) } }
+        let mAh = [num("AppleRawMaxCapacity"), num("NominalChargeCapacity"), num("MaxCapacity")]
+            .compactMap { $0 }.first { $0 > 100 }
+        guard let mAh, let mV = num("Voltage") ?? num("AppleRawBatteryVoltage"), mV > 0 else { return nil }
         return mAh * mV / 1_000_000
     }
 }
