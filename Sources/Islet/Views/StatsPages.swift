@@ -33,7 +33,7 @@ struct StatsPowerPage: View {
             }
             Rule()
             // On Apple silicon the parts' figures come a second or two after the page opens (IOReport needs a window
-            // of readings): until then the same layout shows, with a grey bar and dashes, so nothing jumps in.
+            // of readings): until then the same layout shows, with a grey bar and "Loading…", so nothing jumps in.
             if split != nil || PowerPage.measuresParts {
                 PowerShareBar(split: split, hovered: hovered)
                 // No gaps between the rows, and the pointer counts as gone only once it leaves the whole list: moving
@@ -224,7 +224,7 @@ private struct PowerShareBar: View {
 
 private struct PowerPartRow: View {
     let part: PowerPart
-    /// nil until the first figures come in: a dash, and nothing to point at.
+    /// nil until the first figures come in: "Loading…", and nothing to point at.
     let watts: Double?
     @Binding var hovered: PowerPart?
 
@@ -237,7 +237,7 @@ private struct PowerPartRow: View {
                 Text(part == .neuralEngine && watts < 0.05 ? "Idle" : MacStatsFormat.watts(watts))
                     .monospacedDigit().fontWeight(.semibold)
             } else {
-                Text("–").foregroundStyle(IsletInk.tertiary)
+                Text("Loading…").foregroundStyle(IsletInk.tertiary)
             }
         }
         .font(.system(size: 13))
@@ -270,7 +270,7 @@ enum PowerPage {
         var id: PowerPart { part }
     }
 
-    /// The readings' rows: the figures once there are some, else the same rows with dashes.
+    /// The readings' rows: the figures once there are some, else the same rows, loading.
     @MainActor static func rows(_ split: PowerSplit?) -> [Row] {
         if let split {
             reportsMemory = split.parts.contains { $0.part == .memory }
