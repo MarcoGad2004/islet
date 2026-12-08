@@ -111,7 +111,8 @@ struct StatsPowerPage: View {
                     let hours = now.timeIntervalSince(start) / 3600
                     if hours > 1 / 60 { Text("Average \(MacStatsFormat.watts(tally.total / hours))") }
                     if let fullWh, fullWh > 0, tally.total > 0 {
-                        Text("About \(PowerPage.share(tally.total / fullWh)) of a full charge")
+                        let f = tally.total / fullWh
+                        Text(f < 0.005 ? "Under 1% of a full charge" : "About \(PowerPage.share(f)) of a full charge")
                     }
                 }
                 .font(.system(size: 12)).monospacedDigit().foregroundStyle(IsletInk.secondary)
@@ -122,8 +123,11 @@ struct StatsPowerPage: View {
                     let battery = tally.fromBattery / max(tally.total, 0.0001)
                     let gap: CGFloat = battery > 0.005 && battery < 0.995 ? 1.5 : 0
                     HStack(spacing: gap) {
-                        Capsule().fill(IsletInk.primary).frame(width: max(0, (geo.size.width - gap) * battery))
-                        Capsule().fill(IsletColor.green)
+                        // A share too small to see isn't drawn as a sliver.
+                        if battery >= 0.005 {
+                            Capsule().fill(IsletInk.primary).frame(width: (geo.size.width - gap) * min(battery, 1))
+                        }
+                        if battery <= 0.995 { Capsule().fill(IsletColor.green) }
                     }
                 }
                 .frame(height: 4).padding(.top, 9)
