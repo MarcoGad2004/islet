@@ -1,3 +1,4 @@
+import IOKit
 import SwiftUI
 
 // The 2.0 pages behind the Power and Network tiles and the Temperature card (temperatures and fans on one page). CPU,
@@ -6,31 +7,283 @@ import SwiftUI
 struct StatsPowerPage: View {
     let stats: MacStats
     let back: () -> Void
+    /// The reading the pointer is over: its row stays lit, the others and their share of the bar dim, and the line
+    /// under the readings tells more about it.
+    @State private var hovered: PowerPart?
+    @State private var fullWh: Double?
 
     var body: some View {
         let s = stats.snapshot
         let points = stats.buckets.filter { $0.watts != nil }
         let watts = points.compactMap(\.watts)
+        let split = PowerSplit(s)
         VStack(alignment: .leading, spacing: 0) {
             PageHeader(title: "Power", trailing: MacStatsFormat.watts(s.systemWatts), number: s.systemWatts, back: back)
-            Text("Last 10 minutes").font(.system(size: 13)).foregroundStyle(IsletInk.secondary)
+            HStack {
+                Text("Last 10 minutes")
+                Spacer()
+                if let peak = watts.max() { Text("Highest \(MacStatsFormat.watts(peak))").monospacedDigit() }
+            }
+            .font(.system(size: 13)).foregroundStyle(IsletInk.secondary)
             Sparkline(values: watts, newest: points.last?.date, top: max(watts.max() ?? 1, 1) * 1.15, colour: StatsInk.power,
-                      height: 64, gap: 8)
+                      height: 56, gap: 8)
                 .chartHover(ChartReadout(dates: points.map(\.date)) { MacStatsFormat.watts(watts[$0]) })
             if s.systemWatts == nil {
                 Caption("This Mac doesn't report its power draw.").padding(.top, 4)
             }
             Rule()
-            VStack(spacing: 7) {
-                StatRow("Whole Mac", MacStatsFormat.watts(s.systemWatts), number: s.systemWatts)
-                StatRow("CPU", MacStatsFormat.watts(s.energy?.cpu), number: s.energy?.cpu)
-                StatRow("GPU", MacStatsFormat.watts(s.energy?.gpu), number: s.energy?.gpu)
-                StatRow("Neural Engine", s.energy.map { $0.neuralEngine < 0.05 ? "Idle" : MacStatsFormat.watts($0.neuralEngine) } ?? "–")
-                if let peak = watts.max() { StatRow("Highest, 10 min", MacStatsFormat.watts(peak)) }
+            if let split {
+                PowerShareBar(split: split, hovered: hovered)
+                VStack(spacing: 2) {
+                    ForEach(split.parts) { item in
+                        PowerPartRow(part: item.part, watts: item.watts, hovered: $hovered)
+                    }
+                }
+                .padding(.top, 8)
+                sourceLine(s, split: split).padding(.top, 6)
+            } else {
+                VStack(spacing: 7) {
+                    StatRow("Whole Mac", MacStatsFormat.watts(s.systemWatts), number: s.systemWatts)
+                }
+                if s.chargerWatts != nil { sourceLine(s, split: nil).padding(.top, 6) }
             }
+            Rule()
+            sinceOpened(stats.energyUsed, now: s.date)
             Rule()
             Footer()
         }
+        .onAppear { fullWh = PowerPage.fullChargeWh() }
+    }
+
+    /// Where the power is coming from, or more about the reading under the pointer.
+    @ViewBuilder private func sourceLine(_ s: MacStatsSnapshot, split: PowerSplit?) -> some View {
+        Group {
+            if let hovered, let split {
+                Text(PowerPage.detail(hovered, s, split))
+            } else if fullWh != nil, let system = s.systemWatts, let charger = s.chargerWatts, charger >= 0.5 {
+                HStack(spacing: 6) {
+                    Circle().fill(IsletColor.green).frame(width: 7, height: 7)
+                    let into = charger - system
+                    if into >= 0.5 {
+                        Text("Charger \(MacStatsFormat.watts(charger)) · \(MacStatsFormat.watts(into)) into the battery")
+                    } else if into <= -0.5 {
+                        Text("Charger \(MacStatsFormat.watts(charger)) · battery adding \(MacStatsFormat.watts(-into))")
+                    } else {
+                        Text("From the charger · \(MacStatsFormat.watts(charger))")
+                    }
+                }
+            } else if fullWh != nil, s.chargerWatts != nil, let system = s.systemWatts {
+                HStack(spacing: 6) {
+                    Circle().fill(IsletInk.primary).frame(width: 7, height: 7)
+                    Text("From the battery · \(MacStatsFormat.watts(system))")
+                }
+            }
+        }
+        .font(.system(size: 11.5)).monospacedDigit().foregroundStyle(IsletInk.secondary).lineLimit(1)
+        .frame(height: 16, alignment: .leading)
+    }
+
+    @ViewBuilder private func sinceOpened(_ tally: EnergyTally, now: Date) -> some View {
+        let start = tally.since ?? now
+        // The app opened then (normal), or Mac Stats was turned on later: say which.
+        let fromLaunch = EnergyTally.launched.map { start.timeIntervalSince($0) < 120 } ?? true
+        VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                Text(fromLaunch ? "Since Dynamic Peninsula opened" : "Since \(start.formatted(date: .omitted, time: .shortened))")
+                Spacer()
+                Text(PowerPage.duration(now.timeIntervalSince(start))).monospacedDigit()
+            }
+            .font(.system(size: 13)).foregroundStyle(IsletInk.secondary)
+            HStack(alignment: .firstTextBaseline) {
+                HStack(alignment: .firstTextBaseline, spacing: 3) {
+                    Text(PowerPage.wattHours(tally.total)).font(.system(size: 24, weight: .semibold)).monospacedDigit()
+                    Text("Wh").font(.system(size: 14, weight: .medium)).foregroundStyle(IsletInk.secondary)
+                }
+                Spacer()
+                VStack(alignment: .trailing, spacing: 1) {
+                    let hours = now.timeIntervalSince(start) / 3600
+                    if hours > 1 / 60 { Text("Average \(MacStatsFormat.watts(tally.total / hours))") }
+                    if let fullWh, fullWh > 0, tally.total > 0 {
+                        Text("About \(PowerPage.share(tally.total / fullWh)) of a full charge")
+                    }
+                }
+                .font(.system(size: 12)).monospacedDigit().foregroundStyle(IsletInk.secondary)
+            }
+            .padding(.top, 6)
+            if tally.split, fullWh != nil, tally.total > 0 {
+                GeometryReader { geo in
+                    let battery = tally.fromBattery / max(tally.total, 0.0001)
+                    let gap: CGFloat = battery > 0.005 && battery < 0.995 ? 1.5 : 0
+                    HStack(spacing: gap) {
+                        Capsule().fill(IsletInk.primary).frame(width: max(0, (geo.size.width - gap) * battery))
+                        Capsule().fill(IsletColor.green)
+                    }
+                }
+                .frame(height: 4).padding(.top, 9)
+                HStack {
+                    legend(IsletInk.primary, "From battery", tally.fromBattery)
+                    Spacer()
+                    legend(IsletColor.green, "Charger", tally.fromCharger)
+                }
+                .padding(.top, 7)
+            }
+            Caption("Counted while the screen is on.").padding(.top, 6)
+        }
+    }
+
+    private func legend(_ colour: some ShapeStyle, _ label: String, _ wh: Double) -> some View {
+        HStack(spacing: 5) {
+            Circle().fill(colour).frame(width: 7, height: 7)
+            Text(label).foregroundStyle(IsletInk.secondary)
+            Text("\(PowerPage.wattHours(wh)) Wh").fontWeight(.semibold).monospacedDigit()
+        }
+        .font(.system(size: 11.5))
+    }
+}
+
+/// The parts the Power page breaks the Mac's draw into: each one the Mac measures, and the rest of the Mac as what's
+/// left over (RESEARCH.md "Power by part").
+enum PowerPart: Hashable, CaseIterable {
+    case cpu, gpu, memory, neuralEngine, rest
+
+    var name: String {
+        switch self {
+        case .cpu: "CPU"
+        case .gpu: "GPU"
+        case .memory: "Memory"
+        case .neuralEngine: "Neural Engine"
+        case .rest: "Rest of Mac"
+        }
+    }
+
+    var colour: Color {
+        switch self {
+        case .cpu: IsletColor.blue
+        case .gpu: IsletColor.purple
+        case .memory: IsletColor.cyan
+        case .neuralEngine: IsletColor.orange
+        case .rest: Color(hex: 0x98989D)
+        }
+    }
+}
+
+/// One reading split by part: only parts this Mac measures, and the rest of the Mac as the remainder.
+struct PowerSplit {
+    struct Share: Identifiable {
+        let part: PowerPart
+        let watts: Double
+        var id: PowerPart { part }
+    }
+
+    let parts: [Share]
+    let total: Double
+
+    init?(_ s: MacStatsSnapshot) {
+        guard let e = s.energy else { return nil }
+        var parts = [Share(part: .cpu, watts: e.cpu), Share(part: .gpu, watts: e.gpu)]
+        if let memory = e.memory { parts.append(Share(part: .memory, watts: memory)) }
+        parts.append(Share(part: .neuralEngine, watts: e.neuralEngine))
+        let measured = parts.reduce(0) { $0 + $1.watts }
+        if let system = s.systemWatts { parts.append(Share(part: .rest, watts: max(0, system - measured))) }
+        self.parts = parts
+        total = max(s.systemWatts ?? measured, measured, 0.01)
+    }
+}
+
+/// Each part's share of the whole Mac, side by side.
+private struct PowerShareBar: View {
+    let split: PowerSplit
+    let hovered: PowerPart?
+
+    var body: some View {
+        GeometryReader { geo in
+            let shown = split.parts.filter { $0.watts / split.total >= 0.004 }
+            let gaps = CGFloat(max(shown.count - 1, 0)) * 1.5
+            let sum = max(shown.reduce(0) { $0 + $1.watts }, 0.01)
+            HStack(spacing: 1.5) {
+                ForEach(shown) { item in
+                    Rectangle().fill(item.part.colour)
+                        .frame(width: max(1, (geo.size.width - gaps) * item.watts / sum))
+                        .opacity(hovered == nil || hovered == item.part ? 1 : 0.3)
+                }
+            }
+        }
+        .frame(height: 6)
+        .clipShape(Capsule())
+        .background(Capsule().fill(Color.white.opacity(0.06)))
+    }
+}
+
+private struct PowerPartRow: View {
+    let part: PowerPart
+    let watts: Double
+    @Binding var hovered: PowerPart?
+
+    var body: some View {
+        HStack(spacing: 7) {
+            Circle().fill(part.colour).frame(width: 8, height: 8)
+            Text(part.name).foregroundStyle(IsletInk.secondary)
+            Spacer(minLength: 12)
+            Text(part == .neuralEngine && watts < 0.05 ? "Idle" : MacStatsFormat.watts(watts))
+                .monospacedDigit().fontWeight(.semibold)
+        }
+        .font(.system(size: 13))
+        .frame(height: 25)
+        .padding(.horizontal, 6)
+        .background(RoundedRectangle(cornerRadius: 7).fill(Color.white.opacity(hovered == part ? 0.10 : 0)))
+        .opacity(hovered == nil || hovered == part ? 1 : 0.45)
+        .padding(.horizontal, -6)
+        .contentShape(Rectangle())
+        .onHover { inside in
+            if inside { hovered = part } else if hovered == part { hovered = nil }
+        }
+    }
+}
+
+enum PowerPage {
+    /// What the line under the readings says about a part while the pointer is over it.
+    static func detail(_ part: PowerPart, _ s: MacStatsSnapshot, _ split: PowerSplit) -> String {
+        let w = split.parts.first { $0.part == part }?.watts ?? 0
+        let share = " · \(Self.share(w / split.total)) of the Mac"
+        switch part {
+        case .cpu:
+            if let p = s.energy?.performanceCores, let e = s.energy?.efficiencyCores {
+                return "Performance cores \(MacStatsFormat.watts(p)) · efficiency \(MacStatsFormat.watts(e))"
+            }
+            return "CPU" + share
+        case .gpu: return "Graphics" + share
+        case .memory: return "Memory chips and their controller" + share
+        case .neuralEngine: return w < 0.05 ? "Neural Engine · idle" : "Neural Engine" + share
+        case .rest: return "Screen, storage, Wi-Fi, speakers, ports" + share
+        }
+    }
+
+    static func share(_ f: Double) -> String {
+        let pct = max(0, f) * 100
+        return pct < 1 && pct > 0 ? "<1%" : "\(Int(pct.rounded()))%"
+    }
+
+    static func wattHours(_ wh: Double) -> String { wh < 10 ? String(format: "%.2f", wh) : String(format: "%.1f", wh) }
+
+    /// "3 hr 12 min", "12 min", "under a minute".
+    static func duration(_ t: TimeInterval) -> String {
+        let minutes = Int(max(0, t) / 60)
+        if minutes < 1 { return "Under a minute" }
+        let days = minutes / 1440, hours = minutes / 60 % 24, mins = minutes % 60
+        if days > 0 { return "\(days) d \(hours) hr" }
+        return hours > 0 ? "\(hours) hr \(mins) min" : "\(mins) min"
+    }
+
+    /// The battery's energy when full (its full-charge capacity at its present voltage), or nil without a battery.
+    static func fullChargeWh() -> Double? {
+        let service = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("AppleSmartBattery"))
+        guard service != 0 else { return nil }
+        defer { IOObjectRelease(service) }
+        func num(_ key: String) -> Double? {
+            (IORegistryEntryCreateCFProperty(service, key as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue() as? NSNumber)?.doubleValue
+        }
+        guard let mAh = num("AppleRawMaxCapacity"), let mV = num("Voltage"), mAh > 0, mV > 0 else { return nil }
+        return mAh * mV / 1_000_000
     }
 }
 

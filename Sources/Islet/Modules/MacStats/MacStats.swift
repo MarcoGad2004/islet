@@ -10,6 +10,8 @@ struct MacStatsSnapshot: Sendable, Equatable {
     var memory: MemorySample?
     /// The whole Mac's draw (SMC `PSTR`, as the battery stats show).
     var systemWatts: Double?
+    /// What the charger is delivering (SMC `PDTR`): about 0 on battery, nil where the Mac doesn't say.
+    var chargerWatts: Double?
     var energy: EnergySample?
     var thermal = ThermalSample()
     var fans: [FanSample] = []
@@ -86,6 +88,7 @@ actor MacStatsSampler {
         // The power draw comes in the same SMC session as the temperatures and fans.
         let smc = thermal.sample(full: needs.thermal, board: needs.board)
         s.systemWatts = smc.systemWatts
+        s.chargerWatts = smc.chargerWatts
         (s.thermal, s.fans, s.fansHeld) = (smc.thermal, smc.fans, smc.fansHeld)
         if needs.energy {
             s.energy = energy.sample()
@@ -129,6 +132,9 @@ final class MacStats {
     }
     /// The menu bar item shows a temperature or the fan speed.
     var menuNeedsThermal = false
+
+    /// The energy the whole Mac has used since Dynamic Peninsula opened (the Power page), counted at every reading.
+    private(set) var energyUsed = EnergyTally()
 
     static let historySpan: TimeInterval = 10 * 60
     /// The app lists are read no more often than this (seconds).
@@ -219,6 +225,7 @@ final class MacStats {
             s.topMemory = snapshot.topMemory
             s.topGPU = snapshot.topGPU
         }
+        energyUsed.add(s)
         snapshot = s
         if let point = MacStatsPoint(s) {
             history.append(point)
@@ -247,6 +254,58 @@ final class MacStats {
         var size = MemoryLayout<timeval>.size
         guard sysctlbyname("kern.boottime", &tv, &size, nil, 0) == 0, tv.tv_sec > 0 else { return nil }
         return Date(timeIntervalSince1970: TimeInterval(tv.tv_sec))
+    }()
+}
+
+// MARK: - Energy since opening
+
+/// The whole Mac's energy use since Dynamic Peninsula opened, added up from each reading's draw (SMC `PSTR`) and split
+/// by where it came from: the charger's input (`PDTR`) first, the battery for the rest (RESEARCH.md "Battery stats").
+/// Readings stop while the display sleeps or the screen is locked, so that time isn't counted; neither is a gap longer
+/// than `longestGap` (a sleep), rather than guessing what the Mac drew meanwhile.
+struct EnergyTally: Sendable {
+    /// Watt-hours.
+    private(set) var total: Double = 0
+    private(set) var fromBattery: Double = 0
+    private(set) var fromCharger: Double = 0
+    /// The first reading counted.
+    private(set) var since: Date?
+    /// The charger figure was there in every reading: the battery/charger split can be shown.
+    private(set) var split = true
+    private var last: (date: Date, watts: Double, charger: Double?)?
+
+    static let longestGap: TimeInterval = 15
+
+    mutating func add(_ s: MacStatsSnapshot) {
+        guard let watts = s.systemWatts else { return }
+        defer { last = (s.date, watts, s.chargerWatts) }
+        guard let last else {
+            since = since ?? s.date
+            return
+        }
+        let seconds = s.date.timeIntervalSince(last.date)
+        guard seconds > 0, seconds <= Self.longestGap else { return }
+        // Each stretch at the mean of its two ends.
+        let mean = (last.watts + watts) / 2
+        let wh = mean * seconds / 3600
+        total += wh
+        if let a = last.charger, let b = s.chargerWatts {
+            let charger = min(mean, (a + b) / 2)
+            fromCharger += charger * seconds / 3600
+            fromBattery += (mean - charger) * seconds / 3600
+        } else {
+            split = false
+        }
+    }
+
+    /// When this copy of the app started (the kernel's record of the process), for "Since Dynamic Peninsula opened".
+    static let launched: Date? = {
+        var info = kinfo_proc()
+        var size = MemoryLayout<kinfo_proc>.stride
+        var mib: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_PID, getpid()]
+        guard sysctl(&mib, 4, &info, &size, nil, 0) == 0 else { return nil }
+        let t = info.kp_proc.p_un.__p_starttime
+        return Date(timeIntervalSince1970: TimeInterval(t.tv_sec) + TimeInterval(t.tv_usec) / 1e6)
     }()
 }
 

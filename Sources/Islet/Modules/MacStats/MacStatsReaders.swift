@@ -242,6 +242,13 @@ struct EnergySample: Sendable, Equatable {
     var cpu: Double
     var gpu: Double
     var neuralEngine: Double
+    /// The CPU split into its performance and efficiency clusters (`PACCn_CPU`, `EACC_CPU`; nil where the Mac has no
+    /// such channels).
+    var performanceCores: Double? = nil
+    var efficiencyCores: Double? = nil
+    /// The memory chips and their controller (`DRAM` + `DCS` + `AMCC`, RESEARCH.md "Power by part"); nil where none of
+    /// them is reported.
+    var memory: Double? = nil
 }
 
 @_silgen_name("IOReportCopyChannelsInGroup")
@@ -301,15 +308,40 @@ final class EnergyReader {
         var joules: [String: Double] = [:]
         for item in items {
             guard let name = IOReportChannelGetChannelName(item)?.takeUnretainedValue() as String?,
-                  ["CPU Energy", "GPU Energy", "ANE"].contains(name) else { continue }
+                  let part = Self.part(name) else { continue }
             let unit = (IOReportChannelGetUnitLabel(item)?.takeUnretainedValue() as String? ?? "").trimmingCharacters(in: .whitespaces)
-            joules[name] = Self.joules(IOReportSimpleGetIntegerValue(item, 0), unit: unit)
+            joules[part, default: 0] += Self.joules(IOReportSimpleGetIntegerValue(item, 0), unit: unit)
         }
         let seconds = date.timeIntervalSince(then)
-        let result = EnergySample(cpu: (joules["CPU Energy"] ?? 0) / seconds, gpu: (joules["GPU Energy"] ?? 0) / seconds,
-                                  neuralEngine: (joules["ANE"] ?? 0) / seconds)
+        let result = EnergySample(cpu: (joules["cpu"] ?? 0) / seconds, gpu: (joules["gpu"] ?? 0) / seconds,
+                                  neuralEngine: (joules["ane"] ?? 0) / seconds,
+                                  performanceCores: joules["p"].map { $0 / seconds },
+                                  efficiencyCores: joules["e"].map { $0 / seconds },
+                                  memory: joules["mem"].map { $0 / seconds })
         lastSample = result
         return result
+    }
+
+    /// Which figure an Energy Model channel adds to, or nil to skip it. The cluster totals only (`PACC0_CPU`, not the
+    /// per-core `PACC0_CPU2` that make it up, nor the `_SRAM` and `_CPM` parts); `PCPU`/`ECPU` on chips that name them so.
+    static func part(_ name: String) -> String? {
+        switch name {
+        case "CPU Energy": return "cpu"
+        case "GPU Energy": return "gpu"
+        case "ANE": return "ane"
+        case "DRAM", "DCS", "AMCC": return "mem"
+        case "PCPU": return "p"
+        case "ECPU": return "e"
+        default: break
+        }
+        guard name.hasSuffix("_CPU") else { return nil }
+        let cluster = name.dropLast(4)
+        func isCluster(_ prefix: String) -> Bool {
+            cluster.hasPrefix(prefix) && cluster.dropFirst(prefix.count).allSatisfy(\.isNumber)
+        }
+        if isCluster("PACC") { return "p" }
+        if isCluster("EACC") { return "e" }
+        return nil
     }
 
     static func joules(_ value: Int64, unit: String) -> Double {
@@ -351,6 +383,8 @@ struct SMCReading {
     var fans: [FanSample] = []
     var fansHeld = false
     var systemWatts: Double?
+    /// What the charger is delivering (`PDTR`): about 0 on battery, nil where the SMC has no such key.
+    var chargerWatts: Double?
 }
 
 final class ThermalReader {
@@ -386,12 +420,15 @@ final class ThermalReader {
     /// `full` false: just the Mac's draw, for a menu bar that shows neither temperature nor fan. `board`: also the
     /// board card's extra parts (power, Wi-Fi, battery, palm rests), only while the panel is open.
     func sample(full: Bool, board: Bool = false) -> SMCReading {
-        guard full else { return SMCReading(systemWatts: Self.watts(SMCSensors.values(["PSTR"]))) }
+        guard full else {
+            let v = SMCSensors.values(["PSTR", "PDTR"])
+            return SMCReading(systemWatts: Self.watts(v), chargerWatts: v["PDTR"].map { max(0, $0) })
+        }
         load()
         let keys = keys ?? ([], [], [])
         let fanCount = min(fanCount ?? 0, Self.fanLimit ?? .max)
         let extra = board ? Array(Set(boardKeys.values.joined()).subtracting(keys.cpu + keys.gpu + keys.ssd)) : []
-        let v = SMCSensors.values(keys.cpu + keys.gpu + keys.ssd + extra + fanKeys + ["PSTR"])
+        let v = SMCSensors.values(keys.cpu + keys.gpu + keys.ssd + extra + fanKeys + ["PSTR", "PDTR"])
         var thermal = ThermalSample(cpuAverage: Self.mean(keys.cpu, v), cpuHottest: Self.hottest(keys.cpu, v),
                                     gpuAverage: Self.mean(keys.gpu, v), gpuHottest: Self.hottest(keys.gpu, v),
                                     ssd: Self.mean(keys.ssd, v),
@@ -404,7 +441,8 @@ final class ThermalReader {
             guard let rpm = v["F\(i)Ac"] else { return nil }
             return FanSample(rpm: max(rpm, 0), min: v["F\(i)Mn"] ?? 0, max: v["F\(i)Mx"] ?? 0)
         }
-        return SMCReading(thermal: thermal, fans: fans, fansHeld: (v["Ftst"] ?? 0) == 1, systemWatts: Self.watts(v))
+        return SMCReading(thermal: thermal, fans: fans, fansHeld: (v["Ftst"] ?? 0) == 1, systemWatts: Self.watts(v),
+                          chargerWatts: v["PDTR"].map { max(0, $0) })
     }
 
     /// `now`, with each figure that gave nothing taken from `last`. At deep idle with the panel closed every core can
