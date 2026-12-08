@@ -34,11 +34,15 @@ struct StatsPowerPage: View {
             Rule()
             if let split {
                 PowerShareBar(split: split, hovered: hovered)
-                VStack(spacing: 2) {
+                // No gaps between the rows, and the pointer counts as gone only once it leaves the whole list: moving
+                // from row to row used to pass through "nothing hovered", and everything flashed back in between.
+                VStack(spacing: 0) {
                     ForEach(split.parts) { item in
                         PowerPartRow(part: item.part, watts: item.watts, hovered: $hovered)
                     }
                 }
+                .contentShape(Rectangle())
+                .onHover { inside in if !inside { hovered = nil } }
                 .padding(.top, 8)
                 sourceLine(s, split: split).padding(.top, 6)
             } else {
@@ -52,6 +56,7 @@ struct StatsPowerPage: View {
             Rule()
             Footer()
         }
+        .animation(.easeOut(duration: 0.15), value: hovered)
         .onAppear { fullWh = PowerPage.fullChargeWh() }
     }
 
@@ -79,8 +84,11 @@ struct StatsPowerPage: View {
                 }
             }
         }
-        .font(.system(size: 11.5)).monospacedDigit().foregroundStyle(IsletInk.secondary).lineLimit(1)
-        .frame(height: 16, alignment: .leading)
+        .font(.system(size: 11.5)).monospacedDigit().foregroundStyle(IsletInk.secondary)
+        .lineLimit(1).minimumScaleFactor(0.85)
+        .frame(maxWidth: .infinity, minHeight: 16, maxHeight: 16, alignment: .leading)
+        // The text changes as the pointer moves: no cross-fade or glide, which made it shimmer.
+        .transaction { $0.animation = nil }
     }
 
     @ViewBuilder private func sinceOpened(_ tally: EnergyTally, now: Date) -> some View {
@@ -88,12 +96,8 @@ struct StatsPowerPage: View {
         // The app opened then (normal), or Mac Stats was turned on later: say which.
         let fromLaunch = EnergyTally.launched.map { start.timeIntervalSince($0) < 120 } ?? true
         VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                Text(fromLaunch ? "Since Dynamic Peninsula opened" : "Since \(start.formatted(date: .omitted, time: .shortened))")
-                Spacer()
-                Text(PowerPage.duration(now.timeIntervalSince(start))).monospacedDigit()
-            }
-            .font(.system(size: 13)).foregroundStyle(IsletInk.secondary)
+            Text(fromLaunch ? "Since Dynamic Peninsula opened" : "Since \(start.formatted(date: .omitted, time: .shortened))")
+                .font(.system(size: 13)).foregroundStyle(IsletInk.secondary).lineLimit(1)
             HStack(alignment: .firstTextBaseline) {
                 HStack(alignment: .firstTextBaseline, spacing: 3) {
                     Text(PowerPage.wattHours(tally.total)).font(.system(size: 24, weight: .semibold)).monospacedDigit()
@@ -101,6 +105,7 @@ struct StatsPowerPage: View {
                 }
                 Spacer()
                 VStack(alignment: .trailing, spacing: 1) {
+                    Text(PowerPage.duration(now.timeIntervalSince(start)))
                     let hours = now.timeIntervalSince(start) / 3600
                     if hours > 1 / 60 { Text("Average \(MacStatsFormat.watts(tally.total / hours))") }
                     if let fullWh, fullWh > 0, tally.total > 0 {
@@ -234,9 +239,7 @@ private struct PowerPartRow: View {
         .opacity(hovered == nil || hovered == part ? 1 : 0.45)
         .padding(.horizontal, -6)
         .contentShape(Rectangle())
-        .onHover { inside in
-            if inside { hovered = part } else if hovered == part { hovered = nil }
-        }
+        .onHover { inside in if inside, hovered != part { hovered = part } }
     }
 }
 
@@ -244,7 +247,7 @@ enum PowerPage {
     /// What the line under the readings says about a part while the pointer is over it.
     static func detail(_ part: PowerPart, _ s: MacStatsSnapshot, _ split: PowerSplit) -> String {
         let w = split.parts.first { $0.part == part }?.watts ?? 0
-        let share = " · \(Self.share(w / split.total)) of the Mac"
+        let share = " · \(Self.share(w / split.total))"
         switch part {
         case .cpu:
             if let p = s.energy?.performanceCores, let e = s.energy?.efficiencyCores {
@@ -252,9 +255,9 @@ enum PowerPage {
             }
             return "CPU" + share
         case .gpu: return "Graphics" + share
-        case .memory: return "Memory chips and their controller" + share
+        case .memory: return "Memory chips and controller" + share
         case .neuralEngine: return w < 0.05 ? "Neural Engine · idle" : "Neural Engine" + share
-        case .rest: return "Screen, storage, Wi-Fi, speakers, ports" + share
+        case .rest: return "Screen, storage, Wi-Fi and more" + share
         }
     }
 
