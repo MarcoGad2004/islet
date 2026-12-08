@@ -80,11 +80,21 @@ struct BoardHeatCard: View {
                 .aspectRatio(BoardLayout.viewBox.width / BoardLayout.viewBox.height, contentMode: .fit)
                 .accessibilityElement()
                 .accessibilityLabel("Inside this Mac, coloured by temperature")
-            readings(t)
-            Text(caption(temps, t))
-                .font(.system(size: 11)).foregroundStyle(IsletInk.tertiary)
-                .lineLimit(1).minimumScaleFactor(0.85)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            // No "Hottest" line under the readings (owner, 2026-12-07): while the pointer is on a part, its name and
+            // reading take the readings' place instead, so the card never changes height.
+            // (A reading itself under the pointer keeps the row, which highlights its parts.)
+            let onDrawing: Bool = { if case .group = hover { return false }; return hover != nil }()
+            ZStack(alignment: .leading) {
+                readings(t).opacity(onDrawing ? 0 : 1).allowsHitTesting(!onDrawing)
+                if onDrawing {
+                    Text(caption(temps, t))
+                        .font(.system(size: 12)).foregroundStyle(IsletInk.secondary)
+                        .lineLimit(1).minimumScaleFactor(0.8)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .transition(.opacity)
+                }
+            }
+            .animation(.easeInOut(duration: 0.15), value: onDrawing)
         }
         .padding(EdgeInsets(top: 10, leading: 12, bottom: 10, trailing: 12))
         .background(FanPlatter())
@@ -212,9 +222,7 @@ struct BoardHeatCard: View {
             }
             return name
         case nil:
-            guard let top = temps.filter({ id, _ in !id.hasPrefix("palm") }).max(by: { $0.value < $1.value }),
-                  let p = layout.parts.first(where: { $0.id == top.key }) else { return " " }
-            return "Hottest: \(p.name) · \(fmt(top.value))"
+            return " "
         }
     }
 
