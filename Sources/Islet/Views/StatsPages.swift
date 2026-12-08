@@ -32,12 +32,14 @@ struct StatsPowerPage: View {
                 Caption("This Mac doesn't report its power draw.").padding(.top, 4)
             }
             Rule()
-            if let split {
+            // On Apple silicon the parts' figures come a second or two after the page opens (IOReport needs a window
+            // of readings): until then the same layout shows, with a grey bar and dashes, so nothing jumps in.
+            if split != nil || PowerPage.measuresParts {
                 PowerShareBar(split: split, hovered: hovered)
                 // No gaps between the rows, and the pointer counts as gone only once it leaves the whole list: moving
                 // from row to row used to pass through "nothing hovered", and everything flashed back in between.
                 VStack(spacing: 0) {
-                    ForEach(split.parts) { item in
+                    ForEach(PowerPage.rows(split)) { item in
                         PowerPartRow(part: item.part, watts: item.watts, hovered: $hovered)
                     }
                 }
@@ -197,12 +199,12 @@ struct PowerSplit {
 
 /// Each part's share of the whole Mac, side by side.
 private struct PowerShareBar: View {
-    let split: PowerSplit
+    let split: PowerSplit?
     let hovered: PowerPart?
 
     var body: some View {
         GeometryReader { geo in
-            let shown = split.parts.filter { $0.watts / split.total >= 0.004 }
+            let shown = split.map { split in split.parts.filter { $0.watts / split.total >= 0.004 } } ?? []
             let gaps = CGFloat(max(shown.count - 1, 0)) * 1.5
             let sum = max(shown.reduce(0) { $0 + $1.watts }, 0.01)
             HStack(spacing: 1.5) {
@@ -215,13 +217,15 @@ private struct PowerShareBar: View {
         }
         .frame(height: 6)
         .clipShape(Capsule())
-        .background(Capsule().fill(Color.white.opacity(0.06)))
+        // Before the first figures: a plain grey bar where the shares will be.
+        .background(Capsule().fill(Color.white.opacity(split == nil ? 0.14 : 0.06)))
     }
 }
 
 private struct PowerPartRow: View {
     let part: PowerPart
-    let watts: Double
+    /// nil until the first figures come in: a dash, and nothing to point at.
+    let watts: Double?
     @Binding var hovered: PowerPart?
 
     var body: some View {
@@ -229,8 +233,12 @@ private struct PowerPartRow: View {
             Circle().fill(part.colour).frame(width: 8, height: 8)
             Text(part.name).foregroundStyle(IsletInk.secondary)
             Spacer(minLength: 12)
-            Text(part == .neuralEngine && watts < 0.05 ? "Idle" : MacStatsFormat.watts(watts))
-                .monospacedDigit().fontWeight(.semibold)
+            if let watts {
+                Text(part == .neuralEngine && watts < 0.05 ? "Idle" : MacStatsFormat.watts(watts))
+                    .monospacedDigit().fontWeight(.semibold)
+            } else {
+                Text("–").foregroundStyle(IsletInk.tertiary)
+            }
         }
         .font(.system(size: 13))
         .frame(height: 25)
@@ -239,11 +247,38 @@ private struct PowerPartRow: View {
         .opacity(hovered == nil || hovered == part ? 1 : 0.45)
         .padding(.horizontal, -6)
         .contentShape(Rectangle())
-        .onHover { inside in if inside, hovered != part { hovered = part } }
+        .onHover { inside in if inside, watts != nil, hovered != part { hovered = part } }
     }
 }
 
 enum PowerPage {
+    /// Apple silicon reports the chip's parts (IOReport "Energy Model"); an Intel Mac only the whole Mac.
+    static var measuresParts: Bool {
+        #if arch(arm64)
+        true
+        #else
+        false
+        #endif
+    }
+
+    /// The Mac has reported memory power: its row is kept while the next figures load. Assumed until seen otherwise.
+    @MainActor static var reportsMemory = true
+
+    struct Row: Identifiable {
+        let part: PowerPart
+        let watts: Double?
+        var id: PowerPart { part }
+    }
+
+    /// The readings' rows: the figures once there are some, else the same rows with dashes.
+    @MainActor static func rows(_ split: PowerSplit?) -> [Row] {
+        if let split {
+            reportsMemory = split.parts.contains { $0.part == .memory }
+            return split.parts.map { Row(part: $0.part, watts: $0.watts) }
+        }
+        return PowerPart.allCases.filter { $0 != .memory || reportsMemory }.map { Row(part: $0, watts: nil) }
+    }
+
     /// What the line under the readings says about a part while the pointer is over it.
     static func detail(_ part: PowerPart, _ s: MacStatsSnapshot, _ split: PowerSplit) -> String {
         let w = split.parts.first { $0.part == part }?.watts ?? 0
