@@ -141,7 +141,8 @@ struct FanCoolOptions: View {
     }
 }
 
-/// Quiet hours, on top of any profile: one line with the hours, opening to its settings.
+/// Fan limit, on top of any profile (owner, 2026-12-09; it was Quiet hours): Off, Always or On a schedule, and the
+/// speed the fans stay under. One line with what it does now, opening to its settings.
 struct FanQuietHours: View {
     let profiles = FanProfiles.shared
     let range: ClosedRange<Double>
@@ -153,7 +154,7 @@ struct FanQuietHours: View {
         let q = profiles.quietHours
         VStack(spacing: 0) {
             Button { open.toggle() } label: {
-                FanRow(icon: "moon.fill", tint: Color(hex: 0xBF5AF2), title: "Quiet hours") {
+                FanRow(icon: "gauge.with.dots.needle.33percent", tint: Color(hex: 0xBF5AF2), title: "Fan limit") {
                     Text(summary(q)).font(.system(size: 12)).foregroundStyle(IsletInk.secondary).monospacedDigit().lineLimit(1)
                     Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold)).foregroundStyle(IsletInk.tertiary)
                         .rotationEffect(.degrees(open ? 90 : 0))
@@ -164,19 +165,25 @@ struct FanQuietHours: View {
             if open {
                 VStack(spacing: 0) {
                     FanRowDivider()
-                    FanRow(title: "On", info: (MacStats.shared.oneFan ? "At set times the fan stays under a speed you choose, whatever the profile. For late nights, meetings and recordings." : "At set times the fans stay under a speed you choose, whatever the profile. For late nights, meetings and recordings.")) {
-                        FanSwitch(title: "Quiet hours", isOn: Binding(get: { q.on }, set: { on in var n = q; n.on = on; profiles.setQuietHours(n) }))
+                    FanRow(title: "Limit", info: (MacStats.shared.oneFan
+                            ? "The fan stays under a speed you choose, whatever the profile: all the time, or at set times. For long jobs overnight, meetings and recordings. The Mac runs warmer and can slow itself down to stay safe."
+                            : "The fans stay under a speed you choose, whatever the profile: all the time, or at set times. For long jobs overnight, meetings and recordings. The Mac runs warmer and can slow itself down to stay safe.")) {
+                        FanMiniSwitch(options: ["Off", "Always", "Schedule"], selected: !q.on ? 0 : q.always == true ? 1 : 2, width: 170) { i in
+                            var n = q; n.on = i != 0; n.always = i == 1; profiles.setQuietHours(n)
+                        }
                     }
-                    FanRowDivider()
-                    FanRow(title: "Hours") {
-                        timeMenu(q.from) { m in var n = q; n.from = m; profiles.setQuietHours(n) }
-                        Text("to").font(.system(size: 12)).foregroundStyle(IsletInk.secondary)
-                        timeMenu(q.to) { m in var n = q; n.to = m; profiles.setQuietHours(n) }
-                    }
-                    FanRowDivider()
-                    FanRow(title: "Also with mic or camera") {
-                        FanSwitch(title: "Also while the mic or camera is on",
-                                  isOn: Binding(get: { q.micOrCamera }, set: { on in var n = q; n.micOrCamera = on; profiles.setQuietHours(n) }))
+                    if q.on && q.always != true {
+                        FanRowDivider()
+                        FanRow(title: "Hours") {
+                            timeMenu(q.from) { m in var n = q; n.from = m; profiles.setQuietHours(n) }
+                            Text("to").font(.system(size: 12)).foregroundStyle(IsletInk.secondary)
+                            timeMenu(q.to) { m in var n = q; n.to = m; profiles.setQuietHours(n) }
+                        }
+                        FanRowDivider()
+                        FanRow(title: "Also with mic or camera") {
+                            FanSwitch(title: "Also while the mic or camera is on",
+                                      isOn: Binding(get: { q.micOrCamera }, set: { on in var n = q; n.micOrCamera = on; profiles.setQuietHours(n) }))
+                        }
                     }
                     FanRowDivider()
                     let cap = dragging ?? min(max(q.cap, range.lowerBound), range.upperBound)
@@ -200,10 +207,11 @@ struct FanQuietHours: View {
         .animation(.easeInOut(duration: 0.2), value: open)
     }
 
-    /// "10 PM – 8 AM", "Holding the fans down", or "Off".
+    /// "Off", "Under 3,500 rpm", "10 PM – 8 AM", or "Holding the fans down".
     private func summary(_ q: FanSituations.QuietHours) -> String {
         guard q.on else { return "Off" }
         if profiles.quietNow && FanControl.shared.capped { return (MacStats.shared.oneFan ? "Holding the fan down" : "Holding the fans down") }
+        if q.always == true { return "Under " + MacStatsFormat.rpm(min(max(q.cap, range.lowerBound), range.upperBound)) }
         return "\(Self.time(q.from)) – \(Self.time(q.to))" + (profiles.quietNow ? " · now" : "")
     }
 

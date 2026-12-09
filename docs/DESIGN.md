@@ -1481,3 +1481,10 @@ The Temperature & Fans page was too tall; Marco picked "A: Compact, one page" fr
   mic or camera, and Fans no faster than; it stays open or folded as it was left.
 - The shield as one line: "Back to macOS on quit, sleep, or at 90°C."
 - Every explanation moves behind an ⓘ or the row's tooltip, shown on hover.
+
+#### Fan limit (owner, 2026-12-09)
+
+Quiet hours became **Fan limit**, on top of any profile: Off · Always · Schedule, and "Fans no faster than". Schedule
+keeps the hours and "Also with mic or camera"; Always holds all the time (for a long job overnight). The row reads
+"Under 3,500 rpm", the hours, or "Holding the fans down". It still lifts at 90°C, and the Mac can slow itself to stay
+safe. The lowest limit is the fans' minimum: a limit can't keep fans that macOS has started at a stop.

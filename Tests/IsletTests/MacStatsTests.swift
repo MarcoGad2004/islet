@@ -208,6 +208,10 @@ final class MacStatsTests: XCTestCase {
         let day = FanSituations.QuietHours(on: true, from: 9 * 60, to: 17 * 60)
         XCTAssertTrue(day.covers(minute: 12 * 60))
         XCTAssertFalse(day.covers(minute: 18 * 60))
+        // Fan limit: Always holds at any time; Off never does.
+        XCTAssertTrue(FanSituations.QuietHours(on: true, from: 9 * 60, to: 17 * 60, always: true).holds(minute: 18 * 60))
+        XCTAssertFalse(day.holds(minute: 18 * 60))
+        XCTAssertFalse(FanSituations.QuietHours(on: false, always: true).holds(minute: 12 * 60))
         // Auto: apps first, then the power source; Otherwise only without a battery.
         let r = FanSituations.Rules()
         XCTAssertEqual(FanSituations.choose(r, running: ["com.apple.dt.Xcode"], onAdapter: false).0, .cool)

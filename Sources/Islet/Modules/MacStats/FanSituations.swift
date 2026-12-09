@@ -42,6 +42,12 @@ enum FanSituations {
         var to = 8 * 60
         var micOrCamera = true
         var cap: Double = 3500
+        /// Fan limit (owner, 2026-12-09): the limit holds all the time, not only between the hours. Optional so a
+        /// setting saved before it still reads.
+        var always: Bool?
+
+        /// Whether the limit holds at `minute` (after midnight); the mic or camera is checked apart.
+        func holds(minute: Int) -> Bool { on && (always == true || covers(minute: minute)) }
 
         /// Whether `minute` (after midnight) falls between `from` and `to`, across midnight too.
         func covers(minute: Int) -> Bool {
@@ -210,7 +216,7 @@ extension FanProfiles {
         let c = Calendar.current.dateComponents([.hour, .minute], from: Date())
         let minute = (c.hour ?? 0) * 60 + (c.minute ?? 0)
         let q = quietHours
-        let quiet = q.on && (q.covers(minute: minute) || (q.micOrCamera && FanSituations.micOrCameraInUse))
+        let quiet = q.holds(minute: minute) || (q.on && q.always != true && q.micOrCamera && FanSituations.micOrCameraInUse)
         if quiet != quietNow { quietNow = quiet }
         sendOptions()
         guard auto else { return }
