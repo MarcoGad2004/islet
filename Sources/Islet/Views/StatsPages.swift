@@ -110,10 +110,6 @@ struct StatsPowerPage: View {
                     Text(PowerPage.duration(now.timeIntervalSince(start)))
                     let hours = now.timeIntervalSince(start) / 3600
                     if hours > 1 / 60 { Text("Average \(MacStatsFormat.watts(tally.total / hours))") }
-                    if let fullWh, fullWh > 0, tally.total > 0 {
-                        let f = tally.total / fullWh
-                        Text(f < 0.005 ? "Under 1% of a full charge" : "About \(PowerPage.share(f)) of a full charge")
-                    }
                 }
                 .font(.system(size: 12)).monospacedDigit().foregroundStyle(IsletInk.secondary)
             }
