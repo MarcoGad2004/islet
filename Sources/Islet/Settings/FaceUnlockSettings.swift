@@ -15,7 +15,8 @@ struct FaceUnlockSettings: View {
     var body: some View {
         Form {
             Section { hero }
-            SettingsIssuesSection(issues: issues)
+            if paused && step != .scanning { resumeSection }
+            SettingsIssuesSection(issues: pageIssues)
             switch step {
             case .overview: setup
             case .password: passwordStep
@@ -52,8 +53,42 @@ struct FaceUnlockSettings: View {
         return SettingsHero(
             symbol: "faceid",
             color: on ? .teal : (issues.isEmpty ? .gray : .orange),
-            title: !ready ? "Face Unlock isn't set up" : !unlock.enabled ? "Face Unlock is off" : issues.isEmpty ? "Face Unlock is on" : "Face Unlock needs attention",
+            title: !ready ? "Face Unlock isn't set up" : !unlock.enabled ? "Face Unlock is off"
+                : paused ? "Face Unlock is paused" : issues.isEmpty ? "Face Unlock is on" : "Face Unlock needs attention",
             detail: "Unlocks this Mac's lock screen with the camera. Your face and login password stay in this Mac's Keychain, and the password is only ever typed into the lock screen. It's convenient, but not as strong as Touch ID.")
+    }
+
+    /// The lock screen refused the stored password (usually because the login password was changed), so Face Unlock
+    /// stopped typing it. The fix lives right here: type the current password once and it resumes.
+    private var paused: Bool { face.unlock.passwordRejected && face.faces.hasPassword }
+
+    /// The paused issue is answered by the section below the hero, so it isn't listed twice on this page.
+    private var pageIssues: [SettingsIssue] { paused ? issues.filter { $0.id != "password" } : issues }
+
+    private var resumeSection: some View {
+        Section {
+            Label {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Enter your current login password").font(.headline)
+                    Text("The lock screen didn't accept the password Face Unlock has stored, probably because your login password changed. Until it's updated, Face Unlock won't scan your face.")
+                        .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+            } icon: {
+                Image(systemName: "key.fill").foregroundStyle(.orange)
+            }
+            SecureField("Current login password", text: $password)
+                .onSubmit { Task { await savePassword() } }
+            if let message, step == .overview {
+                Text(message).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
+            }
+            HStack {
+                Spacer()
+                Button("Resume Face Unlock") { Task { await savePassword() } }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(password.isEmpty || busy)
+                    .keyboardShortcut(.defaultAction)
+            }
+        }
     }
 
     // MARK: Face and password
@@ -69,14 +104,14 @@ struct FaceUnlockSettings: View {
             } label: {
                 SettingsLabel("Face", face.faces.isEnrolled ? learnedText(enrolled: true) : "Not set up")
             }
-            if face.faces.hasPassword {
+            if face.faces.hasPassword && !paused {
                 LabeledContent {
                     Button("Change…") { Task { await begin(passwordOnly: true) } }.disabled(busy)
                 } label: {
                     SettingsLabel("Login password", "Stored in the Keychain")
                 }
             }
-            if let message {
+            if let message, !paused {
                 Text(message).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
             }
         }

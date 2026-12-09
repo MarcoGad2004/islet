@@ -163,7 +163,10 @@ final class FaceUnlockService {
     /// Command+Shift hint while a scan is waiting for those keys.
     private func syncLockScreen() {
         island.setLockScreen(locked && screenAwake)
-        island.setLockHint(locked && screenAwake && needsKey && !screensaverRunning && model == nil && canScan)
+        let showing = locked && screenAwake && !screensaverRunning && model == nil
+        // Paused: nothing will scan, so say why rather than offering Command+Shift.
+        let paused = showing && pausedForPassword
+        island.setLockHint(paused || (showing && needsKey && canScan), paused: paused)
         syncTouchID()
     }
 
@@ -192,6 +195,11 @@ final class FaceUnlockService {
         case .unlockedWithPassword: touchCorner.setShown(false)
         case .passwordRequired: touchIDBlocked = true; syncTouchID()
         }
+    }
+
+    /// Set up and switched on, but the lock screen refused the stored password, so scans are off until it's updated.
+    private var pausedForPassword: Bool {
+        passwordRejected && enabled && owner.faces.isReady && owner.modelAvailable
     }
 
     /// Everything face unlock needs, apart from the lock state.

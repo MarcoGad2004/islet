@@ -103,6 +103,9 @@ final class IslandStore {
     /// grows a short body that spells it out (`lockHintFull`).
     private(set) var lockHint = false
     private(set) var lockHintFull = false
+    /// 2.0: Face Unlock is paused (the lock screen refused its stored password), so no scan will start. The same hint
+    /// says so instead, sooner and for longer, so the person knows at once why their face isn't being looked for.
+    private(set) var lockHintPaused = false
     /// Banners taken into the notch (DESIGN.md "Notifications"), newest first. They stack while they keep arriving and
     /// all go together 5 s after the last one (or from the list, one by one).
     /// whether a swipe down opened the taller card.
@@ -1542,22 +1545,26 @@ final class IslandStore {
 
     /// Shows the Command+Shift hint: "⌘⇧" in the wing at once, the full sentence after 1.5 s for 4 s, then
     /// every 12 s while it keeps waiting.
-    func setLockHint(_ value: Bool) {
-        guard value != lockHint else { return }
+    /// `paused`: the Face Unlock paused notice instead, spelled out after 0.4 s for 6 s, then every 10 s.
+    func setLockHint(_ value: Bool, paused: Bool = false) {
+        let paused = value && paused
+        guard value != lockHint || paused != lockHintPaused else { return }
         lockHint = value
+        lockHintPaused = paused
         lockHintFull = false
         lockHintTask?.cancel()
         if value {
+            let (first, hold, again) = paused ? (0.4, 6.0, 10.0) : (1.5, 4.0, 12.0)
             lockHintTask = Task { [weak self] in
-                var wait = 1.5
+                var wait = first
                 while true {
                     try? await Task.sleep(for: .seconds(wait))
                     guard !Task.isCancelled, let self else { return }
                     self.lockHintFull = true; self.refresh()
-                    try? await Task.sleep(for: .seconds(4))
+                    try? await Task.sleep(for: .seconds(hold))
                     guard !Task.isCancelled else { return }
                     self.lockHintFull = false; self.refresh()
-                    wait = 12
+                    wait = again
                 }
             }
         }

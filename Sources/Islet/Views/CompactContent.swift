@@ -164,7 +164,7 @@ struct CompactContentView: View {
                             .frame(width: inner, height: IslandLayout.levelBodyHeight).offset(y: 1)
                     }
                     if hintBody {
-                        Text("Press ⌘ + ⇧ to use Face Unlock")
+                        Text(store.lockHintPaused ? "Face Unlock paused · Type your password" : "Press ⌘ + ⇧ to use Face Unlock")
                             .font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.isletText)
                             .lineLimit(1).minimumScaleFactor(0.8)
                             .frame(width: nw + IslandLayout.wingsExtra - 2 * 12, height: IslandLayout.lockHintBodyHeight)
@@ -203,7 +203,14 @@ struct CompactContentView: View {
             LevelIcon(level: l)
                 .frame(width: 18).levelPiece("icon", ns).frame(maxWidth: .infinity, alignment: .leading).padding(.leading, IslandLayout.levelSideInset - 2)
         case .locked:
-            if store.lockHint && !hintBody {
+            if store.lockHint && !hintBody && store.lockHintPaused {
+                // Paused: a yellow warning in place of the keys, which would do nothing.
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.isletYellow)
+                    .fixedSize()
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(.leading, IslandLayout.lockEdgeGap)
+                    .transition(.opacity.animation(.easeOut(duration: 0.2)))
+            } else if store.lockHint && !hintBody {
                 Text("⌘⇧").font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.isletSecondary)
                     .fixedSize()
                     .frame(maxWidth: .infinity, alignment: .leading).padding(.leading, IslandLayout.lockEdgeGap)

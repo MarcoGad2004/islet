@@ -179,7 +179,7 @@ struct SettingsChecks {
         }
         if face.unlock.passwordRejected {
             list.append(SettingsIssue(id: "password", pages: [.faceUnlock], title: "Face Unlock is paused",
-                                      detail: "The stored password wasn't accepted. Change the password on the Face Unlock page to resume."))
+                                      detail: "The lock screen didn't accept the stored password, probably because your login password changed. Enter your current password on the Face Unlock page and it resumes."))
         }
         return list
     }
