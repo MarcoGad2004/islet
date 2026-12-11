@@ -29,6 +29,13 @@ struct IslandView: View {
     /// The level moving from the row under the unlock to its own place: one spring for every piece.
     static let glide = Animation.spring(response: 0.42, dampingFraction: 0.86)
 
+    /// Charger ears (2.0): the battery and the percentage come out from under the notch with the wings and go back
+    /// under it (Views/EarsRoll.swift), in the wings and in the hovered bar that grows under them.
+    private func earsRoll(_ content: IslandContent, _ pres: Presentation) -> Bool {
+        guard case .charge = content, pres == .wings || pres == .levelWings else { return false }
+        return true
+    }
+
     private func levelGlide(_ content: IslandContent?) -> Bool {
         guard store.levelLeftTray, case .level? = content else { return false }
         return true
@@ -102,8 +109,9 @@ struct IslandView: View {
                     if let c = content {
                         CompactContentView(content: c, store: store, wings: pres != .chin, lockBar: pres == .lockWings || pres == .lockHint,
                                            levelBody: pres == .levelWings, hintBody: pres == .lockHint, eventBar: pres == .eventWings)
-                            .reveal(band: Self.band, enabled: !levelGlide(content))
+                            .reveal(band: Self.band, enabled: !levelGlide(content) && !earsRoll(c, pres))
                             .id(key).transition(levelGlide(content) ? .asymmetric(insertion: .identity, removal: .opacity.animation(.easeOut(duration: 0.1)))
+                                                : earsRoll(c, pres) ? .earsRoll(wing: 60, barHeight: nh, reduceMotion: reduceMotion)
                                                 : pres == .chin ? fade(0.36) : wingsFade(pres == .levelWings || pres == .lockHint ? 0.2 : 0.12))
                         // A speed test: its glow bar fills along the bottom edge, inside the corners.
                         if case .progress(let p) = c, let phase = p.speed {
