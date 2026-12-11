@@ -42,7 +42,7 @@ private struct EarsRoll: ViewModifier, Animatable {
     let wing: CGFloat
     let barHeight: CGFloat
 
-    var animatableData: Double {
+    nonisolated var animatableData: Double {
         get { tucked }
         set { tucked = newValue }
     }
