@@ -16,7 +16,7 @@ enum EarTravel {
     case turn
 
     /// The one the app uses (owner's pick from the mock-up).
-    static let current: EarTravel = .roll
+    static let current: EarTravel = .slide
     /// Rolling radius in points: about the ears' own half height, so they turn as a wheel of their size would.
     static let rollRadius: CGFloat = 9
 }
