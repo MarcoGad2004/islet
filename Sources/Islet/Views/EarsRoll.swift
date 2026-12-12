@@ -12,7 +12,7 @@ enum EarTravel {
     case slide
     /// Turning like a wheel rolling off the edge (an ear's travel over this radius, in radians).
     case roll
-    /// Turning around the edge in depth, as if wrapped round a drum.
+    /// Hinged at the notch's edge, swinging out to face you as it clears it.
     case turn
 
     /// The one the app uses (owner's pick from the mock-up).
@@ -65,13 +65,15 @@ private struct EarsRoll: ViewModifier, Animatable {
                 let size = proxy.size
                 let cx = side < 0 ? wing / 2 : size.width - wing / 2
                 let anchor = UnitPoint(x: size.width > 0 ? cx / size.width : 0.5, y: size.height > 0 ? bar / 2 / size.height : 0)
-                let t = min(max(d / max(wing, 1), 0), 1)
+                // Turning: hinged at the ear's side nearest the notch, it swings out to face you as it clears the edge.
+                let e = min(max(d / max(wing * 0.55, 1), 0), 1), turn = e * e * (3 - 2 * e) * .pi / 2 * 0.94
+                let hinge = UnitPoint(x: size.width > 0 ? (cx - side * 13) / size.width : 0.5, y: anchor.y)
                 return v
                     // Rolling in toward the notch turns it the way a wheel would turn going that way.
                     .rotationEffect(.radians(EarTravel.current == .roll ? Double(-side * d / EarTravel.rollRadius) : 0), anchor: anchor)
-                    // Turning round the edge: foreshortened as it faces away.
-                    .scaleEffect(x: EarTravel.current == .turn ? cos(t * .pi / 2 * 0.92) : 1, y: 1, anchor: anchor)
-                    .opacity(EarTravel.current == .turn ? 1 - 0.35 * t : 1)
+                    .scaleEffect(x: EarTravel.current == .turn ? cos(turn) : 1, y: EarTravel.current == .turn ? 1 - 0.12 * sin(turn) : 1,
+                                 anchor: hinge)
+                    .opacity(EarTravel.current == .turn ? 1 - 0.6 * sin(turn) : 1)
             }
             .offset(x: -side * d)
             .mask { EarSlot(part: side < 0 ? .left : .right, wing: wing, barHeight: barHeight).fill(Color.black) }
