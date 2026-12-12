@@ -34,6 +34,9 @@ What it should look like and do is in [DESIGN.md](DESIGN.md). This file is how t
      screen.
    - `Notifications`: `NotificationWatcher` observes Notification Center's banner windows (`AXObserver`), moves each one
      off screen, reads it and hands it to the store; the card's Show / Close press the banner's own actions.
+   - `Timer` (2.0): `TimerCenter.shared` runs the one countdown (saved in UserDefaults, so it survives a relaunch) and
+     hands `TimerState` to `IslandStore.setTimer`; `TimerIntents.swift` has the App Intents (Start, Pause or Resume,
+     Cancel) and `PeninsulaShortcuts`, which put them in Spotlight, Shortcuts and Siri. Views in `Views/TimerViews.swift`.
    - `Search`: `SearchIndex` (apps from the app folders, Shortcuts through `/usr/bin/shortcuts`, System Settings
      pages, files from the Spotlight index through `NSMetadataQuery`), `SearchModel` (sections, ranking, keys) and
      `SearchShortcut` (the Carbon hot key, Spotlight's own shortcut from `com.apple.symbolichotkeys`, the hand-off).

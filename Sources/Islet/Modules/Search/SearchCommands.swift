@@ -16,6 +16,10 @@ enum SearchCommand: Equatable {
     case airpods
     case lowPower(Bool?)
     case stats(StatsJump)
+    /// Start a timer of this many seconds ("timer 10 min", "10 min timer", "set a timer for 1:30"), shown in the notch.
+    case timer(TimeInterval)
+    /// "cancel timer", "stop timer" while one is going.
+    case cancelTimer
 
     enum StatsJump: Equatable { case storage, cleanUp, cpu, memory, gpu, overview }
 
@@ -25,6 +29,7 @@ enum SearchCommand: Equatable {
             .replacingOccurrences(of: "’", with: "'")
             .split(separator: " ", omittingEmptySubsequences: true).joined(separator: " ")
         guard !t.isEmpty, t.count <= 40 else { return nil }
+        if let timer = timerCommand(t) { return timer }
         // "turn off wifi", "turn wifi off", "switch on bluetooth", "set volume to 30", "volume to 30%".
         var state: Bool?
         for (prefix, s) in [("turn on ", true), ("turn off ", false), ("switch on ", true), ("switch off ", false),
@@ -70,5 +75,28 @@ enum SearchCommand: Equatable {
             }
         }
         return nil
+    }
+
+    /// "timer 10 min", "timer for 10 minutes", "10 min timer", "set a timer for 1:30", "start a 5 minute timer",
+    /// "cancel timer". The length alone ("10 min") isn't a timer: it could be a search or a unit answer.
+    static func timerCommand(_ text: String) -> SearchCommand? {
+        var t = text
+        for p in ["set a ", "set ", "start a ", "start ", "new "] where t.hasPrefix(p) { t = String(t.dropFirst(p.count)); break }
+        if ["cancel timer", "stop timer", "cancel the timer", "stop the timer", "end timer", "timer off", "timer stop",
+            "timer cancel"].contains(t) {
+            return .cancelTimer
+        }
+        var length: String?
+        if t.hasPrefix("timer ") {
+            length = String(t.dropFirst(6))
+            if length!.hasPrefix("for ") { length = String(length!.dropFirst(4)) }
+        } else if t.hasSuffix(" timer") {
+            length = String(t.dropLast(6))
+            if length!.hasSuffix("-minute") || length!.hasSuffix("-second") || length!.hasSuffix("-hour") {
+                length = length!.replacingOccurrences(of: "-", with: " ")
+            }
+        }
+        guard let length, let seconds = TimerDuration.parse(length) else { return nil }
+        return .timer(seconds)
     }
 }

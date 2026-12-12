@@ -18,6 +18,8 @@ enum IslandContent {
     case earbuds(EarbudsReading)
     /// A Bluetooth accessory's battery running low (2.0): a card like the AirPods case's.
     case accessory(AccessoryAlert)
+    /// A timer counting down, paused, or ringing (2.0, DESIGN.md "Timer").
+    case timer(TimerState)
     case media
 
     /// Identity for cross-fades: content of the same kind updates in place.
@@ -33,6 +35,7 @@ enum IslandContent {
         case .shazam: "shazam" // listening turns into the result in place, so its pieces can move
         case .earbuds: "earbuds"
         case .accessory: "accessory"
+        case .timer: "timer" // counting, paused and ringing update in place
         case .media: "media"
         }
     }

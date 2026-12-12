@@ -78,6 +78,13 @@ struct CompactContentView: View {
                             .transition(.asymmetric(insertion: .opacity.animation(.easeOut(duration: 0.22).delay(0.1)),
                                                     removal: .opacity.animation(.easeOut(duration: 0.1))))
                     }
+                    if levelBody, case .timer(let t) = content {
+                        // Hovered or ringing: Pause and Cancel (or Repeat and Stop), and its name.
+                        TimerBody(state: t)
+                            .frame(width: nw + IslandLayout.wingsExtra - 2 * (IslandLayout.levelSideInset - 6),
+                                   height: IslandLayout.timerBodyHeight).offset(y: -2)
+                            .transition(.materialize(delay: IsletMotion.contentDelayBody))
+                    }
                     if levelBody, case .notification(let n) = content {
                         // A notification: "Title · message" under the wings; the newest fades across.
                         NotificationLine(item: n, size: 12, lines: NotificationText.compactLines)
@@ -198,6 +205,8 @@ struct CompactContentView: View {
                 }
             }
         case .charge(let c): chargeIcon(c)
+        case .timer(let t):
+            TimerRing(state: t).frame(maxWidth: .infinity, alignment: .leading).padding(.leading, IslandLayout.levelSideInset)
         case .unlock(let start): CheckPop(start: appears(start)).offset(x: -IslandLayout.checkInset)
         case .level(let l):
             LevelIcon(level: l)
@@ -239,6 +248,8 @@ struct CompactContentView: View {
             }
         case .charge(let c):
             ChargeNumber(event: c)
+        case .timer(let t):
+            TimerCountdown(state: t).frame(maxWidth: .infinity, alignment: .trailing).padding(.trailing, IslandLayout.levelSideInset - 4)
         case .unlock(let start): PadlockView(start: appears(start)).offset(x: IslandLayout.lockInset)
         case .locked: PadlockView(start: nil).offset(x: IslandLayout.lockInset)
         case .level(let l):
@@ -372,6 +383,8 @@ struct CompactContentView: View {
                 moreLabel
             }
             .id(n.id).transition(.opacity.animation(.easeOut(duration: 0.2)))
+        case .timer(let t):
+            TimerChin(state: t)
         case .locked:
             PadlockView(start: nil)
         case .unlock(let start):

@@ -601,7 +601,7 @@ Plays when macOS reports the screen unlocked (whatever unlocked it). See "Lock o
 
 ### Priority
 
-Face scan > lock opens > volume/brightness > FaceTime ringing > notification > Shazam (1.6) > charging/battery > media (1.4). Short
+Face scan > lock opens > volume/brightness > a timer ringing (2.0) > FaceTime ringing > notification > Shazam (1.6) > charging/battery > a running timer (2.0) > media (1.4). Short
 events cover media and hand back when they end. A FaceTime call in progress takes media's place.
 
 ### Gestures
@@ -1086,6 +1086,26 @@ Owner request, 2026-11-23: name the song playing nearby from the notch.
 - **Network and microphone**: the microphone is asked the first time it listens and only used while it does. ShazamKit
   sends a signature of the sound (not the audio) to Shazam, and the cover is downloaded from Apple; nothing else.
   It hears the room, so music playing through headphones isn't heard (see RESEARCH.md "Shazam").
+
+## Timer (2.0, owner 2026-12-12)
+
+One countdown at a time, in the notch, drawn like the iPhone's timer in the Dynamic Island. Starting another replaces it.
+
+- **Starting it.** macOS Spotlight (on macOS 26 it runs app actions: type "timer", pick Dynamic Peninsula's Start
+  Timer, type the length, Return), Shortcuts and Siri, through the app's Start Timer, Pause or Resume Timer and Cancel
+  Timer actions (App Intents, shown without setup as App Shortcuts). In the notch's own search: "timer 10 min",
+  "10 min timer", "set a timer for 1:30", "cancel timer". A bare number is minutes; up to 24 hours.
+- **Running.** Wings: an orange ring that empties on the left, the time left in orange on the right. It takes music's
+  place while it runs. Chin (no room for wings): the ring, the time, Pause and Cancel.
+- **Hovered.** The wide bar grows a body: round Pause/Resume (orange) and Cancel (grey) on the left, the timer's name
+  ("10 min timer", or "Paused") on the right. The ring and time stay put.
+- **Paused.** The ring and time dim; Resume in place of Pause.
+- **Done.** It outranks notifications. The ring becomes a pulsing timer symbol, "0:00", and the body shows Repeat and
+  Stop with "Timer done". macOS's Glass sound plays every 2 s for a minute; the alert goes by itself after 5 minutes.
+  A click on it stops it.
+- **Without a notch.** Like music, the running timer isn't kept on screen: starting it shows "10 min timer started" for
+  a moment, and the alert shows when it ends.
+- A timer running or paused when the app quits carries on after it opens again.
 
 ## Mac Stats (1.7)
 
