@@ -1050,3 +1050,15 @@ key, over 5 s idle and 5 s under 4 × `yes`.
   backlight, unconfirmed (needs a brightness test). Charging not surveyed.
 - **ioreg battery** `Amperage`, `InstantAmperage`, `PowerTelemetryData.BatteryPower` read 0 on battery: use the SMC.
 - So the page shows CPU (P/E split), GPU, Memory (`DRAM`+`DCS`+`AMCC`), Neural Engine, and Rest of Mac = `PSTR` minus those.
+
+## Starting a timer from Spotlight (2.0, 2026-12-12)
+
+- Since macOS 26, Spotlight runs apps' App Intents and lets their parameters be typed in place (WWDC25 session 260,
+  "Develop for Shortcuts and Spotlight with App Intents"). An intent with a `parameterSummary` is enough; App Shortcuts
+  (`AppShortcutsProvider`) also put it in Shortcuts and Siri with no setup. The intents live in the app target (no
+  extension): the app is always running, and the build's "Extract App Intents Metadata" step indexes them.
+- `NSUserActivity` and Core Spotlight only index things to open; they can't take a length, so they don't fit.
+- Clock's own timers can't be read or shown by another app (no API), so Dynamic Peninsula keeps its own countdown.
+  Spotlight lists Clock's Start Timer too; ours is the one that shows in the notch.
+- Not yet checked on the Mac: that the actions appear in Spotlight after `peninsula install` (Spotlight can take a
+  moment to index a new build's actions; reopening the app or logging out and in refreshes it).

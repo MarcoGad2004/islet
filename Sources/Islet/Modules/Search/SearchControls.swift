@@ -76,6 +76,20 @@ final class SearchControls {
             let lowNow = ProcessInfo.processInfo.isLowPowerModeEnabled
             look(&it, now: .init(symbol: "battery.25percent", tint: lowNow ? 0xFFD60A : nil, toggle: lowNow),
                  then: .init(symbol: "battery.25percent", tint: on ? 0xFFD60A : nil, toggle: on))
+        case .timer(let seconds):
+            let name = TimerDuration.spoken(seconds)
+            it.name = "Start \(name) Timer"
+            if let t = TimerCenter.shared.state, !t.done {
+                it.detail = "Timer · replaces the one with \(TimerDuration.clock(t.left())) left"
+            } else {
+                it.detail = "Timer · counts down in the notch"
+            }
+            it.symbol = "timer"; it.tint = 0xFF9F0A
+        case .cancelTimer:
+            guard let t = TimerCenter.shared.state else { return nil }
+            it.name = t.done ? "Stop Timer" : "Cancel Timer"
+            it.detail = t.done ? "Timer · ringing" : "Timer · \(TimerDuration.clock(t.left())) left\(t.paused ? ", paused" : "")"
+            it.symbol = "xmark"; it.tint = nil
         case .stats(let page):
             it.kind = .stats
             switch page {
@@ -113,6 +127,7 @@ final class SearchControls {
         case .airpods: "airpods"
         case .lowPower: "lowpower"
         case .stats(let p): "stats.\(p)"
+        case .timer, .cancelTimer: "timer"
         }
     }
 
@@ -169,6 +184,10 @@ final class SearchControls {
         case .lowPower(let want):
             let on = want ?? !ProcessInfo.processInfo.isLowPowerModeEnabled
             store.setLowPower(on)
+        case .timer(let seconds):
+            TimerCenter.shared.start(seconds)
+        case .cancelTimer:
+            TimerCenter.shared.cancel()
         case .stats(let page):
             if openStats?(page) == true { return }
             switch page {

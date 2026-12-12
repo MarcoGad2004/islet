@@ -67,6 +67,8 @@ final class IslandStore {
     @ObservationIgnored private var earbudsTiming = false
     static let earbudsSeconds: Double = 25
     private(set) var accessory: AccessoryAlert?
+    /// The countdown (2.0, DESIGN.md "Timer"), from `TimerCenter`.
+    private(set) var timer: TimerState?
     @ObservationIgnored private var accessoryTask: Task<Void, Never>?
     /// Shazam listening or showing what it found (DESIGN.md "Shazam").
     private(set) var shazam: ShazamState?
@@ -240,6 +242,7 @@ final class IslandStore {
         if let unlockStart { return .unlock(start: unlockStart) }
         if lockScreen && (!floating || (lockHint && lockHintFull)) { return .locked } // floating: only the ⌘⇧ reminder
         if let level { return .level(level) }
+        if let timer, timer.done { return .timer(timer) } // ringing: it needs a Stop
         if let notification { return .notification(notification) }
         if let shazam { return .shazam(shazam) }
         if let earbuds { return .earbuds(earbuds) }
@@ -247,6 +250,7 @@ final class IslandStore {
         if let progress { return .progress(progress) }
         if let event { return .event(event) }
         if let charge { return .charge(charge) }
+        if let timer, !floating { return .timer(timer) } // a running timer takes music's place, as on the iPhone
         if mediaVisible && !floating { return .media }
         return nil
     }
@@ -295,6 +299,9 @@ final class IslandStore {
             if case .charge(let ch) = c, ch.kind == .connected, pointerInside, wingsFit, chargerSummary != nil { return .levelWings }
             // A charging rule holding, hovered: what it's doing in the body (Charging rules, 2.0).
             if case .charge(let ch) = c, ch.kind == .held, pointerInside, wingsFit { return .levelWings }
+            // A timer ringing, or hovered: the wide bar with Stop and Repeat, or Pause and Cancel, in its body.
+            if case .timer(let t) = c, t.done { return wingsFit ? .levelWings : .chin }
+            if case .timer = c, pointerInside, wingsFit, geometry?.mode == .notch { return .levelWings }
             if case .earbuds = c { return .earbuds }
             if case .accessory = c { return .earbuds } // the same card
             if case .shazam = c { return .shazam } // sized in targetMetrics: the bar, the chin, or the song's card
@@ -426,6 +433,7 @@ final class IslandStore {
             if presentation == .notification, notificationHasButtons(n) { m.bh += Double(IslandLayout.notificationActionsHeight) }
         }
         if case .event(let e)? = content, presentation == .levelWings, e.kind != .hotspot { m.bh = e.moreHeight }
+        if case .timer? = content, presentation == .levelWings { m.bh = Double(IslandLayout.timerBodyHeight) }
         if presentation == .passwordCard, passwordPrompt?.network.enterprise == true { m.bh += IslandLayout.passwordCardUsernameRow }
         if showsPasswordHint, presentation == .levelWings || presentation == .chin { m.bh += IslandLayout.passwordHintLine }
         if presentation == .quickChin, !QuickInfoView.showsBluetooth(self) { m.bh -= IslandLayout.quickChinLine }
@@ -623,6 +631,7 @@ final class IslandStore {
     func click() {
         if passwordPrompt != nil, !expanded { return } // the card's own fields and buttons take its clicks
         if case .shazam? = content, !expanded { shazamClicked(); return }
+        if case .timer(let t)? = content, t.done, !expanded { TimerCenter.shared.cancel(); return } // a click stops it
         if earbuds != nil, !expanded, notification == nil { dismissEarbuds(); return }
         if accessory != nil, earbuds == nil, !expanded, notification == nil { dismissAccessory(); return }
         if let n = notification, !expanded {
@@ -1870,6 +1879,13 @@ final class IslandStore {
     }
 
     /// An accessory's battery is low: its card shows for a few seconds; a click or a swipe up sends it away.
+    /// The timer changed (`TimerCenter`): started, paused, ringing, gone.
+    func setTimer(_ t: TimerState?) {
+        guard t != timer else { return }
+        timer = t
+        refresh()
+    }
+
     func showAccessory(_ alert: AccessoryAlert) {
         recomputeLayout()
         accessory = alert

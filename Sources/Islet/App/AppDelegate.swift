@@ -381,6 +381,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         store.power = power
         store.levels = levels
         store.mediaMonitor = media
+        // The timer (2.0): Spotlight, Shortcuts, Siri and search start it; the island shows it.
+        TimerCenter.shared.store = store
         // An update's handoff: start in the old copy's layout so the two islands match, then measure as usual.
         let handoffWide = UserDefaults.standard.string(forKey: "IsletHandoffWide").map { $0 == "YES" }
         let handoffUntil = Date().addingTimeInterval(5)

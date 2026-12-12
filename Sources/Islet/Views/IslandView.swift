@@ -62,8 +62,10 @@ struct IslandView: View {
         let mediaBar: Bool = if case .media? = content, pres == .levelWings { true } else { false }
         // The low-battery alert's Low Power button grows a body under the same wings: the battery and number stay put.
         let chargeBar: Bool = if case .charge? = content, pres == .levelWings { true } else { false }
+        // The timer keeps its ring and time from the wings into the hovered wide bar; only the buttons come in.
+        let timerBar: Bool = if case .timer? = content, pres == .levelWings { true } else { false }
         let searching = pres == .expanded && store.expandedPage == .search
-        let key = store.base == .scan ? "scan" : "\(pres == .lockHint ? .lockWings : mediaBar || chargeBar ? .wings : pres)-\(content?.kind ?? "-")"
+        let key = store.base == .scan ? "scan" : "\(pres == .lockHint ? .lockWings : mediaBar || chargeBar || timerBar ? .wings : pres)-\(content?.kind ?? "-")"
         ZStack(alignment: .top) {
             if floating { BezelBackdrop(m: m) }
             else if glass {

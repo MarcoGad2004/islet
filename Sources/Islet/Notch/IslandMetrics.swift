@@ -22,6 +22,8 @@ enum IslandLayout {
     static let hoverSwellHeight: Double = 3
     /// Volume and brightness in the wide bar: icon left, number right, and the 16-step bar in a short body below.
     static let levelBodyHeight: CGFloat = 26
+    /// A timer's body under the wings (hovered or ringing): its round buttons and name.
+    static let timerBodyHeight: CGFloat = 38
     static let levelSideInset: CGFloat = 20
     /// The level row that grows under the unlock, the lock bar or the scan when volume or brightness changes then.
     static let levelTrayHeight: CGFloat = 34
