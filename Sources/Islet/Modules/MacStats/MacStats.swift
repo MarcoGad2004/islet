@@ -1,4 +1,5 @@
 import AppKit
+import IOKit
 import Foundation
 import Observation
 
@@ -78,6 +79,8 @@ actor MacStatsSampler {
     private let thermal = ThermalReader()
     private let network = NetworkReader()
 
+    fileprivate func thermalPower() -> SMCReading { thermal.sample(full: false) }
+
     func sample(processes: Bool, needs: MacStatsNeeds = MacStatsNeeds(thermal: true, energy: true)) -> MacStatsSnapshot {
         var s = MacStatsSnapshot()
         s.date = Date()
@@ -101,6 +104,14 @@ actor MacStatsSampler {
             s.topGPU = gpu.processes()
         }
         return s
+    }
+}
+
+extension MacStatsSampler {
+    /// Just the Mac's draw and the charger's input (two SMC keys), for counting energy while the display is off.
+    func power() -> (system: Double?, charger: Double?) {
+        let r = thermalPower()
+        return (r.systemWatts, r.chargerWatts)
     }
 }
 
@@ -163,6 +174,8 @@ final class MacStats {
         observe(distributed, Notification.Name("com.apple.screenIsUnlocked")) { $0.screenLocked = false }
         // Keep the last minute's energy on quitting (and as the display sleeps, above).
         observe(NotificationCenter.default, NSApplication.willTerminateNotification) { $0.energyHistory.save() }
+        observe(workspace, NSWorkspace.willSleepNotification) { $0.willSleep() }
+        observe(workspace, NSWorkspace.didWakeNotification) { $0.didWake() }
     }
 
     private func observe(_ center: NotificationCenter, _ name: Notification.Name,
@@ -184,10 +197,10 @@ final class MacStats {
         task = Task { [weak self] in
             while !Task.isCancelled {
                 guard let self else { return }
-                if !self.paused { await self.read() }
-                // Asleep: look again rarely (waking up reads at once). Otherwise a little give lets the system run
-                // this together with other wake-ups.
-                let wait: Duration = self.paused ? .seconds(30) : self.interval
+                if !self.paused { await self.read() } else { await self.readPower() }
+                // Display off or locked: only the Mac's draw, every 10 s, so Energy History keeps counting (waking up
+                // reads everything at once). Otherwise a little give lets the system run this with other wake-ups.
+                let wait: Duration = self.paused ? .seconds(10) : self.interval
                 try? await Task.sleep(for: wait, tolerance: .milliseconds(250))
             }
         }
@@ -230,14 +243,7 @@ final class MacStats {
             s.topMemory = snapshot.topMemory
             s.topGPU = snapshot.topGPU
         }
-        if let stretch = energyUsed.add(s) {
-            energyHistory.add(stretch)
-            // Written once a minute, and on quitting (`init`), not every second.
-            if s.date.timeIntervalSince(historySaved) >= 60 {
-                historySaved = s.date
-                energyHistory.save()
-            }
-        }
+        count(s)
         snapshot = s
         if let point = MacStatsPoint(s) {
             history.append(point)
@@ -246,6 +252,49 @@ final class MacStats {
             // Only the open panel's charts use the slots.
             if panelOpen { buckets = ChartHistory.buckets(history) }
         }
+    }
+
+    /// While the display is off or the screen locked: the Mac's draw only, counted into the energy figures.
+    private func readPower() async {
+        let p = await sampler.power()
+        guard task != nil else { return }
+        var s = MacStatsSnapshot()
+        s.date = Date()
+        s.systemWatts = p.system
+        s.chargerWatts = p.charger
+        count(s)
+    }
+
+    private func count(_ s: MacStatsSnapshot) {
+        guard let stretch = energyUsed.add(s) else { return }
+        energyHistory.add(stretch)
+        // Written once a minute, and on quitting and sleeping (`init`), not every reading.
+        if s.date.timeIntervalSince(historySaved) >= 60 {
+            historySaved = s.date
+            energyHistory.save()
+        }
+    }
+
+    /// The battery's charge as the Mac goes to sleep, to count what the sleep used when it wakes.
+    @ObservationIgnored private var beforeSleep: (date: Date, level: EnergyHistory.BatteryLevel)?
+
+    private func willSleep() {
+        energyHistory.save()
+        beforeSleep = EnergyHistory.BatteryLevel.read().map { (Date(), $0) }
+    }
+
+    /// Sleep on battery: the charge it used, from the battery's own figures before and after. On the charger the
+    /// battery doesn't show what the Mac drew, so that sleep isn't counted (rather than guessed).
+    private func didWake() {
+        defer { beforeSleep = nil }
+        guard let before = beforeSleep, let after = EnergyHistory.BatteryLevel.read(),
+              !before.level.external, !after.external else { return }
+        let now = Date()
+        let used = before.level.wattHours - after.wattHours
+        guard now.timeIntervalSince(before.date) >= 60, used > 0, used < 200 else { return }
+        energyUsed.addAsleep(used)
+        energyHistory.addAsleep(used, from: before.date, to: now)
+        energyHistory.save()
     }
 
     /// One reading with the app lists as the panel opens, so they're there before a page is opened.
@@ -286,7 +335,8 @@ struct EnergyTally: Sendable {
     private(set) var split = false
     private var last: (date: Date, watts: Double, charger: Double?)?
 
-    static let longestGap: TimeInterval = 15
+    /// Longer than the 10 s readings while the display is off; a sleep is longer still.
+    static let longestGap: TimeInterval = 25
 
     /// Counts a reading, and gives what the stretch since the last one added (for `EnergyHistory`), if anything.
     @discardableResult
@@ -317,6 +367,15 @@ struct EnergyTally: Sendable {
         return stretch
     }
 
+    /// What a sleep on battery used (`MacStats.didWake`): from the battery, and counted as asleep.
+    private(set) var asleep: Double = 0
+
+    mutating func addAsleep(_ wh: Double) {
+        total += wh
+        fromBattery += wh
+        asleep += wh
+    }
+
     /// When this copy of the app started (the kernel's record of the process), for "Since Dynamic Peninsula opened".
     static let launched: Date? = {
         var info = kinfo_proc()
@@ -339,8 +398,73 @@ struct EnergyHistory: Sendable, Codable, Equatable {
         var charger: Double = 0
         /// How long was counted in it.
         var seconds: Double = 0
+        /// The part of `battery` used while the Mac slept.
+        var asleep: Double = 0
         var total: Double { battery + charger }
         var id: Date { start }
+
+        init(start: Date) { self.start = start }
+
+        // Files from before `asleep` don't have it.
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            start = try c.decode(Date.self, forKey: .start)
+            battery = try c.decodeIfPresent(Double.self, forKey: .battery) ?? 0
+            charger = try c.decodeIfPresent(Double.self, forKey: .charger) ?? 0
+            seconds = try c.decodeIfPresent(Double.self, forKey: .seconds) ?? 0
+            asleep = try c.decodeIfPresent(Double.self, forKey: .asleep) ?? 0
+        }
+    }
+
+    /// The battery's stored energy, as the battery page reads it, and whether a charger is connected.
+    struct BatteryLevel: Sendable {
+        var wattHours: Double
+        var external: Bool
+
+        static func read() -> BatteryLevel? {
+            let service = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("AppleSmartBattery"))
+            guard service != 0 else { return nil }
+            defer { IOObjectRelease(service) }
+            var props: Unmanaged<CFMutableDictionary>?
+            guard IORegistryEntryCreateCFProperties(service, &props, kCFAllocatorDefault, 0) == KERN_SUCCESS,
+                  let p = props?.takeRetainedValue() as? [String: Any] else { return nil }
+            let data = p["BatteryData"] as? [String: Any] ?? [:]
+            func num(_ k: String) -> Double? { ((p[k] ?? data[k]) as? NSNumber).map { Double($0.int64Value) } }
+            guard let mAh = num("AppleRawCurrentCapacity"), let mV = num("Voltage") ?? num("AppleRawBatteryVoltage"),
+                  mAh > 0, mV > 0 else { return nil }
+            return BatteryLevel(wattHours: mAh * mV / 1_000_000, external: (num("ExternalConnected") ?? 0) != 0)
+        }
+    }
+
+    /// A sleep's energy, spread over the hours it covered.
+    mutating func addAsleep(_ wh: Double, from: Date, to: Date, calendar: Calendar = .current) {
+        let span = to.timeIntervalSince(from)
+        guard span > 0, var hour = calendar.dateInterval(of: .hour, for: from)?.start else { return }
+        var pieces: [Hour] = []
+        while hour < to {
+            guard let next = calendar.date(byAdding: .hour, value: 1, to: hour) else { break }
+            let overlap = min(next, to).timeIntervalSince(max(hour, from))
+            if overlap > 0 {
+                var h = Hour(start: hour)
+                h.battery = wh * overlap / span
+                h.asleep = h.battery
+                h.seconds = overlap
+                pieces.append(h)
+            }
+            hour = next
+        }
+        for piece in pieces {
+            if let i = hours.firstIndex(where: { $0.start == piece.start }) {
+                hours[i].battery += piece.battery
+                hours[i].asleep += piece.asleep
+                hours[i].seconds += piece.seconds
+            } else {
+                hours.append(piece)
+            }
+        }
+        hours.sort { $0.start < $1.start }
+        let cutoff = to.addingTimeInterval(-Self.keep)
+        hours.removeAll { $0.start < cutoff }
     }
 
     /// What one reading added.
@@ -384,6 +508,7 @@ struct EnergyHistory: Sendable, Codable, Equatable {
             day.battery += h.battery
             day.charger += h.charger
             day.seconds += h.seconds
+            day.asleep += h.asleep
             days[d] = day
         }
         return (0..<10).reversed().compactMap { back in

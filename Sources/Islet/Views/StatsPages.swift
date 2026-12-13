@@ -104,7 +104,12 @@ struct StatsPowerPage: View {
             case 1, 2: savedEnergy(days: energyRange == 2, now: now)
             default: session(tally, now: now)
             }
-            Caption("Counted while the screen is on.").padding(.top, 6)
+            let asleep = energyRange == 0 ? tally.asleep
+                : (energyRange == 2 ? stats.energyHistory.lastTenDays(now: now) : stats.energyHistory.lastDay(now: now))
+                    .reduce(0) { $0 + $1.asleep }
+            Caption((asleep >= 0.01 ? "Includes \(PowerPage.wattHours(asleep)) Wh while asleep. " : "")
+                    + "Sleep is counted from the battery level, so not while on the charger.")
+                .padding(.top, 6)
         }
         .onChange(of: energyRange) { energyBar = nil }
     }
