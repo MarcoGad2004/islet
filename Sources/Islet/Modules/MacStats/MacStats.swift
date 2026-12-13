@@ -135,6 +135,9 @@ final class MacStats {
 
     /// The energy the whole Mac has used since Dynamic Peninsula opened (the Power page), counted at every reading.
     private(set) var energyUsed = EnergyTally()
+    /// The same, an hour at a time over the last 10 days, kept on disk (the Power page's Last 24 Hours / Last 10 Days).
+    private(set) var energyHistory = EnergyHistory.load()
+    @ObservationIgnored private var historySaved = Date()
 
     static let historySpan: TimeInterval = 10 * 60
     /// The app lists are read no more often than this (seconds).
@@ -154,10 +157,12 @@ final class MacStats {
         // The singleton lives as long as the app: nothing to remove.
         let workspace = NSWorkspace.shared.notificationCenter
         let distributed = DistributedNotificationCenter.default()
-        observe(workspace, NSWorkspace.screensDidSleepNotification) { $0.displayAsleep = true }
+        observe(workspace, NSWorkspace.screensDidSleepNotification) { $0.displayAsleep = true; $0.energyHistory.save() }
         observe(workspace, NSWorkspace.screensDidWakeNotification) { $0.displayAsleep = false }
         observe(distributed, Notification.Name("com.apple.screenIsLocked")) { $0.screenLocked = true }
         observe(distributed, Notification.Name("com.apple.screenIsUnlocked")) { $0.screenLocked = false }
+        // Keep the last minute's energy on quitting (and as the display sleeps, above).
+        observe(NotificationCenter.default, NSApplication.willTerminateNotification) { $0.energyHistory.save() }
     }
 
     private func observe(_ center: NotificationCenter, _ name: Notification.Name,
@@ -225,7 +230,14 @@ final class MacStats {
             s.topMemory = snapshot.topMemory
             s.topGPU = snapshot.topGPU
         }
-        energyUsed.add(s)
+        if let stretch = energyUsed.add(s) {
+            energyHistory.add(stretch)
+            // Written once a minute, and on quitting (`init`), not every second.
+            if s.date.timeIntervalSince(historySaved) >= 60 {
+                historySaved = s.date
+                energyHistory.save()
+            }
+        }
         snapshot = s
         if let point = MacStatsPoint(s) {
             history.append(point)
@@ -276,29 +288,33 @@ struct EnergyTally: Sendable {
 
     static let longestGap: TimeInterval = 15
 
-    mutating func add(_ s: MacStatsSnapshot) {
-        guard let watts = s.systemWatts else { return }
+    /// Counts a reading, and gives what the stretch since the last one added (for `EnergyHistory`), if anything.
+    @discardableResult
+    mutating func add(_ s: MacStatsSnapshot) -> EnergyHistory.Stretch? {
+        guard let watts = s.systemWatts else { return nil }
         // A reading that missed the charger's figure keeps the last one (the charger rarely changes in a second).
         let chargerNow = s.chargerWatts ?? last?.charger
         if chargerNow != nil { split = true }
         defer { last = (s.date, watts, chargerNow) }
         guard let last else {
             since = since ?? s.date
-            return
+            return nil
         }
         let seconds = s.date.timeIntervalSince(last.date)
-        guard seconds > 0, seconds <= Self.longestGap else { return }
+        guard seconds > 0, seconds <= Self.longestGap else { return nil }
         // Each stretch at the mean of its two ends.
         let mean = (last.watts + watts) / 2
         let wh = mean * seconds / 3600
         total += wh
+        var stretch = EnergyHistory.Stretch(date: s.date, seconds: seconds, battery: wh, charger: 0)
         if let a = last.charger, let b = chargerNow {
             let charger = min(mean, (a + b) / 2)
-            fromCharger += charger * seconds / 3600
-            fromBattery += (mean - charger) * seconds / 3600
-        } else {
-            fromBattery += wh
+            stretch.charger = charger * seconds / 3600
+            stretch.battery = (mean - charger) * seconds / 3600
         }
+        fromCharger += stretch.charger
+        fromBattery += stretch.battery
+        return stretch
     }
 
     /// When this copy of the app started (the kernel's record of the process), for "Since Dynamic Peninsula opened".
@@ -310,6 +326,90 @@ struct EnergyTally: Sendable {
         let t = info.kp_proc.p_un.__p_starttime
         return Date(timeIntervalSince1970: TimeInterval(t.tv_sec) + TimeInterval(t.tv_usec) / 1e6)
     }()
+}
+
+/// The energy used each hour over the last 10 days, split into battery and charger, kept in Application Support so it
+/// lasts through quitting, updates and restarts. About 240 small entries; nothing leaves the Mac.
+struct EnergyHistory: Sendable, Codable, Equatable {
+    struct Hour: Sendable, Codable, Equatable, Identifiable {
+        /// The hour's start.
+        var start: Date
+        /// Watt-hours.
+        var battery: Double = 0
+        var charger: Double = 0
+        /// How long was counted in it.
+        var seconds: Double = 0
+        var total: Double { battery + charger }
+        var id: Date { start }
+    }
+
+    /// What one reading added.
+    struct Stretch: Sendable {
+        var date: Date
+        var seconds: Double
+        var battery: Double
+        var charger: Double
+    }
+
+    private(set) var hours: [Hour] = []
+
+    static let keep: TimeInterval = 10 * 86400
+
+    mutating func add(_ s: Stretch, calendar: Calendar = .current) {
+        guard let start = calendar.dateInterval(of: .hour, for: s.date)?.start else { return }
+        if hours.last?.start != start { hours.append(Hour(start: start)) }
+        hours[hours.count - 1].battery += s.battery
+        hours[hours.count - 1].charger += s.charger
+        hours[hours.count - 1].seconds += s.seconds
+        let cutoff = s.date.addingTimeInterval(-Self.keep)
+        if let first = hours.firstIndex(where: { $0.start >= cutoff }), first > 0 { hours.removeFirst(first) }
+    }
+
+    /// The last 24 hours, oldest first, one entry per hour (empty hours included).
+    func lastDay(now: Date = Date(), calendar: Calendar = .current) -> [Hour] {
+        guard let thisHour = calendar.dateInterval(of: .hour, for: now)?.start else { return [] }
+        let byStart = Dictionary(hours.map { ($0.start, $0) }, uniquingKeysWith: { a, _ in a })
+        return (0..<24).reversed().compactMap { back in
+            calendar.date(byAdding: .hour, value: -back, to: thisHour).map { byStart[$0] ?? Hour(start: $0) }
+        }
+    }
+
+    /// The last 10 days, oldest first, one entry per day (empty days included).
+    func lastTenDays(now: Date = Date(), calendar: Calendar = .current) -> [Hour] {
+        let today = calendar.startOfDay(for: now)
+        var days: [Date: Hour] = [:]
+        for h in hours {
+            let d = calendar.startOfDay(for: h.start)
+            var day = days[d] ?? Hour(start: d)
+            day.battery += h.battery
+            day.charger += h.charger
+            day.seconds += h.seconds
+            days[d] = day
+        }
+        return (0..<10).reversed().compactMap { back in
+            calendar.date(byAdding: .day, value: -back, to: today).map { days[$0] ?? Hour(start: $0) }
+        }
+    }
+
+    static var file: URL? {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
+            .appendingPathComponent(Bundle.main.bundleIdentifier ?? "com.marcogad.islet", isDirectory: true)
+            .appendingPathComponent("Energy History.json")
+    }
+
+    static func load() -> EnergyHistory {
+        guard let file, let data = try? Data(contentsOf: file),
+              var h = try? JSONDecoder().decode(EnergyHistory.self, from: data) else { return EnergyHistory() }
+        let cutoff = Date().addingTimeInterval(-keep)
+        h.hours.removeAll { $0.start < cutoff }
+        return h
+    }
+
+    func save() {
+        guard let file else { return }
+        try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        if let data = try? JSONEncoder().encode(self) { try? data.write(to: file, options: .atomic) }
+    }
 }
 
 // MARK: - Warnings

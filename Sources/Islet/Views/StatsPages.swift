@@ -11,6 +11,10 @@ struct StatsPowerPage: View {
     /// under the readings tells more about it.
     @State private var hovered: PowerPart?
     @State private var fullWh: Double?
+    /// This session, Last 24 Hours or Last 10 Days.
+    @AppStorage("powerEnergyRange") private var energyRange = 0
+    /// The history bar under the pointer.
+    @State private var energyBar: Int?
 
     var body: some View {
         let s = stats.snapshot
@@ -94,48 +98,105 @@ struct StatsPowerPage: View {
     }
 
     @ViewBuilder private func sinceOpened(_ tally: EnergyTally, now: Date) -> some View {
-        let start = tally.since ?? now
-        // The app opened then (normal), or Mac Stats was turned on later: say which.
-        let fromLaunch = EnergyTally.launched.map { start.timeIntervalSince($0) < 120 } ?? true
         VStack(alignment: .leading, spacing: 0) {
-            Text(fromLaunch ? "Since Dynamic Peninsula opened" : "Since \(start.formatted(date: .omitted, time: .shortened))")
-                .font(.system(size: 13)).foregroundStyle(IsletInk.secondary).lineLimit(1)
-            HStack(alignment: .firstTextBaseline) {
-                HStack(alignment: .firstTextBaseline, spacing: 3) {
-                    Text(PowerPage.wattHours(tally.total)).font(.system(size: 24, weight: .semibold)).monospacedDigit()
-                    Text("Wh").font(.system(size: 14, weight: .medium)).foregroundStyle(IsletInk.secondary)
-                }
-                Spacer()
-                VStack(alignment: .trailing, spacing: 1) {
-                    Text(PowerPage.duration(now.timeIntervalSince(start)))
-                    let hours = now.timeIntervalSince(start) / 3600
-                    if hours > 1 / 60 { Text("Average \(MacStatsFormat.watts(tally.total / hours))") }
-                }
-                .font(.system(size: 12)).monospacedDigit().foregroundStyle(IsletInk.secondary)
-            }
-            .padding(.top, 6)
-            if tally.split, fullWh != nil, tally.total > 0 {
-                GeometryReader { geo in
-                    let battery = tally.fromBattery / max(tally.total, 0.0001)
-                    let gap: CGFloat = battery > 0.005 && battery < 0.995 ? 1.5 : 0
-                    HStack(spacing: gap) {
-                        // A share too small to see isn't drawn as a sliver.
-                        if battery >= 0.005 {
-                            Capsule().fill(IsletInk.primary).frame(width: (geo.size.width - gap) * min(battery, 1))
-                        }
-                        if battery <= 0.995 { Capsule().fill(IsletColor.green) }
-                    }
-                }
-                .frame(height: 4).padding(.top, 9)
-                HStack {
-                    legend(IsletInk.primary, "From battery", tally.fromBattery)
-                    Spacer()
-                    legend(IsletColor.green, "Charger", tally.fromCharger)
-                }
-                .padding(.top, 7)
+            EnergyRangeSwitch(range: $energyRange)
+            switch energyRange {
+            case 1, 2: savedEnergy(days: energyRange == 2, now: now)
+            default: session(tally, now: now)
             }
             Caption("Counted while the screen is on.").padding(.top, 6)
         }
+        .onChange(of: energyRange) { energyBar = nil }
+    }
+
+    @ViewBuilder private func session(_ tally: EnergyTally, now: Date) -> some View {
+        let start = tally.since ?? now
+        // The app opened then (normal), or Mac Stats was turned on later: say which.
+        let fromLaunch = EnergyTally.launched.map { start.timeIntervalSince($0) < 120 } ?? true
+        Text(fromLaunch ? "Since Dynamic Peninsula opened" : "Since \(start.formatted(date: .omitted, time: .shortened))")
+            .font(.system(size: 13)).foregroundStyle(IsletInk.secondary).lineLimit(1).padding(.top, 10)
+        HStack(alignment: .firstTextBaseline) {
+            total(tally.total)
+            Spacer()
+            VStack(alignment: .trailing, spacing: 1) {
+                Text(PowerPage.duration(now.timeIntervalSince(start)))
+                let hours = now.timeIntervalSince(start) / 3600
+                if hours > 1 / 60 { Text("Average \(MacStatsFormat.watts(tally.total / hours))") }
+            }
+            .font(.system(size: 12)).monospacedDigit().foregroundStyle(IsletInk.secondary)
+        }
+        .padding(.top, 6)
+        if tally.split, fullWh != nil, tally.total > 0 {
+            splitBar(battery: tally.fromBattery, charger: tally.fromCharger)
+        }
+    }
+
+    /// Last 24 Hours (a bar an hour) or Last 10 Days (a bar a day), from the saved history.
+    @ViewBuilder private func savedEnergy(days: Bool, now: Date) -> some View {
+        let bars = days ? stats.energyHistory.lastTenDays(now: now) : stats.energyHistory.lastDay(now: now)
+        let battery = bars.reduce(0) { $0 + $1.battery }
+        let charger = bars.reduce(0) { $0 + $1.charger }
+        let counted = bars.reduce(0) { $0 + $1.seconds }
+        let pointed = energyBar.flatMap { i in bars.indices.contains(i) ? bars[i] : nil }
+        HStack {
+            Text(days ? "Last 10 days" : "Last 24 hours")
+            Spacer()
+            if let pointed {
+                Text("\(PowerPage.barLabel(pointed.start, days: days)) · \(PowerPage.wattHours(pointed.total)) Wh").monospacedDigit()
+            }
+        }
+        .font(.system(size: 13)).foregroundStyle(IsletInk.secondary).lineLimit(1).padding(.top, 10)
+        HStack(alignment: .firstTextBaseline) {
+            total(battery + charger)
+            Spacer()
+            Group {
+                if days {
+                    let used = bars.filter { $0.seconds > 0 }.count
+                    if used > 0 { Text("Average \(PowerPage.wattHours((battery + charger) / Double(used))) Wh a day") }
+                } else if counted >= 60 {
+                    Text("Counted over \(PowerPage.duration(counted).lowercased())")
+                }
+            }
+            .font(.system(size: 12)).monospacedDigit().foregroundStyle(IsletInk.secondary)
+        }
+        .padding(.top, 6)
+        EnergyBars(bars: bars, pointed: $energyBar).frame(height: 80).padding(.top, 8)
+        HStack {
+            Text(days ? (bars.first.map { $0.start.formatted(.dateTime.month(.abbreviated).day()) } ?? "") : "24 hr ago")
+            Spacer()
+            Text(days ? "Today" : "Now")
+        }
+        .font(.system(size: 10)).foregroundStyle(IsletInk.tertiary).padding(.top, 3)
+        if fullWh != nil, battery + charger > 0 { splitBar(battery: battery, charger: charger) }
+    }
+
+    private func total(_ wh: Double) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 3) {
+            Text(PowerPage.wattHours(wh)).font(.system(size: 24, weight: .semibold)).monospacedDigit()
+            Text("Wh").font(.system(size: 14, weight: .medium)).foregroundStyle(IsletInk.secondary)
+        }
+    }
+
+    @ViewBuilder private func splitBar(battery: Double, charger: Double) -> some View {
+        let all = max(battery + charger, 0.0001)
+        GeometryReader { geo in
+            let share = battery / all
+            let gap: CGFloat = share > 0.005 && share < 0.995 ? 1.5 : 0
+            HStack(spacing: gap) {
+                // A share too small to see isn't drawn as a sliver.
+                if share >= 0.005 {
+                    Capsule().fill(IsletInk.primary).frame(width: (geo.size.width - gap) * min(share, 1))
+                }
+                if share <= 0.995 { Capsule().fill(IsletColor.green) }
+            }
+        }
+        .frame(height: 4).padding(.top, 9)
+        HStack {
+            legend(IsletInk.primary, "From battery", battery)
+            Spacer()
+            legend(IsletColor.green, "Charger", charger)
+        }
+        .padding(.top, 7)
     }
 
     private func legend(_ colour: some ShapeStyle, _ label: String, _ wh: Double) -> some View {
@@ -251,7 +312,69 @@ private struct PowerPartRow: View {
     }
 }
 
+/// This session / Last 24 Hours / Last 10 Days: the capsule switch of the battery stats and fan profiles.
+private struct EnergyRangeSwitch: View {
+    @Binding var range: Int
+    @Namespace private var knob
+
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach(0..<3, id: \.self) { i in
+                let selected = range == i
+                Button { range = i } label: {
+                    Text(["This Session", "Last 24 Hours", "Last 10 Days"][i]).font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(selected ? IsletInk.onKnob : IsletInk.secondary)
+                        .lineLimit(1).fixedSize()
+                        .frame(maxWidth: .infinity).frame(height: 24)
+                        .background { if selected { IsletKnob(shape: Capsule()).matchedGeometryEffect(id: "range", in: knob) } }
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.isletPress)
+            }
+        }
+        .padding(3)
+        .background(Capsule().fill(IsletInk.faint))
+        .animation(.spring(response: 0.3, dampingFraction: 0.8), value: range)
+    }
+}
+
+/// A bar an hour or a day, battery (white) under charger (green); the one under the pointer goes to `pointed`.
+private struct EnergyBars: View {
+    let bars: [EnergyHistory.Hour]
+    @Binding var pointed: Int?
+
+    var body: some View {
+        GeometryReader { geo in
+            let top = max(bars.map(\.total).max() ?? 0, 0.01) * 1.1
+            let gap: CGFloat = 2
+            let width = max(1, (geo.size.width - gap * CGFloat(max(bars.count - 1, 0))) / CGFloat(max(bars.count, 1)))
+            HStack(alignment: .bottom, spacing: gap) {
+                ForEach(Array(bars.enumerated()), id: \.offset) { i, bar in
+                    let h = geo.size.height * bar.total / top
+                    VStack(spacing: 0) {
+                        Rectangle().fill(IsletColor.green).frame(height: h * bar.charger / max(bar.total, 0.0001))
+                        Rectangle().fill(IsletInk.primary).frame(height: h * bar.battery / max(bar.total, 0.0001))
+                    }
+                    .frame(width: width, height: max(h, 0), alignment: .bottom)
+                    .clipShape(UnevenRoundedRectangle(topLeadingRadius: 2, topTrailingRadius: 2))
+                    .opacity(pointed == nil || pointed == i ? 1 : 0.5)
+                    .frame(height: geo.size.height, alignment: .bottom)
+                    .contentShape(Rectangle())
+                    .onHover { inside in if inside { pointed = i } else if pointed == i { pointed = nil } }
+                }
+            }
+        }
+        .overlay(alignment: .bottom) { Rectangle().fill(IsletInk.rule).frame(height: 1) }
+    }
+}
+
 enum PowerPage {
+    /// "3 PM" for an hour's bar, "Mon, Dec 8" for a day's.
+    static func barLabel(_ start: Date, days: Bool) -> String {
+        days ? start.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day())
+             : start.formatted(.dateTime.hour())
+    }
+
     /// Apple silicon reports the chip's parts (IOReport "Energy Model"); an Intel Mac only the whole Mac.
     static var measuresParts: Bool {
         #if arch(arm64)
