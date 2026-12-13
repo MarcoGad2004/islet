@@ -322,8 +322,8 @@ final class MacStats {
 
 /// The whole Mac's energy use since Dynamic Peninsula opened, added up from each reading's draw (SMC `PSTR`) and split
 /// by where it came from: the charger's input (`PDTR`) first, the battery for the rest (RESEARCH.md "Battery stats").
-/// Readings stop while the display sleeps or the screen is locked, so that time isn't counted; neither is a gap longer
-/// than `longestGap` (a sleep), rather than guessing what the Mac drew meanwhile.
+/// With the display off or the screen locked only the draw is read, every 10 s. A gap longer than `longestGap` (a sleep)
+/// isn't filled in from the draw; a sleep on battery is added from the battery's own level instead (`addAsleep`).
 struct EnergyTally: Sendable {
     /// Watt-hours.
     private(set) var total: Double = 0
