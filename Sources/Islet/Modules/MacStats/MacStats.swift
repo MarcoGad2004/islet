@@ -406,7 +406,7 @@ struct EnergyHistory: Sendable, Codable, Equatable {
     }
 
     func save() {
-        guard let file else { return }
+        guard let file = Self.file else { return }
         try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         if let data = try? JSONEncoder().encode(self) { try? data.write(to: file, options: .atomic) }
     }
