@@ -3,6 +3,7 @@ import SwiftUI
 /// Content of the wings (60 pt either side of the notch) and the chin (300 x 36 body under the stem).
 struct CompactContentView: View {
     @Environment(\.quickInfoNamespace) private var ns
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let content: IslandContent
     let store: IslandStore
     let wings: Bool
@@ -22,6 +23,12 @@ struct CompactContentView: View {
         return IslandLayout.chinHeight
     }
 
+    /// The charger's ears slide with the shape's edge (Views/EarsRoll.swift); not on the lock screen or the event bar.
+    private var slidesEars: Bool {
+        guard case .charge = content, !lockBar, !eventBar, !reduceMotion else { return false }
+        return true
+    }
+
     var body: some View {
         let nw = store.geometry?.width ?? 190, nh = store.geometry?.height ?? 34
         let barH = lockBar ? nh + IslandLayout.lockBarExtra : nh
@@ -31,9 +38,17 @@ struct CompactContentView: View {
                 VStack(spacing: 0) {
                     HStack(spacing: 0) {
                         // ZStack + clear keeps an empty wing at full width (an EmptyView would be dropped from the row).
-                        ZStack { Color.clear; left }.frame(width: wingW, height: barH)
-                        Spacer().frame(width: nw)
-                        ZStack { Color.clear; right }.frame(width: wingW, height: barH)
+                        if slidesEars {
+                            // Charger ears (2.0): they slide out from under the notch with the edge, and back.
+                            let d = EarSlide.tucked(sw: CGFloat(store.animator.metrics.sw), restWidth: nw + 2 * wingW, wing: wingW)
+                            ZStack { Color.clear; left.offset(x: d) }.frame(width: wingW, height: barH).clipped()
+                            Spacer().frame(width: nw)
+                            ZStack { Color.clear; right.offset(x: -d) }.frame(width: wingW, height: barH).clipped()
+                        } else {
+                            ZStack { Color.clear; left }.frame(width: wingW, height: barH)
+                            Spacer().frame(width: nw)
+                            ZStack { Color.clear; right }.frame(width: wingW, height: barH)
+                        }
                     }
                     .frame(width: nw + 2 * wingW, height: barH)
                     if levelBody, case .progress(let p) = content, let f = p.fraction {
